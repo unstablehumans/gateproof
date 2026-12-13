@@ -42,6 +42,10 @@ type Result struct {
 	Stderr string
 	// Duration is how long the run took.
 	Duration time.Duration
+	// Version is the verified executable version, when the trusted caller supplied one.
+	Version string
+	// TerminationReason identifies an incomplete execution cause, when present.
+	TerminationReason string
 	// TimedOut marks a run that exceeded the gate's declared timeout.
 	TimedOut bool
 	// Findings are the normalized findings from the gate's adapter.
