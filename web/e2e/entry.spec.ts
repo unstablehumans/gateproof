@@ -11,6 +11,13 @@ test("the built page loads and reloads using only local assets", async ({
     if (response.status() >= 400) {
       failures.push(`${response.status()} ${response.url()}`);
     }
+    // Vite's SPA fallback can serve index.html with HTTP 200 for a missing asset.
+    if (
+      response.request().resourceType() !== "document" &&
+      response.headers()["content-type"]?.startsWith("text/html")
+    ) {
+      failures.push(`Received HTML instead of an asset: ${response.url()}`);
+    }
   });
 
   await page.route("**/*", (route) => {
