@@ -21,7 +21,11 @@ import (
 	"github.com/unstablehumans/gateproof/internal/language"
 )
 
-const DefaultFile = ".gateproof.yaml"
+const (
+	DefaultFile        = ".gateproof.yaml"
+	defaultTimeout     = 15 * time.Minute
+	defaultOutputBytes = 1 << 20
+)
 
 //go:embed template.yaml
 var template string
@@ -39,6 +43,18 @@ type Config struct {
 type Limits struct {
 	Timeout     time.Duration
 	OutputBytes int64
+}
+
+// RepositoryCeilings fills each unspecified caller ceiling independently.
+// Only the trusted caller can grant a repository more than the defaults.
+func (l Limits) RepositoryCeilings() Limits {
+	if l.Timeout <= 0 {
+		l.Timeout = defaultTimeout
+	}
+	if l.OutputBytes <= 0 {
+		l.OutputBytes = defaultOutputBytes
+	}
+	return l
 }
 
 type Target struct {
@@ -123,8 +139,8 @@ func Read(r io.Reader) (Config, error) {
 		Locale: p.str(m.get("locale"), "en"),
 		Format: p.str(report.get("format"), "terminal"),
 		Limits: Limits{
-			Timeout:     p.duration(limits.get("timeout"), 15*time.Minute),
-			OutputBytes: p.integer(limits.get("output_bytes"), 1048576),
+			Timeout:     p.duration(limits.get("timeout"), defaultTimeout),
+			OutputBytes: p.integer(limits.get("output_bytes"), defaultOutputBytes),
 		},
 		Selection: Selection{
 			Profile: p.str(sel.get("profile"), "standard"),

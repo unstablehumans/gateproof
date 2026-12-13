@@ -117,3 +117,50 @@ func TestCaptureFailsClosed(t *testing.T) {
 		t.Fatal("missing source accepted")
 	}
 }
+
+func TestLocalCredentialLikeNames(t *testing.T) {
+	dir := t.TempDir()
+	keep := []string{
+		"internal/env/env.go", "credentials/credentials.go", "secrets/secret.go",
+		"secret/secrets.go", "id_rsa.go", "env.go", "credential.go",
+	}
+	exclude := []string{
+		".env", ".env.prod", "nested/.ENV.local", ".aws/credentials",
+		"nested/credentials", "credentials.json", "credentials.dev.yaml",
+		"secret.toml", "secrets.yml", ".secrets", "id_rsa", "id_ed25519.bak", "signing.key",
+	}
+	for _, name := range append(keep, exclude...) {
+		put(t, dir, name, "fixture")
+	}
+	snap, err := (source.Local{Dir: dir, Policy: source.Policy{Include: func(string) bool { return true }}}).Capture(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range keep {
+		if _, ok := snap.Files[name]; !ok {
+			t.Errorf("dropped selected file %s", name)
+		}
+	}
+	for _, name := range exclude {
+		if _, ok := snap.Files[name]; ok {
+			t.Errorf("included sensitive file %s", name)
+		}
+	}
+}
+
+func TestSuspectedSecretDiagnostic(t *testing.T) {
+	dir := t.TempDir()
+	const name = "pkg/login_test.go"
+	const value = "gp-synthetic-password"
+	put(t, dir, "main.go", "package main")
+	put(t, dir, name, "password = \""+value+"\"")
+	snap, err := (source.Local{Dir: dir, Policy: source.Policy{Include: func(string) bool { return true }}}).Capture(t.Context())
+	if !errors.Is(err, source.ErrSensitiveContent) || !errors.Is(err, source.ErrUnsafe) || snap.Files != nil || snap.Revision != "" {
+		t.Fatalf("expected rejection without a snapshot, got %v", err)
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "suspected secret") || !strings.Contains(msg, name) ||
+		strings.Contains(msg, dir) || strings.Contains(msg, value) || strings.Contains(msg, "password =") {
+		t.Fatal("diagnostic must identify the relative file and reason without disclosing its contents or absolute path")
+	}
+}

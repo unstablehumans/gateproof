@@ -135,7 +135,10 @@ and starts from all entries. Unknown references fail, including exclusions.
 Results follow catalog ID order. Report format defaults to `terminal` and
 also accepts `json`. Explicit locale wins over configured locale and the
 English default. Assessment timeout defaults to 15m and combined output
-to 1048576 bytes per gate. Trusted caller ceilings take precedence.
+to 1048576 bytes per gate. For a captured repository configuration, these
+defaults also cap each setting unless the trusted caller supplies a ceiling
+for it. A caller can raise one ceiling without raising the other. An explicit
+configuration file uses its requested limits subject to caller ceilings.
 
 ## Project capture
 
@@ -146,10 +149,17 @@ Selected regular files include modified and untracked working bytes.
 For example, selecting Go sources in a tree with `main.go`, `pkg/new.go`,
 `.gateproof.yaml`, `.env.local` and `.git/config` yields the first three.
 
-Symbolic links, multiply linked regular files and special files are skipped. The shared policy excludes VCS data,
-environment files, credentials, key files and known secret stores at every
-level. Recognized secret content aborts capture. These checks cannot identify
-every embedded secret. Only select files suitable for assessment. Case
+Symbolic links, multiply linked regular files and special files are skipped.
+Local and Git capture exclude VCS metadata, hidden credential stores,
+`.env` and its variants, private key files and credential files such as
+`credentials.json` or `secrets.yaml`. Selected packages and source files
+such as `internal/env/env.go` and `credentials/credentials.go` remain eligible.
+
+Content checks apply to every selected file, including tests. A suspected
+secret aborts capture with `source.ErrSensitiveContent` and the relative
+path. No matching bytes or partial snapshot are returned. Synthetic test
+data can also trigger this check. These checks cannot identify every
+embedded secret. Only select files suitable for assessment. Case
 collisions and unsafe names fail capture. Default budgets are 60 seconds,
 10,000 entries, 64 MiB transfer and 128 MiB expanded content. Local identity
 is SHA-256 over sorted slash paths and their bytes, each prefixed by an

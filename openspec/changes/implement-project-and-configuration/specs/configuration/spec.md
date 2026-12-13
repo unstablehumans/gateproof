@@ -79,6 +79,10 @@ The configuration SHALL preserve positive assessment timeout and output byte lim
 - **WHEN** the project requests JSON, Russian messages and an output limit above the caller's ceiling
 - **THEN** the effective settings retain JSON and Russian and cap the output at the ceiling
 
+#### Scenario: Repository cannot raise an unspecified ceiling
+- **WHEN** the captured configuration requests 9000 hours and 4 MiB per gate and the caller sets only a 2 MiB output ceiling
+- **THEN** the effective timeout is 15 minutes and combined output is capped at 2 MiB per gate
+
 #### Scenario: Invalid settings
 - **WHEN** a limit is zero, negative or overflows, or an unsupported report format is specified
 - **THEN** validation identifies the invalid setting

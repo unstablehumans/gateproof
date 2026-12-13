@@ -266,3 +266,45 @@ func TestDeadlineDuringCapture(t *testing.T) {
 		})
 	}
 }
+
+func TestRepositoryLimitCeilings(t *testing.T) {
+	const oversized = "limits: {timeout: 9000h, output_bytes: 999999999}\n"
+	for _, tc := range []struct {
+		name          string
+		yaml          string
+		ceiling, want config.Limits
+	}{
+		{"no caller limits", oversized, config.Limits{}, config.Limits{Timeout: 15 * time.Minute, OutputBytes: 1 << 20}},
+		{"stricter timeout", oversized, config.Limits{Timeout: time.Minute}, config.Limits{Timeout: time.Minute, OutputBytes: 1 << 20}},
+		{"raised output only", oversized, config.Limits{OutputBytes: 2 << 20}, config.Limits{Timeout: 15 * time.Minute, OutputBytes: 2 << 20}},
+		{"raised timeout", oversized, config.Limits{Timeout: time.Hour, OutputBytes: 1024}, config.Limits{Timeout: time.Hour, OutputBytes: 1024}},
+		{"smaller request", "limits: {timeout: 30s, output_bytes: 500}\n", config.Limits{}, config.Limits{Timeout: 30 * time.Second, OutputBytes: 500}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _, _ := projectPorts(t, document+tc.yaml)
+			a := engine.Assessment{Project: &engine.Project{Limits: tc.ceiling}}
+			got := engine.Run(t.Context(), a, p)
+			if got.State != domain.StateCompleted || got.Settings == nil || len(got.Baseline) != 1 {
+				t.Fatalf("preparation failed: %v", got.Err)
+			}
+			if got.Settings.Limits != tc.want || got.Baseline[0].Gate.OutputBytes != tc.want.OutputBytes {
+				t.Errorf("effective limits %+v, gate bytes %d, want %+v", got.Settings.Limits, got.Baseline[0].Gate.OutputBytes, tc.want)
+			}
+		})
+	}
+}
+
+func TestExplicitFileUsesCallerCeilings(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "request.yaml")
+	data := document + "limits: {timeout: 30m, output_bytes: 4194304}\n"
+	if err := os.WriteFile(file, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p, _, _ := projectPorts(t, document)
+	project := &engine.Project{ConfigFile: file, Limits: config.Limits{OutputBytes: 2 << 20}}
+	got := engine.Run(t.Context(), engine.Assessment{Project: project}, p)
+	want := config.Limits{Timeout: 30 * time.Minute, OutputBytes: 2 << 20}
+	if got.State != domain.StateCompleted || got.Settings == nil || got.Settings.Limits != want {
+		t.Fatalf("settings = %+v, error = %v, want limits %+v", got.Settings, got.Err, want)
+	}
+}

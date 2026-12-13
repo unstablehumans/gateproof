@@ -52,3 +52,9 @@ For each behavior below, write and run a failing test before implementing the sm
 - [x] 6.1 Run `go test -race ./...`, including import boundaries and synthetic-language extensibility, and verify all packages pass.
 - [x] 6.2 Run `go tool golangci-lint run` and the pinned `$(go env GOPATH)/bin/gitleaks detect`. Resolve findings without weakening checks.
 - [x] 6.3 Run `openspec validate implement-project-and-configuration --strict`. Review the diff against the four delta specs, verify scenario coverage and confirm no product requirements or later roadmap features changed.
+
+## 7. PR #5 review
+
+- [x] 7.1 Preserve selected source files and package directories with credential-like names. Test local and Git captures and verify sensitive files remain excluded.
+- [x] 7.2 Distinguish suspected secret content from unsafe paths. Verify capture fails with a relative path, no matching data and no partial snapshot.
+- [x] 7.3 Bound repository configuration when caller ceilings are absent. Test default, partial, stricter and raised ceilings and document the trust boundary.

@@ -40,7 +40,11 @@ func (a *Assessment) capture(ctx context.Context, p Ports, started time.Time) (d
 		if err != nil {
 			return err
 		}
-		settings = c.Effective(a.Project.Limits, a.Project.Locale)
+		ceilings := a.Project.Limits
+		if a.Project.ConfigFile == "" {
+			ceilings = ceilings.RepositoryCeilings()
+		}
+		settings = c.Effective(ceilings, a.Project.Locale)
 		return nil
 	}
 	if a.Project != nil && a.Project.ConfigFile != "" {

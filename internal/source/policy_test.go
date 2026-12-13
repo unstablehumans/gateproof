@@ -11,7 +11,7 @@ func TestEntryCollision(t *testing.T) {
 	if _, err := c.entry("Main", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.entry("main", false); !errors.Is(err, ErrUnsafe) {
+	if _, err := c.entry("main", false); !errors.Is(err, ErrUnsafe) || errors.Is(err, ErrSensitiveContent) {
 		t.Fatal(err)
 	}
 }

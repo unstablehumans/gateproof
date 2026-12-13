@@ -27,6 +27,14 @@ The system SHALL document its selection rules, exclude repository administration
 - **WHEN** a local tree includes source files, Git metadata, environment files, private keys and host credential stores
 - **THEN** only permitted files enter the snapshot and excluded contents do not appear in diagnostics
 
+#### Scenario: Source names resemble credential files
+- **WHEN** selected local or Git sources include `internal/env/env.go`, `credentials.go` and `secrets.go` alongside `.env.local` and `credentials.json`
+- **THEN** the source files remain eligible and the two sensitive files are excluded
+
+#### Scenario: Selected file contains a suspected secret
+- **WHEN** a content check matches a selected file
+- **THEN** capture fails with a distinct suspected-secret error and the relative file path, without returning the matched value or a partial snapshot
+
 #### Scenario: Unsafe entries
 - **WHEN** a local link points outside the source or a Git tree contains an escaping path
 - **THEN** no outside content is read or written and no unsafe entry is made available

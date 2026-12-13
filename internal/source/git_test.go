@@ -304,3 +304,21 @@ func TestGitLinksAreNeverFetched(t *testing.T) {
 		t.Fatal(err, c.files)
 	}
 }
+
+func TestRemoteCredentialLikeNames(t *testing.T) {
+	for name, want := range map[string]bool{
+		"env.go": true, "secrets.go": true, "credentials.go": true, "id_rsa.go": true,
+		".env.development": false, "id_rsa": false, "secrets.json": false,
+	} {
+		t.Run(name, func(t *testing.T) {
+			g, _, _, _ := remoteFixture(t, name)
+			snap, err := g.Capture(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := snap.Files[name]; ok != want {
+				t.Fatalf("included = %t, want %t", ok, want)
+			}
+		})
+	}
+}
