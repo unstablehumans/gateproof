@@ -41,12 +41,31 @@ func Evidence(spec catalog.EvidenceSpec, baseline gates.Result, result gates.Res
 	return evidence
 }
 
-// matches reports whether the finding matches any declared predicate of
-// the specification. A finding that matches none is not evidence.
+// matches reports whether the finding satisfies the evidence
+// specification. When both location and identity predicates are
+// declared, the finding must match the location AND the defect
+// identity: the dimensions combine conjunctively, while entries within
+// the identity dimension (rules, messages) are alternatives. A finding
+// matching only one dimension of a two-dimension specification is not
+// evidence: a formatting warning in the mutated file never proves the
+// defect, and the expected rule in an unrelated file never proves it
+// either.
 func matches(finding gates.Finding, spec catalog.EvidenceSpec) bool {
-	if slices.Contains(spec.Files, finding.File) {
-		return true
+	hasLocation := len(spec.Files) > 0
+	hasIdentity := len(spec.Rules) > 0 || len(spec.Messages) > 0
+
+	if hasLocation && !slices.Contains(spec.Files, finding.File) {
+		return false
 	}
+	if hasIdentity && !identityMatches(finding, spec) {
+		return false
+	}
+	return hasLocation || hasIdentity
+}
+
+// identityMatches reports whether the finding carries the defect
+// identity: any declared rule or any declared message.
+func identityMatches(finding gates.Finding, spec catalog.EvidenceSpec) bool {
 	if slices.Contains(spec.Rules, finding.Rule) {
 		return true
 	}

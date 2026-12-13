@@ -29,19 +29,33 @@ func completedResult(gate string, exitCode int, findings []gates.Finding) gates.
 func TestEvidenceMatchingFindingConfirmsDetection(t *testing.T) {
 	tests := []struct {
 		name    string
+		spec    catalog.EvidenceSpec
 		finding gates.Finding
 	}{
 		{
-			name:    "file predicate",
-			finding: gates.Finding{File: "crypto/weak_hash.go", Line: 12, Rule: "G101", Message: "hardcoded credentials"},
+			name:    "location and rule",
+			spec:    evidenceSpec(),
+			finding: gates.Finding{File: "crypto/weak_hash.go", Line: 12, Rule: "G401", Message: "benchmark"},
 		},
 		{
-			name:    "rule predicate",
-			finding: gates.Finding{File: "other/file.go", Line: 3, Rule: "G401", Message: "benchmark"},
+			name:    "location and message",
+			spec:    evidenceSpec(),
+			finding: gates.Finding{File: "crypto/weak_hash.go", Line: 12, Message: "use of weak cryptographic primitive"},
 		},
 		{
-			name:    "message predicate",
-			finding: gates.Finding{File: "other/file.go", Line: 3, Rule: "", Message: "use of weak cryptographic primitive"},
+			name:    "location-only spec",
+			spec:    catalog.EvidenceSpec{Files: []string{"crypto/weak_hash.go"}},
+			finding: gates.Finding{File: "crypto/weak_hash.go", Line: 12, Rule: "G101"},
+		},
+		{
+			name:    "rule-only spec",
+			spec:    catalog.EvidenceSpec{Rules: []string{"G401"}},
+			finding: gates.Finding{File: "other/file.go", Line: 3, Rule: "G401"},
+		},
+		{
+			name:    "message-only spec",
+			spec:    catalog.EvidenceSpec{Messages: []string{"weak cryptographic primitive"}},
+			finding: gates.Finding{File: "other/file.go", Line: 3, Message: "detected weak cryptographic primitive"},
 		},
 	}
 
@@ -49,13 +63,53 @@ func TestEvidenceMatchingFindingConfirmsDetection(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			result := completedResult("lint", 1, []gates.Finding{tt.finding})
 
-			evidence := evaluator.Evidence(evidenceSpec(), gates.Result{}, result)
+			evidence := evaluator.Evidence(tt.spec, gates.Result{}, result)
 
 			if len(evidence) != 1 {
 				t.Fatalf("Evidence returned %d findings, want the matching one", len(evidence))
 			}
 			if evidence[0] != tt.finding {
 				t.Errorf("evidence finding = %v, want %v", evidence[0], tt.finding)
+			}
+		})
+	}
+}
+
+func TestEvidenceOneDimensionOfTwoIsNotEvidence(t *testing.T) {
+	spec := evidenceSpec()
+
+	tests := []struct {
+		name    string
+		finding gates.Finding
+	}{
+		{
+			name:    "wrong rule in the expected file",
+			finding: gates.Finding{File: "crypto/weak_hash.go", Line: 12, Rule: "SA5001", Message: "formatting issue"},
+		},
+		{
+			name:    "no rule and no message in the expected file",
+			finding: gates.Finding{File: "crypto/weak_hash.go", Line: 12, Rule: "", Message: "file too long"},
+		},
+		{
+			name:    "expected rule in an unrelated file",
+			finding: gates.Finding{File: "other/file.go", Line: 3, Rule: "G401"},
+		},
+		{
+			name:    "matching message in an unrelated file",
+			finding: gates.Finding{File: "other/file.go", Line: 3, Message: "weak cryptographic primitive"},
+		},
+		{
+			name:    "unrelated finding",
+			finding: gates.Finding{File: "other/file.go", Line: 3, Rule: "SA9003", Message: "empty branch"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result := completedResult("lint", 1, []gates.Finding{tt.finding})
+
+			if evidence := evaluator.Evidence(spec, gates.Result{}, result); len(evidence) != 0 {
+				t.Errorf("Evidence returned %v for a one-dimension match, want none", evidence)
 			}
 		})
 	}
