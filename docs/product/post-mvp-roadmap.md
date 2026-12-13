@@ -8,7 +8,16 @@ MVP roadmap: `docs/product/implementation-roadmap.md`
 
 Target: completing the deferred MVP capabilities after v0.1.0, before the language expansion (v0.2.0).
 
-This track contains the changes moved out of the MVP by the requirements v1.1 scope reduction. They are not part of v0.1.0 and must not be implemented while MVP changes remain open.
+This track contains the changes moved out of the MVP by the requirements v1.1 and v1.2 scope reductions. They are not part of v0.1.0 and must not be implemented while MVP changes remain open.
+
+## Phase P0 — Scenario Catalog
+
+- [ ] 06. `complete-scenario-catalog` (was MVP change 06)
+  The remaining nineteen scenarios of the requirements §6 target catalog with
+  implementations, evidence specifications, applicability, validation and
+  per-scenario tests, plus optional scenarios and the Standard/Extended
+  profile composition. Restores the full 24-scenario coverage breadth for
+  real assessments; the MVP ships the five scenarios from change 04.
 
 ## Phase P1 — Isolated Execution
 
@@ -27,6 +36,7 @@ This track contains the changes moved out of the MVP by the requirements v1.1 sc
 
 ## Milestones
 
+- Change 06: full 24-scenario catalog; assessment coverage breadth restored.
 - Change 15: container security posture restored; Web deployments may drop the trusted-environment-only restriction.
 - Change 17: Developer Preview.
 - Change 19: full self-hosted release with documentation.

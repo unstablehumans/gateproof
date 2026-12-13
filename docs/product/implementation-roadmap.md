@@ -12,6 +12,8 @@ Implement changes incrementally. Each change must be specified, implemented, tes
 
 Scope note (requirements v1.1): container-isolated execution, the entire Developer Experience phase (TUI, CLI distribution) and the entire MVP Release phase (downloads and documentation, self-hosted finalization) moved to the post-MVP roadmap. Gates execute natively on the host in MVP. Change and phase numbering is preserved; gaps mark moved changes.
 
+Scope note (requirements v1.2): change 06 (`complete-scenario-catalog`) moved to the post-MVP roadmap; the MVP catalog is the five scenarios delivered by change 04. The full-catalog demo experience, where the Web needs it, is a mock concern — a future Phase 4A change may expand the synthetic mock catalog; real assessments return the five implemented scenarios. Change and phase numbering is preserved; gaps mark moved changes.
+
 ## Phase 1 — Core Foundation
 
 - [x] 01. `bootstrap-core-architecture`
@@ -22,8 +24,7 @@ Scope note (requirements v1.1): container-isolated execution, the entire Develop
 
 - [x] 04. `implement-first-assessment`
 - [ ] 05. `expand-quality-gate-adapters`
-- [ ] 06. `complete-scenario-catalog`
-- [ ] 07. `complete-cli-and-reporting`
+- [ ] 07. `complete-cli-and-reporting` (starts after archived 05; 06 moved to the post-MVP roadmap)
 
 ## Phase 4 — Web Platform
 
