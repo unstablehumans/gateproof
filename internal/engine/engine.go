@@ -165,9 +165,16 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 			}
 		}
 		switch {
+		case errors.Is(cause, context.DeadlineExceeded):
+			state = domain.StateTimeout
+		case cause != nil:
+			state = domain.StateCancelled
+		case errors.Is(err, execution.ErrCleanup):
+			// A cleanup deadline is independent of the assessment deadline.
+			state = domain.StateFailed
 		case errors.Is(err, context.DeadlineExceeded):
 			state = domain.StateTimeout
-		case cause != nil || errors.Is(err, context.Canceled):
+		case errors.Is(err, context.Canceled):
 			state = domain.StateCancelled
 		case err != nil:
 			state = domain.StateFailed

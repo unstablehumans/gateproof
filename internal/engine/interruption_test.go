@@ -3,6 +3,7 @@ package engine_test
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -66,8 +67,9 @@ func TestStopSchedulingOnInterruption(t *testing.T) {
 
 type failingRelease struct {
 	*fakeWorkspaceManager
-	failAt int
-	closed bool
+	failAt   int
+	closed   bool
+	closeErr error
 }
 
 func (m *failingRelease) Release(ctx context.Context, w *language.Workspace) error {
@@ -75,11 +77,11 @@ func (m *failingRelease) Release(ctx context.Context, w *language.Workspace) err
 		return err
 	}
 	if len(m.released) == m.failAt {
-		return errors.New("removal failed")
+		return fs.ErrPermission
 	}
 	return nil
 }
-func (m *failingRelease) Close() error { m.closed = true; return nil }
+func (m *failingRelease) Close() error { m.closed = true; return m.closeErr }
 
 func TestCleanupPrecedesOnlyTerminalEvent(t *testing.T) {
 	for _, tc := range []struct {
@@ -120,6 +122,9 @@ func TestCleanupPrecedesOnlyTerminalEvent(t *testing.T) {
 			if len(terminal) != 1 || terminal[0] != tc.state || got.State != tc.state || !errors.Is(got.Err, execution.ErrCleanup) || len(got.Baseline) != tc.gates {
 				t.Fatalf("events=%v state=%v error=%v gates=%d", terminal, got.State, got.Err, len(got.Baseline))
 			}
+			if tc.failAt != 0 && !errors.Is(got.Err, fs.ErrPermission) {
+				t.Errorf("lost removal cause: %v", got.Err)
+			}
 			if tc.cancel && !errors.Is(got.Err, context.Canceled) {
 				t.Error("lost cancellation")
 			}
@@ -151,4 +156,13 @@ func TestFinalCleanupBoundsUnresponsiveCloser(t *testing.T) {
 			t.Fatalf("cleanup took %v, state %v, err %v", elapsed, result.State, result.Err)
 		}
 	})
+}
+
+func TestCloseDeadlineIsCleanupFailure(t *testing.T) {
+	p, _, _, _, m := testPorts(t)
+	p.Workspaces = &failingRelease{fakeWorkspaceManager: m, closeErr: context.DeadlineExceeded}
+	got := engine.Run(t.Context(), interruptibleAssessment(), p)
+	if got.State != domain.StateFailed || !errors.Is(got.Err, execution.ErrCleanup) || !errors.Is(got.Err, context.DeadlineExceeded) {
+		t.Fatalf("state=%v err=%v", got.State, got.Err)
+	}
 }

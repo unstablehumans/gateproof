@@ -225,8 +225,17 @@ func (m *Manager) closeContext(ctx context.Context) error {
 func (m *Manager) removeParent() error {
 	// Never recursively remove a substituted or otherwise unowned tree.
 	current, err := os.Lstat(m.parent)
-	if !errors.Is(err, os.ErrNotExist) && (err != nil || !os.SameFile(m.privateParent, current) || os.Remove(m.parent) != nil) {
-		return execution.ErrCleanup
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return cleanupFailure(err, m.parent)
+	}
+	if !os.SameFile(m.privateParent, current) {
+		return cleanupFailure(errors.New("private parent identity changed"), m.parent)
+	}
+	if err := os.Remove(m.parent); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return cleanupFailure(err, m.parent)
 	}
 	return nil
 }
@@ -283,5 +292,10 @@ func removeAllocation(path string, identity os.FileInfo) error {
 }
 
 func cleanupFailure(err error, path string) error {
+	// Keep the operation and system cause without exposing the host directory.
+	var pathErr *os.PathError
+	if errors.As(err, &pathErr) {
+		return fmt.Errorf("%w: %w", execution.ErrCleanup, &os.PathError{Op: pathErr.Op, Path: filepath.Base(path), Err: pathErr.Err})
+	}
 	return fmt.Errorf("%w: workspace cleanup %s: %w", execution.ErrCleanup, filepath.Base(path), err)
 }

@@ -58,16 +58,24 @@ func OpenRegular(root *os.Root, name string) (*os.File, error) {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() || hasMultipleLinks(info) {
-		return nil, fs.ErrInvalid
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrInvalid}
 	}
+	return openChecked(root, name, info)
+}
+
+func openChecked(root *os.Root, name string, info fs.FileInfo) (*os.File, error) {
 	f, err := root.OpenFile(name, os.O_RDONLY|readFlags, 0)
 	if err != nil {
 		return nil, err
 	}
 	opened, err := f.Stat()
-	if err != nil || !os.SameFile(info, opened) || !opened.Mode().IsRegular() || hasMultipleLinks(opened) {
+	if err != nil {
 		_ = f.Close()
-		return nil, fs.ErrInvalid
+		return nil, err
+	}
+	if !os.SameFile(info, opened) || !opened.Mode().IsRegular() || hasMultipleLinks(opened) {
+		_ = f.Close()
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrInvalid}
 	}
 	return f, nil
 }
