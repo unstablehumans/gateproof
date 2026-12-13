@@ -1,0 +1,190 @@
+# web-api-contracts Specification
+
+## Purpose
+
+Define the versioned Web exchanges and verification guarantees shared by
+the typed client, mock API and future assessment backend.
+
+## Requirements
+
+### Requirement: Versioned Web contract
+
+The Web API SHALL describe all session, discovery, configuration, assessment,
+event and report operations under a versioned path in a machine-readable
+contract. Each operation SHALL identify its inputs, security requirements,
+success responses and applicable errors. API versioning SHALL remain
+independent of report, catalog and configuration versions.
+
+#### Scenario: Offline consumption
+- **WHEN** a contributor resolves the contract with network access disabled
+- **THEN** all references resolve locally and each operation has a unique identifier
+- **AND** the contract identifies the JSON data schema for each stream message
+
+#### Scenario: Typed calls
+- **WHEN** a consumer builds a request with a missing required field or an unsupported selection profile
+- **THEN** strict type checking rejects the call
+- **AND** importing the client alone sends no requests and opens no streams
+
+### Requirement: Session-bound access
+
+The contract SHALL require a live same-origin session for all operations
+except explicit bootstrap. It SHALL specify bounded lifetime, protection
+against cross-origin mutations, non-cacheable responses and uniform access
+checks for status, cancellation, events and reports. Session credentials
+SHALL stay out of URLs and application storage.
+
+#### Scenario: Refresh in the same session
+- **WHEN** the current session is read again before expiry
+- **THEN** its expiry remains unchanged and an owned assessment can be recovered by ID
+- **AND** reading session status never creates a new session
+
+#### Scenario: Access ends
+- **WHEN** the session ends, expires or is lost on restart
+- **THEN** the contract requires streams to close and subsequent protected calls including JSON download to return 401
+- **AND** it specifies cancellation of outstanding work and cleanup of temporary data
+
+#### Scenario: Foreign assessment
+- **WHEN** a valid session requests another session's assessment by ID
+- **THEN** every assessment-specific operation specifies the same 404 response as for an unknown ID
+
+#### Scenario: Cross-origin mutation
+- **WHEN** a launch or session change lacks the required origin or request header
+- **THEN** the contract specifies rejection before any side effect
+
+### Requirement: Project and configuration review
+
+The contract SHALL support registered languages, the built-in versioned
+catalog, authorized Git inspection, target discovery, command-free template
+retrieval and validation of versioned YAML. It SHALL expose effective
+selection and server limits for review. Inspection and validation SHALL
+have no execution side effects.
+
+#### Scenario: Pinned source and target
+- **WHEN** an authorized public or pre-approved private repository is inspected with a branch, tag or SHA
+- **THEN** the result identifies the resolved commit, target candidates and repository configuration availability
+- **AND** launch binds one eligible target to that revision or fails if the reviewed input is stale
+
+#### Scenario: Explicit input and selection
+- **WHEN** an explicit document and selection override are supplied alongside a repository default
+- **THEN** validation uses only the explicit document with the requested profile, category and ID filters replacing its selection
+- **AND** the response identifies the effective scenario IDs, catalog version and capped limits
+
+#### Scenario: Language capabilities change
+- **WHEN** an example adds another registered language identifier
+- **THEN** capability and target records accept it without changing their schemas
+- **AND** an unsupported target has an explicit error code
+
+#### Scenario: Rejected inputs
+- **WHEN** a request includes a forbidden source, embedded credential, disallowed command, malformed YAML or ambiguous launch target
+- **THEN** the contract defines a rejection with no queued assessment or fallback to another configuration
+
+### Requirement: Assessment lifecycle
+
+The contract SHALL define asynchronous creation after native execution
+acknowledgment, status and cancellation. Status SHALL distinguish all
+shared assessment states and expose baseline, progress, bounded masked logs,
+expiry, sequence and report availability. A cancellation request SHALL
+preserve the actual state until termination is confirmed.
+
+#### Scenario: Reviewed configuration changes
+- **WHEN** validation resolves one target and all inputs for launch
+- **THEN** it returns a session-bound prospective assessment ID without creating a run
+- **AND** a permitted change to the YAML, selection or effective limits before launch requires 409 and a new review
+
+#### Scenario: Launch and queue refusal
+- **WHEN** a reviewed launch is accepted
+- **THEN** the caller receives 202 with an assessment ID and initial snapshot
+- **AND** missing acknowledgment and queue saturation have distinct failure responses without automatic launch retries
+
+#### Scenario: Launch response is lost
+- **WHEN** an accepted launch loses its response
+- **THEN** the caller can retrieve status and request cancellation using the previously issued ID
+- **AND** an identical explicit retry returns the existing snapshot without queueing another run
+
+#### Scenario: Baseline failure
+- **WHEN** the baseline fails
+- **THEN** the terminal snapshot identifies BASELINE_FAILED with separate baseline outcomes and no mutation results
+
+#### Scenario: Cancellation races completion
+- **WHEN** cancellation is repeated after the run has already terminated
+- **THEN** the response preserves the terminal outcome and report availability
+
+#### Scenario: Interrupted run
+- **WHEN** a run ends in FAILED, CANCELLED or TIMEOUT
+- **THEN** the snapshot distinguishes an available partial report from an unavailable report
+- **AND** requesting a pending or unavailable report returns a conflict with a distinct reason
+
+### Requirement: Recoverable event stream
+
+The event contract SHALL define ordered assessment-scoped progress and
+masked log messages, cursor precedence, bounded replay and a reset signal.
+A REST snapshot SHALL remain authoritative after refresh, loss of continuity
+or termination.
+
+#### Scenario: Subscribe after reading status
+- **WHEN** status includes sequence 8 and an event arrives before the stream opens with cursor 8
+- **THEN** replay starts at 9 and continues into live delivery without a gap
+
+#### Scenario: Reconnect after partial replay
+- **WHEN** the initial cursor is 8 and the browser reconnects with last event ID 11
+- **THEN** replay resumes after 11 and previously applied sequences are ignored
+
+#### Scenario: Invalid continuity
+- **WHEN** a cursor has expired, a sequence is skipped or a message is malformed or belongs to a different assessment
+- **THEN** the contract directs the consumer to discard the invalid update and obtain fresh status before resuming
+
+#### Scenario: Stream ends
+- **WHEN** a terminal event arrives or the connection fails
+- **THEN** the contract directs the consumer to check REST status and stop reconnecting on termination or lost access
+
+### Requirement: Shared report semantics
+
+The Web contract SHALL use one versioned report document for display and
+JSON download. It SHALL preserve shared assessment facts, evaluation,
+evidence, recommendations and metrics. Unconfirmed fields SHALL be marked
+provisional. The client SHALL preserve supplied results without deriving
+verdicts, applicability, completeness or rates.
+
+#### Scenario: Report identity and details
+- **WHEN** a complete synthetic report is read and downloaded
+- **THEN** both uses share assessment identity, versions, revision, target facts, settings, duration, baseline, scenarios, gate results, validation, evidence and recommendations
+- **AND** scenario and gate identities support matrix and evidence lookup where attribution is supplied
+
+#### Scenario: Incomplete detection
+- **WHEN** one gate supplies matching evidence without blocking and another times out
+- **THEN** the example preserves DETECTED alongside incomplete coverage and the gate timeout
+- **AND** a failing exit code alone supplies no detection evidence
+
+#### Scenario: Unavailable metrics
+- **WHEN** an example contains an unavailable effectiveness rate and a valid zero coverage rate
+- **THEN** the client preserves the distinction and the absolute counts
+- **AND** missing provisional category or high and critical summaries stay unavailable
+
+### Requirement: Safe and localizable exchanges
+
+The contract SHALL provide stable error codes and safe location diagnostics.
+Reports, events, diagnostics and client error messages SHALL exclude
+credentials, gate arguments, raw command output and unredacted input.
+Technical identifiers, states and verdicts SHALL remain locale-independent.
+
+#### Scenario: Sensitive validation error
+- **WHEN** an invalid document includes a synthetic sensitive value
+- **THEN** the error example identifies the offending location and reason without echoing the value or source line
+
+#### Scenario: Unexpected response
+- **WHEN** a transport fails or returns an unexpected HTML error containing a synthetic sensitive value
+- **THEN** the client exposes a safe failure without response text or raw exception details
+
+### Requirement: Reproducible contract checks
+
+Web verification SHALL cover contract-only changes and fail on invalid
+references, schema or example mismatches and stale generated types.
+Checks SHALL use synthetic data without requiring a live server or Go build.
+
+#### Scenario: Valid examples
+- **WHEN** the checked-in request, response, error and framed stream examples are verified offline with installed dependencies
+- **THEN** each conforms to its declared operation or event schema and regenerated types match the committed output
+
+#### Scenario: Regression detection
+- **WHEN** a reference breaks, a required example field is removed, an event payload has an invalid kind or generated types are stale
+- **THEN** each defect independently fails the Web check without rewriting committed files

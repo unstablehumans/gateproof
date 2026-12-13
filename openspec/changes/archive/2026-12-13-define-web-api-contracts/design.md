@@ -3,7 +3,7 @@
 ## Context
 
 W01 and W02 ship a static SPA with no API traffic. W04 needs the same
-boundary that change 10 will implement. The [roadmap](../../../docs/product/implementation-roadmap.md)
+boundary that change 10 will implement. The [roadmap](../../../../docs/product/implementation-roadmap.md)
 allows W03 to proceed while the Phase 2 report evolves.
 
 ## Goals / Non-Goals
@@ -94,7 +94,7 @@ server-side and return a safe effective summary. This avoids reflecting
 potentially sensitive gate arguments in the browser.
 
 Validation accepts an optional target ID and optional complete selection
-override using the [shared selection rules](../../specs/configuration/spec.md).
+override using the [shared selection rules](../../../specs/configuration/spec.md).
 An override replaces only the YAML selection. Return eligible targets with
 IDs, language, relative path and metadata, plus any resolved target,
 effective profile, filters, gate names, limits and catalog version. Permit
