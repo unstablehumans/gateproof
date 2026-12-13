@@ -60,7 +60,7 @@ assessment setup (W07a → W07b → W07c). W08 needs W05c and W07c.
 - [x] W03. `define-web-api-contracts` — OpenAPI, REST and SSE schemas, session and error semantics, typed client and contract examples.
 - [x] W04. `implement-web-mock-api` — deterministic fixtures checked against the contracts, simulated progress, failures, cancellation and expiry. Exclude mocks from production.
 - [x] W05a. `implement-web-report-overview` — revision, target, baseline, metrics, categories, completeness and high/critical escapes.
-- [ ] W05b. `implement-web-report-analysis` — Scenario × Gate matrix, scenario table and filters.
+- [x] W05b. `implement-web-report-analysis` — Scenario × Gate matrix, scenario table and filters.
 - [ ] W05c. `implement-web-evidence-details` — gate results, evidence, recommendations and JSON download.
 - [ ] W06. `implement-web-home` — purpose, methodology, clearly labeled demo using the report views and entry to Online Assessment.
 - [ ] W07a. `implement-web-project-setup` — Git URL, ref, resolved revision and single target selection.
@@ -72,7 +72,7 @@ assessment setup (W07a → W07b → W07c). W08 needs W05c and W07c.
 
 W-P followed W05a in the Phase 4A track, before W05b. The
 [UI Preview](https://unstablehumans.github.io/gateproof/) uses the W02 design system, W04 synthetic
-cases and W05a report views. Product changes have no dependency on W-P.
+cases and W05a–W05b report views. Product changes have no dependency on W-P.
 W06 retains ownership of the in-product Demo Report.
 
 - [x] W-P. `implement-web-ui-preview` — interactive UI Preview on GitHub Pages for frontend review.

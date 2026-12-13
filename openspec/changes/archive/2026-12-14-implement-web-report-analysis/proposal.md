@@ -32,10 +32,10 @@ overview summaries.
 
 ## Impact
 
-- [Phase 4A, W05b](../../../docs/product/implementation-roadmap.md) follows
+- [Phase 4A, W05b](../../../../docs/product/implementation-roadmap.md) follows
   archived W05a (#30) and its W01–W04 prerequisites. The independent
   review tooling W-P was archived in #34. W05b occupies the Web track.
-- [MVP v1.1](../../../docs/product/gateproof-mvp-requirements.md) §§8,
+- [MVP v1.1](../../../../docs/product/gateproof-mvp-requirements.md) §§8,
   11–13, 16–18, 21, 23 and 25 govern results, access and verification.
   Synthetic checks cover Phase 4A. Changes 11–12 own live acceptance.
 - Phase 4A owns `web/` and preview delivery. It owns `api/` until Phase
