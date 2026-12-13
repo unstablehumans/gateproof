@@ -259,3 +259,27 @@ limit. A five-byte report causes overflow and skips parsing. Execution and
 adapter errors leave the result incomplete, with a safe cause and no usable
 findings. The recording adapter and controlled process tests in
 `internal/gates` exercise these cases.
+
+## Trusted native execution
+
+The host caller authorizes the exact executable and argument vector for
+each operation. Gate commands and internal probes use distinct approvals.
+The executor requires a warning sink and emits the EN/RU warning once,
+before launching the first command. Both the workload and host must be
+trusted. Commands run under the host account without container isolation
+and can access resources available to that account. Use a host without
+sensitive access. Project input cannot grant execution permission.
+
+Each invocation uses a fresh home, cache and temporary directory, a fixed
+locale and a search path limited to the approved tool directory. The
+executor supplies no inherited input, credentials or extra handles.
+It runs commands directly and drains both pipes concurrently under one
+byte budget. Only bounded internal results retain tool streams. Operational
+errors exclude arguments, environment values and raw tool output.
+
+On Linux and macOS a new process group owns each command. The supervisor
+stops remaining members even on a normal leader exit, waits for the
+direct child, verifies group shutdown and closes pipes. A five-second
+cleanup window bounds the wait. Cleanup failures stop the assessment.
+Deliberately detached processes and disk or network policies are outside
+this trusted execution model. Unsupported hosts fail before launch.

@@ -17,7 +17,7 @@ For each behavior below, start with a failing test, implement the smallest chang
 - [x] 2.4 Add Linux and macOS process group supervision and an unsupported-platform path. Test cancellation before launch, deadlines, child shutdown and leader exit with inherited pipes using bounded waits.
 - [x] 2.5 Implement concurrent stream capture with a shared byte budget. Test exact limits, simultaneous overflow, byte preservation and termination under the race detector.
 - [x] 2.6 Surface bounded shutdown failures and safe diagnostics. Verify synthetic values in arguments, environment, tool output and errors stay out of operational logs.
-- [ ] 2.7 Document the trusted-host assumptions, process boundary and platform limitations in the architecture notes. Check that the warning and notes describe the same guarantees.
+- [x] 2.7 Document the trusted-host assumptions, process boundary and platform limitations in the architecture notes. Check that the warning and notes describe the same guarantees.
 
 ## 3. Native gate runner
 
