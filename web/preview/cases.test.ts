@@ -82,3 +82,13 @@ test("a new static destination needs only its shared route and a case", () => {
   expect(() => validateCases(extended, routes)).not.toThrow();
   expect(() => validateCases(extended)).toThrow();
 });
+
+test("analysis cases retain published links and cover sparse, wide and empty reports", () => {
+  const byKey = (key: string) => cases.find((item) => item.key === key);
+  expect(byKey("mixed")?.id).toBe("face0001-4123-4fdb-8f6e-0123456789ab");
+  expect(byKey("empty")?.report?.scenarios).toHaveLength(1);
+  expect(byKey("unstarted")?.report?.scenarios).toHaveLength(0);
+  expect(byKey("ungated")?.report?.scenarios[0]?.gates).toHaveLength(0);
+  expect(byKey("wide")?.report?.scenarios[0]?.gates.length).toBeGreaterThan(4);
+  expect(byKey("sparse")?.report?.scenarios.length).toBeGreaterThan(1);
+});

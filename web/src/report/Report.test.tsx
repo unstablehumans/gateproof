@@ -1,5 +1,12 @@
 import { readFileSync } from "node:fs";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../app/App";
@@ -179,11 +186,18 @@ test("overall and category counts and rates come from the document independently
 test("partial report keeps cancellation, zero and unavailable separate", async () => {
   const r = example(1);
   r.baseline = [];
+  r.selection.scenarios = 2;
   r.metrics.detection_rate.value = 1;
   await show(r);
   const overall = region("Effectiveness");
   expect(value("Detection", overall)).toBe("N/A");
   expect(value("Coverage", overall)).toBe("0%");
+  expect(value("Scenarios")).toBe("2");
+  expect(screen.getByRole("status").textContent).toContain("1 of 1");
+  expect(table("Scenario results").getAllByRole("rowheader")).toHaveLength(1);
+  expect(
+    table("Scenario × Gate").getByText("Verdict unavailable"),
+  ).toBeTruthy();
   expect(value("CANCELLED", overall)).toBe("1");
   expect(screen.getByText("Completeness unknown")).toBeTruthy();
   expect(screen.getByText("No baseline outcomes recorded.")).toBeTruthy();
@@ -234,7 +248,9 @@ test("matches listed escapes by unique ID and retains independent warnings", asy
   await show(r);
   expect(screen.getByText("COMPLETED")).toBeTruthy();
   expect(screen.getByText("Incomplete report")).toBeTruthy();
-  expect(screen.getAllByText("REL-001")).toHaveLength(1);
+  expect(
+    region("High and critical escapes").getAllByText("REL-001"),
+  ).toHaveLength(1);
   const high = region("High and critical escapes");
   const rows = high.getAllByRole("listitem").map((row) => row.textContent);
   expect(rows).toEqual([
@@ -243,9 +259,10 @@ test("matches listed escapes by unique ID and retains independent warnings", asy
     "DUPDetails unavailable",
     "UNKNOWNDetails unavailable",
   ]);
-  expect(screen.getByText("LOW").closest("li")?.textContent).toContain(
-    "BLOCKED",
-  );
+  expect(
+    region("Scenarios with incomplete checks").getByText("LOW").closest("li")
+      ?.textContent,
+  ).toContain("BLOCKED");
 });
 
 test("near-boundary percentages and sub-millisecond times retain precision", async () => {
@@ -292,6 +309,7 @@ test.each([true, false])(
       region("Baseline").getByText("vet").closest("li")?.textContent,
     ).toContain("Timed outYes");
     expect(screen.queryByText("Effectiveness")).toBeNull();
+    expect(screen.queryByText("Scenario analysis")).toBeNull();
     expect(screen.queryByText("High and critical escapes")).toBeNull();
     expect(requests).toHaveLength(available ? 3 : 2);
   },
@@ -311,6 +329,7 @@ test.each(["pending", "unavailable"])(
     );
     expect(requests).toHaveLength(2);
     expect(screen.queryByText("Effectiveness")).toBeNull();
+    expect(screen.queryByText("Scenario analysis")).toBeNull();
   },
 );
 
@@ -329,6 +348,7 @@ test.each([
     );
     await screen.findByText(message);
     expect(screen.queryByText("Effectiveness")).toBeNull();
+    expect(screen.queryByText("Scenario analysis")).toBeNull();
     expect(requests).toHaveLength(3);
   },
 );
@@ -344,6 +364,7 @@ test.each([
 ])("fails safely on %s", async (_, status, report) => {
   open(session, status, report);
   await screen.findByText("Could not load report");
+  expect(screen.queryByText("Scenario analysis")).toBeNull();
   expect(document.body.textContent).not.toMatch(
     /synthetic-private|REL-001|COMPLETED/,
   );
@@ -370,7 +391,13 @@ test.each([true, false])(
       );
     });
     expect(screen.queryByText(id) !== null).toBe(!pending);
+    if (!pending)
+      fireEvent.change(screen.getByRole("combobox", { name: "Gate" }), {
+        target: { value: "unit" },
+      });
     await act(async () => vi.advanceTimersByTimeAsync(3000));
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
     await act(async () => late.resolve(example()));
     expect(screen.getByText("Session unavailable")).toBeTruthy();
     expect(screen.queryByText(id)).toBeNull();
@@ -385,6 +412,10 @@ test("restoring from page cache requires fresh authorization", async () => {
     Response.json({ code: "SESSION_UNAVAILABLE" }, { status: 401 }),
   );
   await screen.findByText(id);
+  await userEvent.selectOptions(
+    screen.getByRole("combobox", { name: "Gate" }),
+    "vet",
+  );
   act(() => {
     window.dispatchEvent(
       new PageTransitionEvent("pagehide", { persisted: true }),
@@ -397,6 +428,7 @@ test("restoring from page cache requires fresh authorization", async () => {
     );
   });
   await screen.findByText("Session unavailable");
+  expect(screen.queryByRole("combobox")).toBeNull();
   expect(requests).toHaveLength(4);
 });
 
@@ -478,5 +510,260 @@ test("duplicate identifiers preserve every row without logging report data", asy
       expect(JSON.stringify(spy.mock.calls)).not.toContain(marker);
   } finally {
     vi.restoreAllMocks();
+  }
+});
+
+function table(name: string) {
+  return within(screen.getByRole("table", { name }));
+}
+
+test("keeps all scenario verdicts, including unassessed rows without gates", async () => {
+  const r = example();
+  const first = r.scenarios[0];
+  if (!first) throw Error("Missing sample");
+  delete r.categories;
+  delete r.high_critical;
+  const verdicts: Wire["Verdict"][] = [
+    "BLOCKED",
+    "DETECTED",
+    "MISSED",
+    "NOT_APPLICABLE",
+    "INVALID",
+    "INCONCLUSIVE",
+    "ERROR",
+    "TIMEOUT",
+    "CANCELLED",
+  ];
+  r.scenarios = verdicts.map((verdict, i) => {
+    const row: Wire["ScenarioResult"] = {
+      ...first,
+      verdict,
+      version: String(i + 1),
+      gates: [],
+      incomplete: i === 1,
+    };
+    if (i === 2) delete row.incomplete;
+    return row;
+  });
+  await show(r);
+  const rows = table("Scenario results").getAllByRole("row").slice(1);
+  expect(rows).toHaveLength(9);
+  rows.forEach((row, i) => {
+    const fields = within(row);
+    expect(fields.getByRole("rowheader").textContent).toContain("REL-001");
+    const verdict = verdicts[i];
+    if (!verdict) throw Error("Unexpected row");
+    expect(fields.getByText(verdict)).toBeTruthy();
+    for (const text of [String(i + 1), "Ignored error", "REL", "high"])
+      expect(fields.getByText(text)).toBeTruthy();
+    expect(!!fields.queryByText("Incomplete coverage")).toBe(i === 1);
+  });
+  expect(screen.getByText("No scenario gate runs recorded.")).toBeTruthy();
+  expect(
+    screen.getByRole("combobox", { name: "Gate" }).hasAttribute("disabled"),
+  ).toBe(true);
+});
+
+test("associates gate verdicts by exact name within each row, even for repeated IDs", async () => {
+  const r = example();
+  const row = r.scenarios[0];
+  const vet = row?.gates[0];
+  const unit = row?.gates[1];
+  if (!row || !vet || !unit) throw Error("Missing gates");
+  const missing = {
+    ...vet,
+    blocking: true,
+    successful: false,
+    exit_code: 1,
+    timed_out: true,
+  };
+  delete missing.verdict;
+  r.baseline.push({ ...vet, name: "setup" });
+  r.scenarios = [
+    row,
+    {
+      ...row,
+      version: "2",
+      gates: [unit, missing, { ...vet, name: "Vet", verdict: "ERROR" }],
+    },
+    { ...row, version: "3", gates: [vet, { ...vet, verdict: "BLOCKED" }] },
+  ];
+  await show(r);
+  const matrix = table("Scenario × Gate");
+  expect(matrix.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(
+    ["Scenario", "Scenario verdict", "vet", "unit", "Vet"],
+  );
+  const rows = matrix.getAllByRole("row").slice(1);
+  expect(rows).toHaveLength(3);
+  const expected = [
+    ["DETECTED", "TIMEOUT", "No run recorded"],
+    ["Verdict unavailable", "TIMEOUT", "ERROR"],
+    ["Ambiguous gate", "No run recorded", "No run recorded"],
+  ];
+  rows.forEach((tr, i) => {
+    const cells = within(tr).getAllByRole("cell");
+    expect(cells[0]?.textContent).toContain("DETECTED");
+    expect(cells[0]?.textContent).toContain("Incomplete coverage");
+    expect(cells.slice(1).map((cell) => cell.textContent)).toEqual(expected[i]);
+  });
+});
+
+test.each(["FAILED", "CANCELLED"] as const)(
+  "distinguishes no retained scenarios in %s from missing gate verdicts",
+  async (state) => {
+    const r = example(1);
+    r.state = state;
+    r.scenarios = [];
+    await show(r);
+    expect(screen.getByText("No scenarios were reported.")).toBeTruthy();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
+  },
+);
+
+test("filters the same rows by exact scenario fields and gate presence, without changing summaries", async () => {
+  const r = example();
+  const first = r.scenarios[0];
+  const vet = first?.gates[0];
+  const unit = first?.gates[1];
+  if (!first || !vet || !unit) throw Error("Missing sample");
+  const noVerdict = { ...vet };
+  delete noVerdict.verdict;
+  delete r.categories;
+  r.scenarios = [
+    first,
+    {
+      ...first,
+      version: "2",
+      category: "QLT",
+      severity: "low",
+      verdict: "INVALID",
+      gates: [],
+    },
+    { ...first, id: "THIRD", severity: "critical", gates: [noVerdict] },
+    { ...first, id: "FOURTH", gates: [vet, vet] },
+    {
+      ...first,
+      id: "FIFTH",
+      verdict: "ERROR",
+      gates: [{ ...vet, name: "Vet" }],
+    },
+  ];
+  const requests = await show(r);
+  const user = userEvent.setup();
+  const select = (name: string, value: string) =>
+    user.selectOptions(screen.getByRole("combobox", { name }), value);
+  function check(numbers: number[]) {
+    for (const name of ["Scenario × Gate", "Scenario results"]) {
+      expect(
+        table(name)
+          .getAllByRole("rowheader")
+          .map((h) => h.querySelector("span")?.textContent),
+      ).toEqual(numbers.map((n) => `#${n}`));
+    }
+  }
+  check([1, 2, 3, 4, 5]);
+  await select("Category", "QLT");
+  check([2]);
+  expect(table("Scenario × Gate").getAllByText("No run recorded")).toHaveLength(
+    3,
+  );
+  await select("Status", "DETECTED");
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(screen.getByRole("status").textContent).toMatch(
+    /0 of 5.*No matching scenarios/,
+  );
+  const reset = screen.getByRole("button", { name: "Reset filters" });
+  await user.click(reset);
+  expect(document.activeElement).toBe(reset);
+  check([1, 2, 3, 4, 5]);
+  await select("Gate", "vet");
+  check([1, 3, 4]);
+  const matrix = table("Scenario × Gate");
+  expect(matrix.getByText("Verdict unavailable")).toBeTruthy();
+  expect(matrix.getByText("Ambiguous gate")).toBeTruthy();
+  expect(matrix.getAllByRole("columnheader")).toHaveLength(3);
+  await select("Severity", "high");
+  check([1, 4]);
+  await select("Status", "DETECTED");
+  await select("Category", "REL");
+  await select("Gate", "unit");
+  check([1]);
+  expect(matrix.getByText("TIMEOUT")).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toContain("1 of 5");
+  expect(value("Evaluated", region("Effectiveness"))).toBe("1");
+  expect(value("Scenarios")).toBe("1");
+  await user.click(screen.getByRole("button", { name: /Russian/ }));
+  await user.click(screen.getByRole("button", { name: "Тёмная тема" }));
+  expect(
+    table("Результаты сценариев").getByText("Игнорирование ошибки"),
+  ).toBeTruthy();
+  expect(table("Сценарий × Проверка").getByText("TIMEOUT")).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: "Проверка" })).toHaveProperty(
+    "value",
+    "unit",
+  );
+  expect(requests).toHaveLength(3);
+});
+
+test("treats hostile labels as literal data and forgets selections on replacement", async () => {
+  const r = example();
+  const row = r.scenarios[0];
+  const run = row?.gates[0];
+  if (!row || !run) throw Error("Missing sample");
+  const marker = '<img src="/synthetic-private">';
+  row.description.en = marker;
+  row.category = "__proto__";
+  run.name = marker;
+  const requests = open(
+    session,
+    snapshot,
+    r,
+    session,
+    { ...snapshot, assessment_id: other },
+    { ...example(), assessment_id: other },
+  );
+  await screen.findByText(id);
+  await userEvent.selectOptions(
+    screen.getByRole("combobox", { name: "Gate" }),
+    marker,
+  );
+  expect(table("Scenario × Gate").getByText(marker)).toBeTruthy();
+  expect(table("Scenario results").getByText(marker)).toBeTruthy();
+  expect(table("Scenario results").getByText("__proto__")).toBeTruthy();
+  expect(document.querySelector("img")).toBeNull();
+  expect(location.hash).toBe(path(id));
+  expect(requests).toHaveLength(3);
+  expect(localStorage.length + sessionStorage.length).toBe(0);
+  act(() => {
+    history.pushState(null, "", path(other));
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await screen.findByText(other);
+  expect(document.body.textContent).not.toContain(marker);
+  expect(screen.getByRole("combobox", { name: "Gate" })).toHaveProperty(
+    "value",
+    "",
+  );
+});
+
+test("keeps literal All and Все distinct from clearing a gate filter", async () => {
+  const r = example();
+  const row = r.scenarios[0];
+  const run = row?.gates[0];
+  if (!row || !run) throw Error("Missing sample");
+  row.gates = [
+    { ...run, name: "All" },
+    { ...run, name: "Все" },
+  ];
+  await show(r);
+  const user = userEvent.setup();
+  const gate = screen.getByRole("combobox", { name: "Gate" });
+  for (const name of ["All", "Все"]) {
+    if (name === "Все")
+      await user.click(screen.getByRole("button", { name: /Russian/ }));
+    const option = within(gate).getByRole("option", { name });
+    await user.selectOptions(gate, option);
+    expect(gate).toHaveProperty("value", name);
   }
 });

@@ -34,10 +34,19 @@ export async function verifySite(page: Page, base: string, revision: string) {
   await expect(
     page.getByRole("main").getByText("No active assessment"),
   ).toBeVisible();
-  await page.getByRole("combobox").selectOption("mixed");
-  await expect(page.getByText("REL-002")).toBeVisible();
+  await page
+    .getByRole("combobox", { name: "Screen and state" })
+    .selectOption("mixed");
+  const matrix = page.getByRole("table", { name: "Scenario × Gate" });
+  await expect(matrix.getByText("REL-002")).toBeVisible();
   await page.reload();
-  await expect(page.getByText("REL-001")).toBeVisible();
+  await expect(matrix.getByText("REL-001")).toBeVisible();
+  await page.getByRole("combobox", { name: "Status" }).selectOption("DETECTED");
+  await page.getByRole("combobox", { name: "Gate" }).selectOption("unit");
+  await expect(matrix.getByRole("rowheader")).toHaveCount(1);
+  await expect(matrix.getByRole("cell", { name: "TIMEOUT" })).toBeVisible();
+  await page.getByRole("button", { name: "Reset filters" }).click();
+  await expect(matrix.getByText("REL-002")).toBeVisible();
   await page.getByRole("button", { name: "Dark theme" }).click();
   await page.getByRole("button", { name: /Russian/ }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");

@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import type { Wire } from "../shared/api/validate";
 import { Panel } from "../shared/ui/Panel";
 import { Status, TechnicalLabel } from "../shared/ui/Status";
+import { Analysis } from "./Analysis";
 import { Metrics, percentage } from "./Metrics";
 import "./report.css";
 
@@ -240,6 +241,7 @@ function Results({ report }: { report: Report }) {
         </Panel>
       </div>
       <p className="col-span-full text-sm text-secondary">{t("limits")}</p>
+      <Analysis scenarios={report.scenarios} />
     </>
   );
 }

@@ -128,6 +128,32 @@ test("native replay, reload and isolation through the Web client", async ({
   ).toHaveCount(2);
   await expect(page.getByText("Incomplete report")).toBeVisible();
   await page.screenshot({ path: info.outputPath("w04.png"), fullPage: true });
+  const matrix = page.getByRole("table", { name: "Scenario × Gate" });
+  await expect(
+    matrix.getByRole("row", { name: /REL-001/ }).getByRole("cell"),
+  ).toHaveText(["DETECTEDIncomplete coverage", "DETECTED", "TIMEOUT"]);
+  await expect(
+    matrix.getByRole("row", { name: /REL-002/ }).getByRole("cell"),
+  ).toHaveText(["MISSED", "MISSED", "MISSED"]);
+  for (const [name, value] of Object.entries({
+    Status: "DETECTED",
+    Category: "REL",
+    Severity: "high",
+    Gate: "unit",
+  }))
+    await page.getByRole("combobox", { name }).selectOption(value);
+  await expect(matrix.getByRole("cell")).toHaveText([
+    "DETECTEDIncomplete coverage",
+    "TIMEOUT",
+  ]);
+  await expect(high.getByRole("listitem")).toHaveCount(2);
+  await expect(
+    page
+      .getByRole("table", { name: "Scenario results" })
+      .getByRole("rowheader"),
+  ).toHaveCount(1);
+  await page.getByRole("button", { name: "Reset filters" }).click();
+  await expect(matrix.getByRole("rowheader")).toHaveCount(2);
   await page.evaluate(async ({ client }) => {
     const { createApi: factory }: { createApi: typeof createApi } =
       await import(client);
