@@ -1,6 +1,9 @@
 cli.root.short: Evaluate quality gates through deterministic defect injection
 cli.version.short: Print GateProof engine and catalog versions
 progress.scenario.completed: 'Scenario %s completed: %s'
+progress.state.changed: 'State: %s'
+progress.scenario.started: 'Scenario %s started'
+progress.gate.completed: 'Gate %s completed'
 config.file: Cannot read configuration
 config.size: Configuration exceeds 1 MiB
 config.syntax: Expected one valid YAML document

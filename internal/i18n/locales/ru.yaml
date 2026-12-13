@@ -1,6 +1,9 @@
 cli.root.short: Оценка quality gates через детерминированную инъекцию дефектов
 cli.version.short: Вывести версии движка и каталога GateProof
 progress.scenario.completed: 'Сценарий %s завершён, вердикт: %s'
+progress.state.changed: 'Состояние: %s'
+progress.scenario.started: 'Сценарий %s начат'
+progress.gate.completed: 'Проверка %s завершена'
 config.file: Не удалось прочитать конфигурацию
 config.size: Размер конфигурации превышает 1 МиБ
 config.syntax: Ожидается один корректный документ YAML
