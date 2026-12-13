@@ -8,7 +8,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/domain"
 )
 
-func TestEmbeddedReturnsEmptyValidCatalog(t *testing.T) {
+func TestEmbeddedReturnsValidCatalog(t *testing.T) {
 	built, err := catalog.Embedded()
 	if err != nil {
 		t.Fatalf("Embedded failed: %v", err)
@@ -18,8 +18,8 @@ func TestEmbeddedReturnsEmptyValidCatalog(t *testing.T) {
 		t.Errorf("Embedded version = %q, want %q", got, domain.CatalogVersion)
 	}
 
-	if got := built.All(); len(got) != 0 {
-		t.Errorf("Embedded catalog is not empty: %v", scenarioIDs(got))
+	if got := built.All(); len(got) == 0 {
+		t.Error("Embedded catalog is empty, want built-in scenarios")
 	}
 }
 

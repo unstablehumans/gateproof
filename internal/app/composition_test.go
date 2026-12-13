@@ -107,8 +107,8 @@ func TestNewAssemblesProductionStack(t *testing.T) {
 	if got := embedded.Version(); got != domain.CatalogVersion {
 		t.Errorf("catalog version = %q, want %q", got, domain.CatalogVersion)
 	}
-	if scenarios := embedded.All(); len(scenarios) != 0 {
-		t.Errorf("embedded catalog is not empty: %d scenarios", len(scenarios))
+	if scenarios := embedded.All(); len(scenarios) == 0 {
+		t.Error("embedded catalog ships no scenarios")
 	}
 
 	translator := application.Translator()
