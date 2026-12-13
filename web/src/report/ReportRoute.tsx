@@ -32,7 +32,20 @@ function load(
 ) {
   const controller = new AbortController();
   const { signal } = controller;
-  const api = createApi(transport(id, signal));
+  const send = transport(id, signal);
+  const api = createApi(async (request) => {
+    const response = await send(request);
+    // Access loss is definitive at headers, even if the body stalls or fails.
+    const { status } = response;
+    if (status === 401 || status === 404) {
+      void response.body?.cancel().catch(() => undefined);
+      throw new ApiFailure(
+        status === 401 ? "SESSION_UNAVAILABLE" : "NOT_FOUND",
+        status,
+      );
+    }
+    return response;
+  });
   let timer: number | undefined;
   let deadline = Infinity;
 
@@ -56,7 +69,7 @@ function load(
   }
 
   function fail(error: unknown) {
-    if (!active()) return;
+    if (!currentReport()) return;
     if (error instanceof ApiFailure) {
       if (error.status === 401) {
         stop();
@@ -75,7 +88,7 @@ function load(
 
   // Hash navigation updates the address before React commits the next page.
   // A skip link only changes the inner fragment and keeps the report active.
-  function downloadActive() {
+  function currentReport() {
     if (!active()) return false;
     const { pathname = "" } = parsePath(location.hash.slice(1));
     try {
@@ -94,18 +107,18 @@ function load(
     const ready = { expires, result, download };
     publish(ready);
     async function download() {
-      if (busy || !downloadActive()) return;
+      if (busy || !currentReport()) return;
       busy = true;
       publish({ ...ready, feedback: "preparingDownload" });
       try {
         const current = await api.report(id);
-        if (!downloadActive()) return;
+        if (!currentReport()) return;
         if (!sameDocument(result, current))
           return fail(new ApiFailure("INVALID_RESPONSE"));
-        saveReport(current, downloadActive);
-        if (downloadActive()) publish(ready);
+        saveReport(current, currentReport);
+        if (currentReport()) publish(ready);
       } catch (error) {
-        if (!downloadActive()) return;
+        if (!currentReport()) return;
         if (
           error instanceof ApiFailure &&
           error.code !== "TRANSPORT_ERROR" &&
@@ -123,10 +136,10 @@ function load(
     const session = await api.session();
     deadline = Date.parse(session.expires_at);
     if (!Number.isFinite(deadline)) throw new ApiFailure("INVALID_RESPONSE");
-    if (!active()) return;
+    if (!currentReport()) return;
     arm();
     const snapshot = await api.status(id);
-    if (!active()) return;
+    if (!currentReport()) return;
     const { expires_at: expires, state, baseline } = snapshot;
     if (Date.parse(expires) !== deadline)
       throw new ApiFailure("INVALID_RESPONSE");
@@ -135,7 +148,7 @@ function load(
       try {
         const result = await api.report(id);
         if (result.state !== state) throw new ApiFailure("INVALID_RESPONSE");
-        if (active()) display(expires, result);
+        if (currentReport()) display(expires, result);
         return;
       } catch (error) {
         if (
@@ -144,12 +157,12 @@ function load(
           throw error;
       }
     }
-    if (active()) publish({ expires, result: { state, baseline } });
+    if (currentReport()) publish({ expires, result: { state, baseline } });
   }
 
   // Defer the initial read so a discarded StrictMode mount makes no requests.
   queueMicrotask(() => {
-    if (signal.aborted) return;
+    if (!currentReport()) return;
     void read().catch(fail);
   });
   return { stop, active };

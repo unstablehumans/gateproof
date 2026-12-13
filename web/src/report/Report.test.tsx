@@ -1064,6 +1064,15 @@ for (const status of [401, 404]) {
   const code = status === 401 ? "SESSION_UNAVAILABLE" : "NOT_FOUND";
   for (const [kind, response] of Object.entries({
     valid: Response.json({ code }, { status }),
+    truncated: new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.error(new Error("truncated private-marker"));
+        },
+      }),
+      { status, headers: { "Content-Type": "application/json" } },
+    ),
+    stalled: new Response(new ReadableStream(), { status }),
     malformed: new Response("private-marker", {
       status,
       headers: { "Content-Type": "application/json" },
@@ -1214,3 +1223,72 @@ test.each([
     expect(blob).toHaveBeenCalledTimes(allowed ? 1 : 0);
   },
 );
+
+test.each([0, 1, 2, 3])(
+  "leaving for demo stops the protected read at step %i before React commits",
+  async (step) => {
+    const { blob } = captureSave();
+    const late = delayed();
+    const responses: unknown[] = [session, snapshot, example(), example()];
+    const pending = responses[step];
+    responses[step] = late.promise;
+    let requests: string[] = [];
+    await act(async () => {
+      requests = open(...responses);
+    });
+    if (step === 3) fireEvent.click(download());
+    expect(requests).toHaveLength(step + 1);
+    await act(async () => {
+      history.pushState(null, "", "#/assessment/demo");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      late.resolve(pending);
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    expect(requests).toHaveLength(step + 1);
+    expect(blob).not.toHaveBeenCalled();
+    expect(screen.getByText("Demo Report")).toBeTruthy();
+    expect(screen.queryByText(id)).toBeNull();
+    expect(screen.queryByText("Preparing download…")).toBeNull();
+  },
+);
+
+test("returning from the demo discards its filters and reads the protected report again", async () => {
+  const report = example();
+  const requests = open(session, snapshot, report, session, snapshot, report);
+  await screen.findByText(id);
+  const user = userEvent.setup();
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "Status" }),
+    "DETECTED",
+  );
+  async function navigate(hash: string) {
+    await act(async () => {
+      history.pushState(null, "", hash);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+  }
+  await navigate("#/assessment/demo");
+  expect(screen.getByRole("combobox", { name: "Status" })).toHaveProperty(
+    "value",
+    "",
+  );
+  expect(screen.queryByText(id)).toBeNull();
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "Category" }),
+    "QLT",
+  );
+  await user.click(screen.getByRole("button", { name: /Details #2/ }));
+  expect(requests).toHaveLength(3);
+  await navigate(path(id));
+  expect(screen.getByText(id)).toBeTruthy();
+  expect(screen.getByText(/03:04:05 UTC/)).toBeTruthy();
+  expect(download()).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: "Category" })).toHaveProperty(
+    "value",
+    "",
+  );
+  expect(screen.queryByText("QLT-001")).toBeNull();
+  expect(screen.queryByText("Demo Report")).toBeNull();
+  expect(requests).toHaveLength(6);
+  expect(requests.slice(3)).toEqual(requests.slice(0, 3));
+});

@@ -79,7 +79,13 @@ function Matrix({ rows, names }: { rows: Row[]; names: string[] }) {
   );
 }
 
-function Scenarios({ rows }: { rows: Row[] }) {
+function Scenarios({
+  rows,
+  demoLabel,
+}: {
+  rows: Row[];
+  demoLabel?: string | undefined;
+}) {
   const { t, i18n } = useTranslation();
   const [selected, setSelected] = useState<number>();
   const detailID = useId();
@@ -143,7 +149,12 @@ function Scenarios({ rows }: { rows: Row[] }) {
               {expanded && (
                 <tr>
                   <td className="col-span-full" colSpan={5}>
-                    <Details id={detailID} scenario={s} number={row.number} />
+                    <Details
+                      demoLabel={demoLabel}
+                      id={detailID}
+                      scenario={s}
+                      number={row.number}
+                    />
                   </td>
                 </tr>
               )}
@@ -191,7 +202,13 @@ function Filter({
   );
 }
 
-export function Analysis({ scenarios }: { scenarios: Scenario[] }) {
+export function Analysis({
+  scenarios,
+  demoLabel,
+}: {
+  scenarios: Scenario[];
+  demoLabel?: string | undefined;
+}) {
   const { t } = useTranslation();
   const [filters, setFilters] = useState(initial);
   const rows = scenarios.map(indexRow);
@@ -263,7 +280,7 @@ export function Analysis({ scenarios }: { scenarios: Scenario[] }) {
                   rows={visible}
                   names={filters.gate ? [filters.gate] : options.gate}
                 />
-                <Scenarios rows={visible} />
+                <Scenarios rows={visible} demoLabel={demoLabel} />
               </>
             )}
           </>

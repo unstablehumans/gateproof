@@ -30,6 +30,13 @@ export async function verifySite(page: Page, base: string, revision: string) {
   if (actual !== revision)
     throw Error(`Expected revision ${revision}, saw ${actual}`);
   await expect(page.getByText("Scenario verdicts")).toBeVisible();
+  await page.getByRole("link", { name: "View demo report" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Demo Report" }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download JSON" })).toHaveCount(
+    0,
+  );
   await page.getByRole("link", { name: "Online Assessment" }).click();
   await expect(
     page.getByRole("main").getByText("No active assessment"),

@@ -1,4 +1,4 @@
-import { House, Layers, ScanLine } from "lucide-react";
+import { House, ScanLine } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -9,11 +9,13 @@ import {
   Route,
   Routes,
   useLocation,
+  useMatch,
 } from "react-router";
+import { demoReport } from "../home/demoReport";
+import { Home } from "../home/Home";
+import { DemoOverview } from "../report/Overview";
 import { ReportRoute, type ReportTransport } from "../report/ReportRoute";
 import { Assessment } from "../setup/Assessment";
-import { Panel } from "../shared/ui/Panel";
-import { Status } from "../shared/ui/Status";
 import { LanguageProvider, Preferences } from "./Preferences";
 import { paths } from "./paths";
 
@@ -23,37 +25,10 @@ type AppProps = {
   transport?: ReportTransport | undefined;
 };
 
-function Home() {
-  const { t } = useTranslation();
-  return (
-    <>
-      <h1>GateProof</h1>
-      <Panel>
-        <h2 className="flex items-center gap-2 pb-4">
-          <Layers aria-hidden="true" size={17} className="text-secondary" />
-          {t("verdicts")}
-        </h2>
-        <dl>
-          {(["blocked", "detected", "missed"] as const).map((key) => (
-            <div
-              className="grid gap-2 border-t border-line py-4 last:pb-0 sm:grid-cols-[9rem_1fr] sm:items-center"
-              key={key}
-            >
-              <dt>
-                <Status value={key.toUpperCase()} />
-              </dt>
-              <dd className="text-secondary">{t(key)}</dd>
-            </div>
-          ))}
-        </dl>
-      </Panel>
-    </>
-  );
-}
-
 function Shell({ assessment, tools, transport }: AppProps) {
   const { t } = useTranslation();
   const { pathname, search } = useLocation();
+  const demo = useMatch(paths.demo);
   const main = useRef<HTMLElement>(null);
   const previous = useRef(pathname);
 
@@ -66,7 +41,7 @@ function Shell({ assessment, tools, transport }: AppProps) {
     <>
       <header className="border-b border-line bg-panel">
         <Link
-          to={{ search, hash: "#main" }}
+          to={{ search: demo ? "" : search, hash: "#main" }}
           replace
           className="skip"
           onClick={() => main.current?.focus()}
@@ -109,13 +84,17 @@ function Shell({ assessment, tools, transport }: AppProps) {
       <main id="main" className="shell" ref={main} tabIndex={-1}>
         <div
           className={
-            pathname.startsWith(`${paths.assessment}/`)
+            demo || pathname.startsWith(`${paths.assessment}/`)
               ? undefined
               : "mx-auto max-w-4xl"
           }
         >
           <Routes>
             <Route path={paths.home} element={<Home />} />
+            <Route
+              path={paths.demo}
+              element={<DemoOverview report={demoReport} />}
+            />
             <Route
               path={paths.assessment}
               element={assessment ?? <Assessment key={pathname + search} />}

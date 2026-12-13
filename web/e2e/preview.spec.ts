@@ -77,6 +77,7 @@ const states = {
   "download-changed": "Incomplete report",
   "download-denied": "Incomplete report",
   "download-retry": "Incomplete report",
+  demo: "Demo Report",
 };
 const test = baseTest.extend({
   page: async ({ page }, use) => {
@@ -403,7 +404,12 @@ baseTest(
     const revision = execFileSync("git", ["rev-parse", "HEAD"], {
       encoding: "utf8",
     }).trim();
+    const destinations: string[] = [];
+    page.on("framenavigated", (frame) => {
+      if (frame === page.mainFrame()) destinations.push(frame.url());
+    });
     await verifySite(page, base, revision);
+    expect(destinations).toContain(`${base}#/assessment/demo`);
     await expect(verifySite(page, base, "old")).rejects.toThrow(/revision/);
     await expect(verifySite(page, `${base}absent/`, revision)).rejects.toThrow(
       /HTTP/,
@@ -488,4 +494,29 @@ test("download simulation resets with the active report and retries only on requ
   expect(partial.scenarios[0]?.gates[0]).not.toHaveProperty("verdict");
   expect(partial.state).toBe("CANCELLED");
   expect(downloads).toHaveLength(3);
+});
+
+test("demo stays distinct from a simulated assessment even during a download", async ({
+  page,
+}) => {
+  const picker = page.getByRole("combobox", { name: "Screen and state" });
+  await picker.selectOption("download-wait");
+  await page.getByRole("button", { name: "Download JSON" }).click();
+  await expect(page.getByText("Preparing download…")).toBeVisible();
+  await picker.selectOption("demo");
+  await expect(page).toHaveURL(`${base}#/assessment/demo`);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Demo Report" }),
+  ).toBeVisible();
+  await expect(page.getByText("Preparing download…")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Download JSON" })).toHaveCount(
+    0,
+  );
+  await picker.selectOption("mixed");
+  await expect(
+    page.getByRole("button", { name: "Download JSON" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Demo Report" })).toHaveCount(
+    0,
+  );
 });

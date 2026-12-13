@@ -180,7 +180,13 @@ function Escapes({
   );
 }
 
-function Results({ report }: { report: Report }) {
+function Results({
+  report,
+  demoLabel,
+}: {
+  report: Report;
+  demoLabel?: string | undefined;
+}) {
   const { t } = useTranslation();
   // Ambiguous references have no attributable verdict.
   const byId = new Map<string, Wire["ScenarioResult"] | undefined>();
@@ -243,7 +249,7 @@ function Results({ report }: { report: Report }) {
         </Panel>
       </div>
       <p className="col-span-full text-sm text-secondary">{t("limits")}</p>
-      <Analysis scenarios={report.scenarios} />
+      <Analysis scenarios={report.scenarios} demoLabel={demoLabel} />
     </>
   );
 }
@@ -261,8 +267,6 @@ export function Overview({
   feedback,
 }: OverviewProps) {
   const { t, i18n } = useTranslation();
-  const report = "metrics" in result ? result : undefined;
-  const failed = result.state === "BASELINE_FAILED";
   const time = new Intl.DateTimeFormat(i18n.language, {
     dateStyle: "medium",
     timeStyle: "medium",
@@ -273,20 +277,7 @@ export function Overview({
     <div className="report">
       <div className="col-span-full flex flex-wrap items-center gap-3">
         <h1>{t("report")}</h1>
-        <Status value={result.state} />
-        {report && (
-          <span
-            className={report.incomplete ? "text-attention" : "text-secondary"}
-          >
-            {t(
-              report.incomplete === undefined
-                ? "unspecified"
-                : report.incomplete
-                  ? "partial"
-                  : "complete",
-            )}
-          </span>
-        )}
+        <ReportStatus result={result} />
         <div className="flex flex-wrap items-center gap-2 text-xs text-secondary sm:ml-auto">
           <CalendarClock size={15} aria-hidden="true" />
           {t("expires")} <time dateTime={expires}>{time} UTC</time>
@@ -313,6 +304,59 @@ export function Overview({
           {feedback && t(feedback)}
         </div>
       )}
+      <ReportBody result={result} />
+    </div>
+  );
+}
+
+export function DemoOverview({ report }: { report: Report }) {
+  const { t } = useTranslation();
+  return (
+    <div className="report">
+      <div className="col-span-full flex flex-wrap items-center gap-3">
+        <h1 className="text-accent">{t("demoTitle")}</h1>
+        <ReportStatus result={report} />
+        <p className="basis-full text-secondary">{t("demoExplanation")}</p>
+      </div>
+      <ReportBody result={report} demoLabel={t("demoTitle")} />
+    </div>
+  );
+}
+
+function ReportStatus({ result }: { result: OverviewProps["result"] }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Status value={result.state} />
+      {"metrics" in result && (
+        <span
+          className={result.incomplete ? "text-attention" : "text-secondary"}
+        >
+          {t(
+            result.incomplete === undefined
+              ? "unspecified"
+              : result.incomplete
+                ? "partial"
+                : "complete",
+          )}
+        </span>
+      )}
+    </>
+  );
+}
+
+function ReportBody({
+  result,
+  demoLabel,
+}: {
+  result: OverviewProps["result"];
+  demoLabel?: string;
+}) {
+  const { t } = useTranslation();
+  const report = "metrics" in result ? result : undefined;
+  const failed = result.state === "BASELINE_FAILED";
+  return (
+    <>
       {failed && (
         <p className="col-span-full text-attention">{t("baselineStop")}</p>
       )}
@@ -323,7 +367,7 @@ export function Overview({
       )}
       {report && <Scope report={report} />}
       <Baseline gates={result.baseline} />
-      {report && !failed && <Results report={report} />}
-    </div>
+      {report && !failed && <Results report={report} demoLabel={demoLabel} />}
+    </>
   );
 }

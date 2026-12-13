@@ -165,17 +165,24 @@ export function Details({
   id,
   scenario,
   number,
+  demoLabel,
 }: {
   id: string;
+  demoLabel?: string | undefined;
   scenario: Scenario;
   number: number;
 }) {
   const { t, i18n } = useTranslation();
   const title = `${t("fullScenario")} #${number} ${scenario.id}`;
   return (
-    <section id={id} aria-label={title} className="scenario-details">
+    <section
+      id={id}
+      aria-label={demoLabel ? `${demoLabel} · ${title}` : title}
+      className="scenario-details"
+    >
       <div className="flex flex-wrap items-center gap-3">
         <h3 className="font-semibold">
+          {demoLabel && <span className="text-accent">{demoLabel} · </span>}
           {t("fullScenario")} #{number}{" "}
           <TechnicalLabel>{scenario.id}</TechnicalLabel>
         </h3>
