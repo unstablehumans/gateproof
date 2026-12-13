@@ -15,6 +15,7 @@ Before making changes, read:
 All product functionality must be implemented through OpenSpec changes.
 
 - Follow the development tracks and dependencies in the implementation roadmap. Independent tracks may proceed in parallel, with one active change per track.
+- Phase 4A subtracks A and B may run in parallel with one active change per subtrack from planning through archive. Use separate worktrees and branches from current `origin/main`. Agree on shared file ownership with the coordinator before editing.
 - Start each change with its OpenSpec planning artifacts (proposal, design, spec deltas, tasks). Identify the track, prerequisites and owners of shared contracts.
 - Open a pull request containing only the planning artifacts and send it for review. Do not write implementation code for that change while its planning PR is open.
 - Implement only after the planning PR is approved and merged, as a separate pull request for the same change. Never mix planning artifacts and implementation in one pull request.
