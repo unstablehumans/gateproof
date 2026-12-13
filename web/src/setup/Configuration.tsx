@@ -1,0 +1,191 @@
+import { FilePlus2, FileSliders, FileUp, ListChecks } from "lucide-react";
+import { useRef } from "react";
+import { useTranslation } from "react-i18next";
+import { Button } from "../shared/ui/Button";
+import { Panel } from "../shared/ui/Panel";
+import { problem } from "./document";
+import { Targets } from "./Targets";
+import { type ConfigurationProps, useConfiguration } from "./useConfiguration";
+
+export function Configuration(props: ConfigurationProps) {
+  const { t } = useTranslation();
+  const {
+    project: { inspection, languages },
+  } = props;
+  const {
+    yaml,
+    explicit,
+    chosen,
+    targets,
+    status,
+    diagnostics,
+    choose,
+    change,
+    run,
+    busy,
+  } = useConfiguration(props);
+  const picker = useRef<HTMLInputElement>(null);
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const replace = () => !yaml || window.confirm(t("configConfirm"));
+  const invalid =
+    status === "configInvalid" ||
+    status === "configBlank" ||
+    status === "configSize";
+  const success = status === "configOK" || status === "configLoaded";
+  return (
+    <>
+      <Targets
+        inspection={{ ...inspection, targets }}
+        languages={languages}
+        chosen={chosen}
+        choose={choose}
+      />
+      <Panel label={t("configTitle")}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2">
+            <FileSliders size={18} aria-hidden className="text-secondary" />
+            {t("configTitle")}
+          </h2>
+          <fieldset
+            aria-label={t("configSource")}
+            className="flex max-w-full flex-wrap gap-1 rounded-md border border-control bg-canvas p-1"
+          >
+            <Button
+              aria-pressed={!explicit}
+              disabled={!inspection.has_repository_config}
+              onClick={() => explicit && change(false)}
+            >
+              {t("configRepository")}
+            </Button>
+            <Button
+              aria-pressed={explicit}
+              onClick={() => !explicit && change(true)}
+            >
+              {t("configExplicit")}
+            </Button>
+          </fieldset>
+        </div>
+        {explicit ? (
+          <div className="mt-4 grid min-w-0 gap-2">
+            <p id="yaml-hint" className="text-secondary">
+              {props.input.documentInput?.hint ?? t("configHint")}
+            </p>
+            <div className="flex flex-wrap items-center gap-2 max-sm:*:w-full">
+              <label htmlFor="yaml" className="mr-auto font-medium">
+                {t("configYAML")}
+              </label>
+              {props.input.documentInput?.actions((text) => change(true, text))}
+              {!props.input.documentInput && (
+                <input
+                  type="file"
+                  ref={picker}
+                  hidden
+                  accept=".yaml,.yml"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file && replace()) void run("file", file);
+                  }}
+                />
+              )}
+              <Button
+                className="gap-1 border border-control"
+                aria-disabled={busy}
+                onClick={() => {
+                  if (busy) return;
+                  if (!props.input.documentInput) picker.current?.click();
+                  else if (replace()) void run("file");
+                }}
+              >
+                <FileUp size={14} aria-hidden />
+                {t("configFile")}
+              </Button>
+              <Button
+                className="gap-1 border border-control"
+                aria-disabled={busy}
+                onClick={() => {
+                  if (!busy && replace()) void run("template");
+                }}
+              >
+                <FilePlus2 size={14} aria-hidden />
+                {t("configTemplate")}
+              </Button>
+            </div>
+            <textarea
+              id="yaml"
+              ref={editor}
+              readOnly={!!props.input.documentInput}
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              autoCapitalize="off"
+              aria-invalid={invalid}
+              aria-describedby="yaml-hint config-status"
+              rows={6}
+              className="min-w-0 w-full resize-y rounded-md border border-control bg-canvas px-3 py-2 font-mono text-xs wrap-anywhere aria-invalid:border-missed"
+              value={yaml}
+              onChange={(event) => {
+                if (!props.input.documentInput)
+                  change(true, event.target.value);
+              }}
+            />
+          </div>
+        ) : (
+          <p className="mt-3 text-secondary">{t("configPrivate")}</p>
+        )}
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Button
+            className="gap-2 border border-accent bg-selected px-4 text-accent! hover:underline"
+            aria-disabled={busy}
+            onClick={() => {
+              if (busy) return;
+              if (explicit && problem(yaml)) editor.current?.focus();
+              void run("validate");
+            }}
+          >
+            <ListChecks size={16} aria-hidden />
+            {t("configValidate")}
+          </Button>
+          <div
+            role="status"
+            id="config-status"
+            className={
+              busy
+                ? "text-secondary"
+                : success
+                  ? "text-accent"
+                  : "text-attention"
+            }
+          >
+            {status && <span>{t(status)}</span>}
+            {diagnostics.length > 0 && (
+              <ul className="mt-2 grid gap-2 text-xs text-primary wrap-anywhere">
+                {Array.from(
+                  diagnostics.entries(),
+                  ([index, { field, reason, line, column }]) => (
+                    <li key={index}>
+                      {t(`diagnostic_${field}`)} <code>{field}</code> ·{" "}
+                      {t(`diagnostic_${reason}`)} <code>{reason}</code>
+                      {line && (
+                        <>
+                          {" "}
+                          · {t("reportLine")} {line}
+                        </>
+                      )}
+                      {column && (
+                        <>
+                          {" "}
+                          · {t("configColumn")} {column}
+                        </>
+                      )}
+                    </li>
+                  ),
+                )}
+              </ul>
+            )}
+          </div>
+        </div>
+      </Panel>
+    </>
+  );
+}

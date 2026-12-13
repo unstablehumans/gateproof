@@ -2,6 +2,7 @@
 import { capabilities, catalog, inspect, reportFor } from "../mock/fixtures.ts";
 import { paths } from "../src/app/paths.ts";
 import { matches, type Wire } from "../src/shared/api/validate.ts";
+import { resolveEditors } from "./configuration.ts";
 
 type Report = Wire["Report"];
 export type Case = {
@@ -227,6 +228,9 @@ function project(
     },
   };
 }
+function editor(key: string, en: string, ru: string): Case {
+  return { key, en, ru, path: `${paths.assessment}?case=${key}` };
+}
 export const cases: Case[] = [
   { key: "home", en: "Home", ru: "Главная", path: paths.home },
   {
@@ -273,6 +277,36 @@ export const cases: Case[] = [
   project("project-expired", "Setup session lost", "Сессия прервана"),
   project("project-unavailable", "Service unavailable", "Сервис недоступен"),
   project("project-error", "Inspection failed", "Сбой проверки"),
+  editor("config-checked", "Validated configuration", "YAML проверен"),
+  editor("config-file", "YAML file", "Файл YAML"),
+  editor("config-file-wait", "Reading a file", "Чтение файла"),
+  editor("config-file-size", "File too large", "Большой файл"),
+  editor("config-file-encoding", "File encoding", "Кодировка файла"),
+  editor("config-file-failure", "Unreadable file", "Ошибка чтения"),
+  editor("config-template", "YAML template", "Шаблон YAML"),
+  editor("config-template-wait", "Loading template", "Загрузка шаблона"),
+  editor("config-template-failure", "Template error", "Ошибка шаблона"),
+  editor("config-blank", "Empty YAML", "Пустой YAML"),
+  editor("config-wait", "Validating YAML", "Проверка YAML"),
+  editor("config-diagnostics", "YAML diagnostics", "Ошибки YAML"),
+  editor("config-discovery", "Configured targets", "Объекты из YAML"),
+  editor("config-conflict", "Target mismatch", "Объект изменился"),
+  editor("config-ambiguous", "Target excluded", "Объект исключён"),
+  editor("config-selection", "Selection error", "Ошибка выбора"),
+  editor("config-language", "Target language", "Язык объекта"),
+  editor("config-policy", "Configuration denied", "Запрет политики"),
+  editor("config-request", "Request rejected", "Запрос отклонён"),
+  editor("config-stale", "Stale configuration", "Данные устарели"),
+  editor("config-expired", "Configuration session lost", "Сессия истекла"),
+  editor("config-unavailable", "Validation unavailable", "Проверка недоступна"),
+  editor("config-failure", "Validation failed", "Сбой валидации"),
+  editor("config-file-blank", "Empty file", "Пустой файл"),
+  editor(
+    "config-unresolved",
+    "Ambiguous configuration",
+    "Неоднозначный объект",
+  ),
+  editor("config-size", "Long document", "Длинный документ"),
   entry(1, "mixed", "Incomplete report", "Неполный отчёт", { report: mixed }),
   entry(2, "complete", "Complete report", "Полный отчёт", { report: complete }),
   entry(16, "blocked", "No escapes", "Все заблокированы", { report: blocked }),
@@ -332,7 +366,9 @@ export function validateCases(
 ) {
   const keys = new Set<string>();
   const destinations = new Set<string>();
-  for (const { key, path, en, ru, id, report, setup } of items) {
+  for (const { key, path, en, ru, id, report, setup } of resolveEditors(
+    items,
+  )) {
     if (
       !key ||
       !en.trim() ||

@@ -1,4 +1,10 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { ApiFailure, createApi } from "../shared/api/client";
 import { matches, type Wire } from "../shared/api/validate";
 
@@ -18,16 +24,46 @@ function failure(e: unknown) {
   return "setupFailure";
 }
 
+export function setupApi(
+  transport: ProjectInput["transport"],
+  signal: AbortSignal,
+) {
+  return createApi(async (request) => {
+    const response = await (transport
+      ? transport(request, signal)
+      : fetch(request, { signal }));
+    // A denied response may have a broken body or never finish streaming.
+    // The operation still checks its identity before clearing the current draft.
+    if (response.status === 401) {
+      void response.body?.cancel().catch(() => {});
+      throw new ApiFailure("SESSION_UNAVAILABLE", 401);
+    }
+    return response;
+  });
+}
+
+export type InspectedProject = {
+  inspection: Wire["Inspection"];
+  languages: string[];
+  active: () => boolean;
+};
+
 type View =
   | null
+  | "configStale"
   | "setupExpired"
   | "setupInvalid"
   | "setupPending"
   | ReturnType<typeof failure>
-  | { inspection: Wire["Inspection"]; languages: string[] };
+  | InspectedProject;
 
 export type ProjectInput = {
   source?: Wire["Source"];
+  documentInput?: {
+    read: (signal: AbortSignal) => Promise<File>;
+    hint: string;
+    actions: (edit: (text: string) => void) => ReactNode;
+  };
   transport?: (request: Request, signal: AbortSignal) => Promise<Response>;
 };
 export function useInspection({ source, transport }: ProjectInput) {
@@ -38,11 +74,14 @@ export function useInspection({ source, transport }: ProjectInput) {
   const [url, setUrl] = useState(source?.url ?? "");
   const [ref, setRef] = useState(source?.ref ?? "");
   const [view, setView] = useState<View>(null);
+  const inspected = useRef<AbortController | null>(null);
   const pending = useRef<AbortController | null>(null);
   const deadline = useRef<number | undefined>(undefined);
   const timer = useRef<number | undefined>(undefined);
 
   const cancel = useCallback(() => {
+    inspected.current?.abort();
+    inspected.current = null;
     pending.current?.abort();
     pending.current = null;
   }, []);
@@ -95,12 +134,11 @@ export function useInspection({ source, transport }: ProjectInput) {
       focusInvalid();
       return;
     }
+    cancel();
     const controller = new AbortController();
     pending.current = controller;
     const { signal } = controller;
-    const api = createApi((request) =>
-      transport ? transport(request, signal) : fetch(request, { signal }),
-    );
+    const api = setupApi(transport, signal);
     setView("setupPending");
     // Delivery can race cancellation, including when a 401 arrives late.
     const current = () => !signal.aborted && onRoute() && live();
@@ -117,7 +155,10 @@ export function useInspection({ source, transport }: ProjectInput) {
       const { languages } = await api.capabilities();
       if (!current()) return;
       const inspection = await api.inspect(ref.trim() ? { url, ref } : { url });
-      if (current()) setView({ inspection, languages });
+      if (current()) {
+        inspected.current = controller;
+        setView({ inspection, languages, active: current });
+      }
     } catch (error) {
       if (!current()) return;
       if (error instanceof ApiFailure && error.status === 401) expire();
@@ -127,5 +168,9 @@ export function useInspection({ source, transport }: ProjectInput) {
     }
   }
 
-  return { url, ref, view, submit, edit, live };
+  function stale() {
+    cancel();
+    setView("configStale");
+  }
+  return { url, ref, view, submit, edit, expire, stale };
 }

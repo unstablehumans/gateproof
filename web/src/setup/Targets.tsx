@@ -1,22 +1,25 @@
 import { FolderTree, GitCommitHorizontal } from "lucide-react";
-import { useState } from "react";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { Wire } from "../shared/api/validate";
+import { Button } from "../shared/ui/Button";
 import { Panel } from "../shared/ui/Panel";
 import { TechnicalLabel } from "../shared/ui/Status";
 
 export function Targets({
   inspection,
   languages,
-  live,
+  chosen,
+  choose,
 }: {
   inspection: Wire["Inspection"];
   languages: string[];
-  live: () => boolean;
+  chosen: Wire["Target"] | undefined;
+  choose: (target?: Wire["Target"]) => void;
 }) {
   const { t } = useTranslation();
-  const [chosen, setChosen] = useState<string>();
   const { targets, revision, has_repository_config } = inspection;
+  const selected = useRef<HTMLInputElement>(null);
   const ids = new Map<string, number>();
   for (const target of targets)
     ids.set(target.id, (ids.get(target.id) ?? 0) + 1);
@@ -61,9 +64,10 @@ export function Targets({
                   name="project-target"
                   className="size-4 shrink-0 accent-accent"
                   disabled={!!reason}
-                  checked={chosen === target.id}
+                  ref={chosen?.id === target.id ? selected : null}
+                  checked={chosen?.id === target.id}
                   onChange={() => {
-                    if (!reason && live()) setChosen(target.id);
+                    if (!reason) choose(target);
                   }}
                 />
                 <span className="grid min-w-0 flex-1 items-baseline gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)]">
@@ -83,6 +87,17 @@ export function Targets({
               </label>
             );
           })}
+          {chosen && (
+            <Button
+              className="justify-self-start border border-control"
+              onClick={() => {
+                selected.current?.focus();
+                choose();
+              }}
+            >
+              {t("configClear")}
+            </Button>
+          )}
         </fieldset>
       )}
     </Panel>

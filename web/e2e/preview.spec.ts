@@ -5,6 +5,37 @@ import { checkLayout } from "./layout";
 
 const base = "http://127.0.0.1:4175/gateproof/";
 const states = {
+  "config-file-blank": "The file is empty. The document was not replaced.",
+  "config-unresolved":
+    "Target is ambiguous. Check the configuration or choose a unique target.",
+  "config-size": "The document exceeds 1 MiB. Use a smaller document.",
+  "config-checked": "Configuration validated.",
+  "config-file": "Document loaded.",
+  "config-file-wait": "Reading file…",
+  "config-file-size":
+    "The replacement exceeds 1 MiB. The document was not replaced.",
+  "config-file-encoding": "Choose a file with valid UTF-8 encoding.",
+  "config-file-failure": "Could not read the file. Choose a readable file.",
+  "config-template": "Document loaded.",
+  "config-template-wait": "Loading template…",
+  "config-template-failure": "Could not load the template. Try again.",
+  "config-blank": "The document is empty. Supply YAML to validate.",
+  "config-wait": "Validating configuration…",
+  "config-diagnostics":
+    "Invalid configuration. Check the document or supply a replacement.",
+  "config-discovery": "Configuration validated.",
+  "config-conflict": "Target mismatch. Validate again without a target.",
+  "config-ambiguous":
+    "Clear the target and validate again to find available targets.",
+  "config-selection": "Check the scenario selection in the configuration.",
+  "config-language": "Unsupported language",
+  "config-policy": "Server policy does not allow this configuration.",
+  "config-request": "Request rejected. Check the supplied data and its size.",
+  "config-stale": "The setup is out of date. Inspect the project again.",
+  "config-expired":
+    "Session unavailable. Enter the source again to start a new session.",
+  "config-unavailable": "Service unavailable. Try again later.",
+  "config-failure": "Could not validate the configuration. Try again.",
   project: "Select one target",
   "project-invalid":
     "Enter an HTTPS Git URL without credentials, a query or a fragment.",
@@ -126,13 +157,55 @@ test("review every static case with no backend", async ({ page }, info) => {
   for (const [key, text] of Object.entries(states)) {
     await picker.selectOption(key);
     await expect(picker).toHaveValue(key);
-    if (key.startsWith("project")) {
+    if (key.startsWith("project") || key.startsWith("config-")) {
       await expect(main.getByRole("textbox")).toHaveCount(2);
       for (const field of await main.getByRole("textbox").all())
         await expect(field).not.toBeEditable();
       await main.getByRole("button", { name: "Inspect project" }).click();
     }
+    if (key.startsWith("config-")) {
+      const button = (name: string) => main.getByRole("button", { name });
+      const template = key.startsWith("config-template");
+      const file = key.startsWith("config-file");
+      if (
+        file ||
+        template ||
+        [
+          "config-size",
+          "config-diagnostics",
+          "config-blank",
+          "config-discovery",
+        ].includes(key)
+      ) {
+        await button("Use my YAML").click();
+        await expect(
+          main.getByRole("textbox", { name: "YAML document" }),
+        ).not.toBeEditable();
+        await expect(main.locator("input[type=file]")).toHaveCount(0);
+        if (template) await button("Load template").click();
+        else if (key === "config-size")
+          await button("Apply sample edit").click();
+        else if (key !== "config-blank") {
+          await button("Load file").click();
+          if (!file)
+            await expect(main.getByText("Document loaded.")).toBeVisible();
+        }
+      }
+      if (["config-conflict", "config-ambiguous"].includes(key))
+        await main.getByRole("radio", { name: /^worker/ }).check();
+      if (!file && !template) await button("Validate configuration").click();
+    }
     await expect(main.getByText(text, { exact: true }).first()).toBeVisible();
+    if (key === "config-diagnostics") {
+      await expect(main.getByText(/INVALID.*Line 1.*Column 10/)).toBeVisible();
+      await expect(main.getByText(/OUT_OF_RANGE.*Line 3/)).toBeVisible();
+    }
+    if (key === "config-discovery") {
+      await expect(main.getByRole("radio")).toHaveCount(1);
+      await expect(
+        main.getByRole("radio", { name: /^module.*services\/new-module/ }),
+      ).not.toBeChecked();
+    }
     if (key === "mixed") {
       for (const value of ["50%", "100%", "DETECTED", "MISSED"])
         await expect(
@@ -189,6 +262,14 @@ test("review every static case with no backend", async ({ page }, info) => {
       await expect(main.getByText("Effectiveness")).toHaveCount(0);
       await expect(main.getByRole("table")).toHaveCount(0);
     }
+    if (
+      key.startsWith("config-") &&
+      key !== "config-expired" &&
+      key !== "config-stale"
+    )
+      await main
+        .getByRole("region", { name: "Configuration", exact: true })
+        .screenshot({ path: info.outputPath(`${key}-panel.png`) });
     await page.screenshot({
       path: info.outputPath(`${key}.png`),
       fullPage: true,

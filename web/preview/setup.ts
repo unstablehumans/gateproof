@@ -1,5 +1,6 @@
 import { matches } from "../src/shared/api/validate";
 import type { Case } from "./cases";
+import { configurationResponse } from "./configuration";
 
 export async function localSetup(
   item: Case,
@@ -19,6 +20,12 @@ export async function localSetup(
     );
   if (route === "GET /api/v1/capabilities")
     return Response.json(setup.capabilities);
+  if (
+    setup.inspection &&
+    (route === "GET /api/v1/config/template" ||
+      route === "POST /api/v1/config/validate")
+  )
+    return configurationResponse(item, request, signal);
   if (route !== "POST /api/v1/projects/inspect")
     throw Error("Unsupported request");
   const source: unknown = await request.json();
