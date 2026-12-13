@@ -36,7 +36,7 @@
 
 - [x] 6.1 Implement evidence matching over normalized findings with baseline subtraction. Verify: table-driven unit tests for matching finding confirms detection, nonzero exit alone does not, and baseline-identical findings are ignored.
 - [x] 6.2 Implement scenario verdict determination per the design rules (BLOCKED / DETECTED / MISSED / INCONCLUSIVE, ERROR/TIMEOUT/CANCELLED distinct). Verify: table-driven unit tests including negative cases — infrastructure error is not MISSED, blocking result without evidence does not block, all-gates-clean-no-evidence is MISSED.
-- [ ] 6.3 Implement metrics (Evaluated, Detection/Prevention/Miss/Escape Rate, Scenario Coverage) and incompleteness surfacing. Verify: unit tests for counts-derived rates, zero-denominator N/A, errors excluded from Evaluated, and distinct reporting of incomplete outcomes.
+- [x] 6.3 Implement metrics (Evaluated, Detection/Prevention/Miss/Escape Rate, Scenario Coverage) and incompleteness surfacing. Verify: unit tests for counts-derived rates, zero-denominator N/A, errors excluded from Evaluated, and distinct reporting of incomplete outcomes.
 
 ## 7. Assessment engine skeleton
 
