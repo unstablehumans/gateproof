@@ -81,13 +81,31 @@ func TestTerminalSurfacesUnblockedHighAndCritical(t *testing.T) {
 	escaped.Scenario.Severity = domain.SeverityCritical
 	escaped.Verdict = evaluator.VerdictMissed
 	result.Scenarios = append(result.Scenarios, escaped)
+	detected := testResult().Scenarios[0]
+	detected.Scenario.ID = "CRYPTO-001"
+	detected.Scenario.Severity = domain.SeverityHigh
+	detected.Verdict = evaluator.VerdictDetected
+	result.Scenarios = append(result.Scenarios, detected)
 
 	out := report.Build(result, "id", time.Second).Terminal(translator, "en")
 	if !strings.Contains(out, "Unblocked high and critical scenarios") {
 		t.Error("rendering does not surface the unblocked high and critical block")
 	}
-	if !strings.Contains(out, "TLS-001 (MISSED)") {
-		t.Error("rendering does not name the escaped scenario with its verdict")
+	if !strings.Contains(out, "TLS-001 (MISSED)") || !strings.Contains(out, "CRYPTO-001 (DETECTED)") {
+		t.Error("rendering does not name the escaped scenarios with their verdicts")
+	}
+	// The remediation guidance travels with the escape: it is the designed
+	// answer to an honest miss.
+	if !strings.Contains(out, "use argon2id") {
+		t.Error("rendering does not carry the recommendation for the escaped scenario")
+	}
+}
+
+func TestTerminalExcludesGateArguments(t *testing.T) {
+	translator := terminalTranslator(t)
+	out := report.Build(testResult(), "id", time.Second).Terminal(translator, "en")
+	if strings.Contains(out, "gp-synthetic-secret-value") {
+		t.Fatal("terminal rendering contains a gate argument value")
 	}
 }
 

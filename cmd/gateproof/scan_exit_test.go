@@ -53,6 +53,8 @@ func TestScanExitCodes(t *testing.T) {
 		{name: "timeout", state: domain.StateTimeout, want: 4},
 		{name: "cancelled", state: domain.StateCancelled, want: 130},
 		{name: "no credible results", state: domain.StateCompleted, notApplicable: 2, incomplete: 2, want: 4},
+		{name: "no credible results beats the threshold", state: domain.StateCompleted, notApplicable: 2,
+			incomplete: 2, threshold: pointerTo(0.8), want: 4},
 		{name: "threshold not reached", state: domain.StateCompleted, blocked: 1, missed: 1,
 			threshold: pointerTo(0.8), want: 1},
 		{name: "threshold reached", state: domain.StateCompleted, blocked: 2, missed: 0,
@@ -78,18 +80,26 @@ func TestThresholdConfirmation(t *testing.T) {
 		blocked    int
 		missed     int
 		incomplete int
+		flip       evaluator.Verdict // the last scenario's verdict, after building it as ERROR
 		min        float64
 		want       bool
 	}{
 		{name: "rate above the minimum", blocked: 4, missed: 1, min: 0.8, want: true},
 		{name: "rate at the minimum", blocked: 4, missed: 1, min: 0.7999, want: true},
 		{name: "rate below the minimum", blocked: 3, missed: 2, min: 0.8},
-		{name: "incomplete scenarios block confirmation", blocked: 5, incomplete: 1, min: 0.5},
+		{name: "error blocks confirmation", blocked: 5, incomplete: 1, min: 0.5},
+		{name: "timeout blocks confirmation", blocked: 5, incomplete: 1, flip: evaluator.VerdictTimeout, min: 0.5},
+		{name: "invalid blocks confirmation", blocked: 5, incomplete: 1, flip: evaluator.VerdictInvalid, min: 0.5},
+		{name: "inconclusive blocks confirmation", blocked: 5, incomplete: 1, flip: evaluator.VerdictInconclusive, min: 0.5},
 		{name: "nothing evaluated", incomplete: 1, min: 0.0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, built := scanFixture(domain.StateCompleted, nil, tt.blocked, tt.missed, 0, tt.incomplete)
+			result, built := scanFixture(domain.StateCompleted, nil, tt.blocked, tt.missed, 0, tt.incomplete)
+			if tt.flip != evaluator.VerdictUnknown {
+				result.Scenarios[len(result.Scenarios)-1].Verdict = tt.flip
+				built = report.Build(result, "id", time.Second)
+			}
 			if got := thresholdConfirmed(built, tt.min); got != tt.want {
 				t.Errorf("thresholdConfirmed = %v, want %v", got, tt.want)
 			}

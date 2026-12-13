@@ -96,6 +96,33 @@ func TestAuthorizeGatesCoversTargetGates(t *testing.T) {
 	}
 }
 
+func TestAuthorizeGatesRejectsRelativeExecutables(t *testing.T) {
+	dir := t.TempDir()
+	tool := filepath.Join(dir, "tool")
+	if err := os.WriteFile(tool, []byte("#!/bin/sh\n"), 0o700); err != nil { //nolint:gosec // G306: executable fixture
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	application, err := app.New()
+	if err != nil {
+		t.Fatalf("New failed: %v", err)
+	}
+	// exec.LookPath resolves a slash-containing name relative to the working
+	// directory and returns a relative path; the composition must reject it
+	// so the gate fails before the baseline instead of being denied there.
+	cfg := config.Config{Gates: []gates.Gate{
+		{Name: "lint", Executable: "./tool", Arguments: []string{"run"}},
+	}}
+
+	_, err = application.AuthorizeGates(&cfg)
+	if err == nil {
+		t.Fatal("AuthorizeGates approved a relative executable")
+	}
+	if !strings.Contains(err.Error(), "lint") {
+		t.Errorf("error %q does not name the gate", err.Error())
+	}
+}
+
 func TestAuthorizeGatesNamesMissingExecutable(t *testing.T) {
 	application, err := app.New()
 	if err != nil {

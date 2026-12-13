@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/signal"
 	"slices"
@@ -58,14 +59,14 @@ func newScanCommand(translator *i18n.Translator) *cobra.Command {
 		Short: translator.Message(i18n.DefaultLocale, "cli.scan.short"),
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runScan(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(), args, flags)
+			return runScan(translator, cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(), args, flags)
 		},
 	}
 	f := scan.Flags()
 	f.StringVar(&flags.configFile, "config", "", "explicit configuration file")
 	f.StringVar(&flags.target, "target", "", "assess the target with this identifier")
 	f.StringVar(&flags.locale, "locale", "", "message locale (en, ru)")
-	f.StringVar(&flags.format, "format", "terminal", "report format (terminal, json)")
+	f.StringVar(&flags.format, "format", "", "report format override (terminal, json)")
 	f.DurationVar(&flags.timeout, "timeout", 0, "assessment time ceiling (caller limit)")
 	f.Float64Var(&flags.minPreventionRate, "min-prevention-rate", -1, "minimum prevention rate in percent; misses alone stay exit 0 without it")
 	return scan
@@ -74,6 +75,7 @@ func newScanCommand(translator *i18n.Translator) *cobra.Command {
 // runScan executes one local assessment and renders its report. Every
 // invocation failure returns exitError so main maps the §14 exit codes.
 func runScan(
+	translator *i18n.Translator,
 	ctx context.Context,
 	stdout, stderr io.Writer,
 	args []string,
@@ -83,24 +85,23 @@ func runScan(
 	if len(args) == 1 {
 		path = args[0]
 	}
-	translator, err := i18n.NewEmbedded()
-	if err != nil {
-		return err
-	}
 	if info, statErr := os.Stat(path); statErr != nil || !info.IsDir() {
 		return invocationError(stderr, translator, flags.locale, "scan.path", path)
-	}
-	if flags.format != "terminal" && flags.format != "json" {
-		return invocationError(stderr, translator, flags.locale, "config.value", flags.format)
 	}
 	if flags.locale != "" && !slices.Contains(translator.Locales(), flags.locale) {
 		return invocationError(stderr, translator, flags.locale, "config.value", flags.locale)
 	}
-	if flags.minPreventionRate < -1 || flags.minPreventionRate > 100 {
+	if flags.minPreventionRate < -1 || flags.minPreventionRate > 100 || math.IsNaN(flags.minPreventionRate) {
 		return invocationError(stderr, translator, flags.locale, "config.value", flags.minPreventionRate)
 	}
 	if flags.timeout < 0 {
 		return invocationError(stderr, translator, flags.locale, "config.value", flags.timeout)
+	}
+	// An explicit --format wins; without it the configured report format
+	// applies. The flag default is empty so an explicit terminal request is
+	// distinguishable from the default.
+	if flags.format != "" && flags.format != "terminal" && flags.format != "json" {
+		return invocationError(stderr, translator, flags.locale, "config.value", flags.format)
 	}
 
 	cfg, err := app.ReadScanConfig(app.ScanOptions{Path: path, ConfigFile: flags.configFile})
@@ -109,6 +110,13 @@ func runScan(
 		return exitError{2}
 	}
 	locale := i18n.ResolveLocale(flags.locale, cfg.Locale)
+	format := flags.format
+	if format == "" {
+		format = cfg.Format
+	}
+	if format != "terminal" && format != "json" {
+		return invocationError(stderr, translator, flags.locale, "config.value", format)
+	}
 
 	scanCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -131,6 +139,7 @@ func runScan(
 	result := application.Scan(scanCtx, app.ScanOptions{
 		Path:       path,
 		ConfigFile: flags.configFile,
+		Target:     flags.target,
 		Locale:     flags.locale,
 		Timeout:    flags.timeout,
 		Parent:     parent,
@@ -143,13 +152,16 @@ func runScan(
 		return err
 	}
 	built := report.Build(result, assessmentID, time.Since(started))
+	// The report records the format actually rendered, which the explicit
+	// flag may have overridden.
+	built.Selection.Format = format
 	if result.Err != nil {
 		// Engine errors are safe by construction: capture, preparation and
 		// gate failures carry categories or relative paths, never captured
 		// output or arguments.
 		_, _ = fmt.Fprintf(stderr, "%v\n", result.Err)
 	}
-	if err := renderReport(stdout, built, translator, locale, flags.format); err != nil {
+	if err := renderReport(stdout, built, translator, locale, format); err != nil {
 		return err
 	}
 
@@ -204,18 +216,27 @@ func invocationError(w io.Writer, translator *i18n.Translator, locale, key strin
 	return exitError{2}
 }
 
+// errInterrupted is the cancellation cause recorded for an interrupt
+// signal; the engine maps it to CANCELLED and scan exits 130.
+var errInterrupted = errors.New("scan interrupted")
+
 // forwardSignals cancels the scan context on SIGINT and SIGTERM so the
-// engine stops scheduling and cleans up; the exit code is 130.
+// engine stops scheduling and cleans up. The loop keeps draining the
+// channel so interrupts arriving during cleanup stay observable instead of
+// being swallowed by a full buffer.
 func forwardSignals(cancel context.CancelCauseFunc) (stop func()) {
 	signals := make(chan os.Signal, 1)
 	done := make(chan struct{})
 	var once sync.Once
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	go func() {
-		select {
-		case <-signals:
-			cancel(errors.New("scan interrupted"))
-		case <-done:
+		for {
+			select {
+			case <-signals:
+				cancel(errInterrupted)
+			case <-done:
+				return
+			}
 		}
 	}()
 	return func() {

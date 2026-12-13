@@ -261,7 +261,11 @@ func (r *singleResultRunner) RunGate(
 	workspace *language.Workspace,
 ) (gates.Result, error) {
 	results := r.results
-	if mutated, _ := workspace.Exists("project/mutations/secret-001.tl"); !mutated {
+	mutated, err := workspace.Exists("project/mutations/secret-001.tl")
+	if err != nil {
+		return gates.Result{Gate: gate.Name, Err: err}, nil
+	}
+	if !mutated {
 		results = nil
 	}
 	result, ok := results[gate.Name]

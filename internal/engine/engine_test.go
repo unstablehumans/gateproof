@@ -279,7 +279,11 @@ func TestRunGatesDoNotSeeEachOthersFileChanges(t *testing.T) {
 	// neither the baseline workspace nor the scenario workspace carries
 	// the marker.
 	for _, base := range []*language.Workspace{manager.created[0], manager.created[3]} {
-		if exists, _ := base.Exists("writer-marker.txt"); exists {
+		exists, err := base.Exists("writer-marker.txt")
+		if err != nil {
+			t.Fatalf("inspect %s: %v", base.Root(), err)
+		}
+		if exists {
 			t.Errorf("marker leaked into workspace %s", base.Root())
 		}
 	}
@@ -412,10 +416,16 @@ func TestRunIsolatesScenarioWorkspaces(t *testing.T) {
 	// The first scenario's mutation files are absent from the second
 	// scenario's base and snapshot; its own files are present.
 	for _, workspace := range []*language.Workspace{secondScenarioBase, secondScenarioSnapshot} {
-		if exists, _ := workspace.Exists("mutations/secret-001.tl"); exists {
+		exists, err := workspace.Exists("mutations/secret-001.tl")
+		if err != nil {
+			t.Fatalf("inspect %s: %v", workspace.Root(), err)
+		}
+		if exists {
 			t.Errorf("first scenario's mutation file leaked into %s", workspace.Root())
 		}
-		if exists, _ := workspace.Exists("mutations/secret-002.tl"); !exists {
+		if exists, err := workspace.Exists("mutations/secret-002.tl"); err != nil {
+			t.Fatalf("inspect %s: %v", workspace.Root(), err)
+		} else if !exists {
 			t.Errorf("second scenario's mutation file missing from %s", workspace.Root())
 		}
 	}

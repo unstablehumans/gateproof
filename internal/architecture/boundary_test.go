@@ -64,33 +64,8 @@ func TestImportBoundaries(t *testing.T) {
 	}
 
 	for _, pkg := range packages {
-		if pkg.ImportPath != nativePath && slices.Contains(pkg.Imports, "os/exec") {
-			t.Errorf("direct os/exec import outside native boundary in %s", pkg.ImportPath)
-		}
-		for _, dep := range pkg.Imports {
-			if concreteModules[dep] && pkg.ImportPath != appPath {
-				t.Errorf(
-					"package %s imports concrete language module %s; only %s may",
-					pkg.ImportPath,
-					dep,
-					appPath,
-				)
-			}
-		}
-		if pkg.ImportPath == appPath || pkg.ImportPath == cliPath || pkg.ImportPath == nativePath {
-			continue
-		}
-		for _, dep := range pkg.Deps {
-			if concreteModules[dep] {
-				t.Errorf(
-					"package %s transitively imports concrete language module %s",
-					pkg.ImportPath,
-					dep,
-				)
-			}
-		}
-		if slices.Contains(pkg.Deps, "os/exec") {
-			t.Errorf("transitive process execution outside native boundary in %s", pkg.ImportPath)
+		if violated := boundaryViolated(pkg, concreteModules); violated {
+			t.Errorf("import boundary violated in %s", pkg.ImportPath)
 		}
 	}
 }

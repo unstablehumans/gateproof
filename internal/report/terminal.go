@@ -71,6 +71,13 @@ func (r Report) Terminal(translator *i18n.Translator, locale string) string {
 	}
 	if len(escapes) > 0 {
 		fmt.Fprintf(&b, "\n%s: %s\n", label("report.escapes"), strings.Join(escapes, "; "))
+		// The remediation guidance is the designed answer to an escaped
+		// high or critical scenario.
+		for _, s := range r.Scenarios {
+			if unblocked(s) && s.Recommendations[locale] != "" {
+				fmt.Fprintf(&b, "  %s: %s\n", s.ID, s.Recommendations[locale])
+			}
+		}
 	}
 
 	b.WriteString("\n")

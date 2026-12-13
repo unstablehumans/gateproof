@@ -23,18 +23,20 @@ import (
 // then in GOPATH/bin where the pinned tools are installed.
 func resolveGolangCILint(t *testing.T) string {
 	t.Helper()
-	if path, err := native.Resolve("golangci-lint"); err == nil {
-		return path
-	}
+	// Prefer the pinned GOPATH/bin binary: a system golangci-lint may be a
+	// different version, and the assertions are version-sensitive.
 	output, err := exec.Command("go", "env", "GOPATH").Output()
+	if err == nil {
+		candidate := filepath.Join(strings.TrimSpace(string(output)), "bin", "golangci-lint")
+		if _, err := os.Stat(candidate); err == nil {
+			return candidate
+		}
+	}
+	path, err := native.Resolve("golangci-lint")
 	if err != nil {
 		t.Skipf("golangci-lint is unavailable: %v", err)
 	}
-	candidate := filepath.Join(strings.TrimSpace(string(output)), "bin", "golangci-lint")
-	if _, err := os.Stat(candidate); err != nil {
-		t.Skipf("golangci-lint is unavailable: %v", err)
-	}
-	return candidate
+	return path
 }
 
 // TestScanRunsGolangCILint assesses a real Go fixture with the pinned

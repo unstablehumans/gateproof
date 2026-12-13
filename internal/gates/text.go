@@ -33,8 +33,10 @@ var (
 // the whole run.
 func (a TextAdapter) Parse(gate Gate, stdout, stderr string) ([]Finding, error) {
 	findings := []Finding{}
-	for _, chunk := range []string{stdout, stderr} {
-		for i, line := range strings.Split(chunk, "\n") {
+	for _, channel := range []struct {
+		name, text string
+	}{{"stdout", stdout}, {"stderr", stderr}} {
+		for i, line := range strings.Split(channel.text, "\n") {
 			line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
 			if line == "" {
 				continue
@@ -42,13 +44,13 @@ func (a TextAdapter) Parse(gate Gate, stdout, stderr string) ([]Finding, error) 
 			match := diagnosticLine.FindStringSubmatch(line)
 			if match == nil {
 				if diagnosticShape.MatchString(line) {
-					return nil, fmt.Errorf("gates: text adapter: malformed diagnostic on line %d", i+1)
+					return nil, fmt.Errorf("gates: text adapter: malformed diagnostic on %s line %d", channel.name, i+1)
 				}
 				continue
 			}
 			lineNo, err := strconv.Atoi(match[2])
 			if err != nil {
-				return nil, fmt.Errorf("gates: text adapter: line %d: bad line number", i+1)
+				return nil, fmt.Errorf("gates: text adapter: %s line %d: bad line number", channel.name, i+1)
 			}
 			findings = append(findings, Finding{
 				File:    a.path(gate, match[1]),

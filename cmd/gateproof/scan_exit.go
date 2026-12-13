@@ -26,14 +26,16 @@ func scanExitCode(result engine.Result, r report.Report, threshold *float64) int
 	case domain.StateFailed, domain.StateTimeout:
 		return 4
 	}
+	// D9 order: an assessment without credible results is an execution
+	// failure even when a threshold was requested.
+	if r.Metrics.Applicable > 0 && r.Metrics.Evaluated == 0 {
+		return 4
+	}
 	if threshold != nil {
 		if !thresholdConfirmed(r, *threshold) {
 			return 1
 		}
 		return 0
-	}
-	if r.Metrics.Applicable > 0 && r.Metrics.Evaluated == 0 {
-		return 4
 	}
 	return 0
 }

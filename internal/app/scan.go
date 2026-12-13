@@ -36,6 +36,12 @@ func (a *App) AuthorizeGates(cfg *config.Config) ([]native.Command, error) {
 			if err != nil {
 				return fmt.Errorf("app: gate %q: %w", gate.Name, err)
 			}
+			// Gate commands run as absolute host programs: a relative
+			// resolution would be denied by the policy during the baseline
+			// instead of failing here with the gate's name.
+			if !filepath.IsAbs(path) {
+				return fmt.Errorf("app: gate %q: executable %q is not an absolute host path", gate.Name, gate.Executable)
+			}
 			commands = append(commands, native.Command{
 				Program:   gate.Executable,
 				Path:      path,

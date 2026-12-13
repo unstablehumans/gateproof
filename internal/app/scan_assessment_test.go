@@ -77,7 +77,7 @@ func TestScanRunsRealGoScenarios(t *testing.T) {
 
 	if result.State != domain.StateCompleted {
 		baselineDump := "none"
-		if len(result.Baseline) == 1 {
+		if len(result.Baseline) == 1 && result.Baseline[0].Result.Err != nil {
 			baselineDump = result.Baseline[0].Result.Err.Error()
 		}
 		t.Fatalf("state = %v (err: %v, baseline err: %s), want COMPLETED", result.State, result.Err, baselineDump)

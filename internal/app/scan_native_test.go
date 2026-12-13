@@ -65,6 +65,11 @@ func TestScanRunsNativelyAndCleansUp(t *testing.T) {
 	if result.State != domain.StateBaselineFailed {
 		t.Fatalf("state = %v (err: %v), want BASELINE_FAILED", result.State, result.Err)
 	}
+	// Exit 91 means the sensitive .env store reached the workspace: the
+	// deliberate baseline failure exits 1.
+	if len(result.Baseline) != 1 || result.Baseline[0].Result.ExitCode != 1 {
+		t.Fatalf("baseline = %+v, want one gate exiting 1 (91 would be a selection leak)", result.Baseline)
+	}
 	if len(warnings) != 1 {
 		t.Fatalf("warnings = %d, want exactly one before the first command", len(warnings))
 	}
