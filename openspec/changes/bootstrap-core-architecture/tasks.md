@@ -60,6 +60,13 @@
 
 - [x] 10.1 Run the full local gate set on the branch: `go test -race ./...`, `golangci-lint run`, `gitleaks detect`, and `openspec validate bootstrap-core-architecture`. Verify: all pass with zero skipped checks; CI workflow green on the branch.
 
+## 11. Review fixes (PR #2)
+
+- [ ] 11.1 Evidence matching requires both location and defect identity when both dimensions are declared; single-dimension specs match on that dimension alone. Negative tests: wrong rule in the expected file, expected rule in an unrelated file.
+- [ ] 11.2 Per-gate workspace isolation: every gate runs on a fresh snapshot of the base workspace, so file changes by one gate never influence the remaining gates (MVP §8). Test: a marker written by gate A is invisible to gate B on baseline and mutated runs, while B still sees the mutation.
+- [ ] 11.3 Cancellation and deadline checks after blocking phases: context is checked after the baseline gates and after each scenario's gates; the interrupted scenario gets a CANCELLED/TIMEOUT verdict, partial results are preserved and the terminal state event is emitted. Baseline-phase cancellation maps to CANCELLED/TIMEOUT, not BASELINE_FAILED. Tests: cancellation inside the last gate, deadline expiry during baseline, gate-local timeout distinct.
+- [ ] 11.4 Scenario coverage uses Evaluated / Applicable per MVP §12: zero evaluated with applicable scenarios is 0%, N/A only when the denominator is zero. Delta scenario corrected accordingly.
+
 ## Workflow follow-up
 
 - Review the change with the product owner, then archive with explicit approval (AGENTS.md requires explicit user approval for archiving).

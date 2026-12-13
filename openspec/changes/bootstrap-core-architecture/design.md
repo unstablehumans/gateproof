@@ -83,7 +83,18 @@ Implementations are registered Go structs: file templates (embedded), an applica
 - `message`: substring/regex patterns where rules are unreliable;
 - optional per-gate overrides.
 
-Matching is conservative: a finding that matches none of the declared predicates is not evidence. The exact predicate vocabulary may grow with the real scenarios (changes 04/06); the spec fixes the semantics (match required, exit code insufficient), not the DSL shape.
+Matching is conservative and combines the two dimensions conjunctively:
+when both location (`file`) and identity (`rule`/`message`) predicates are
+declared, a finding must match the location AND the defect identity;
+entries within the identity dimension (rules, messages) are alternatives.
+A specification declaring a single dimension matches on that dimension
+alone. A finding that satisfies no declared predicate is not evidence,
+and a finding that matches only one dimension of a two-dimension
+specification is not evidence either: a formatting warning in the mutated
+file never proves the defect, and the expected rule in an unrelated file
+never proves it either. The exact predicate vocabulary may grow with the
+real scenarios (changes 04/06); the spec fixes the semantics (match
+required, exit code insufficient), not the DSL shape.
 
 ### D7. Verdict determination (MISSED vs INCONCLUSIVE)
 
