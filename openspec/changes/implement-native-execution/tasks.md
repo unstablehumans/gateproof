@@ -11,7 +11,7 @@ For each behavior below, start with a failing test, implement the smallest chang
 
 ## 2. Native command supervision
 
-- [ ] 2.1 Define the neutral invocation contract and narrow the import checks. Exercise allowed and forbidden direct and transitive dependencies with `go test ./internal/architecture`.
+- [x] 2.1 Define the neutral invocation contract and narrow the import checks. Exercise allowed and forbidden direct and transitive dependencies with `go test ./internal/architecture`.
 - [ ] 2.2 Enforce caller authorization and required startup warning delivery. Test missing authorization, forbidden arguments, unavailable warning sink and exactly one warning per run in EN and RU.
 - [ ] 2.3 Implement direct launch with validated scopes, approved tool paths and private scratch directories. Use a helper process to verify literal argv, closed stdin, environment filtering, handle isolation and workspace shadowing protection.
 - [ ] 2.4 Add Linux and macOS process group supervision and an unsupported-platform path. Test cancellation before launch, deadlines, child shutdown and leader exit with inherited pipes using bounded waits.

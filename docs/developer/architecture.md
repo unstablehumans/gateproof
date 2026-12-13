@@ -22,6 +22,7 @@ Implementation roadmap: `docs/product/implementation-roadmap.md`.
 | `internal/catalog` | Scenario data model with load-time validation, the embedded catalog loader and deterministic queries. |
 | `internal/engine` | Assessment lifecycle: the state machine with an explicit transition table, the orchestration skeleton over ports, and typed progress events. Performs no process execution and no filesystem access beyond workspace helpers. |
 | `internal/evaluator` | Evidence-based judgment as pure logic: evidence matching with baseline subtraction, verdict determination, metrics. |
+| `internal/execution` | Language-neutral command requests, outcomes and failure categories. |
 | `internal/gates` | Gate model with declared success and blocking criteria, the adapter contract, result and findings models, normalization. |
 | `internal/i18n` | Translator over embedded `en`/`ru` bundles with stable dotted keys; English default and fallback. |
 | `internal/language` | The language module contract, the containment-checked workspace, and the static registry. |
