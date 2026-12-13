@@ -23,10 +23,11 @@ type allocation struct {
 
 // Manager owns all workspaces it issues.
 type Manager struct {
-	mu       sync.Mutex
-	parent   string
-	owned    map[*language.Workspace]allocation
-	released map[*language.Workspace]struct{}
+	mu            sync.Mutex
+	parent        string
+	privateParent os.FileInfo
+	owned         map[*language.Workspace]allocation
+	released      map[*language.Workspace]struct{}
 }
 
 // New creates a manager with workspace directories beneath parent. source may
@@ -64,6 +65,25 @@ func New(parent, source string) (*Manager, error) {
 		return nil, fmt.Errorf("workspace: resolve parent: %w", err)
 	}
 	return &Manager{parent: resolvedParent, owned: map[*language.Workspace]allocation{}, released: map[*language.Workspace]struct{}{}}, nil
+}
+
+// NewAssessment creates a private parent shared by the working copies and
+// command scratch directories of a single run. Close removes this parent.
+func NewAssessment(parent, source string) (*Manager, string, error) {
+	m, err := New(parent, source)
+	if err != nil {
+		return nil, "", err
+	}
+	root, err := os.MkdirTemp(m.parent, "assessment-")
+	if err != nil {
+		return nil, "", err
+	}
+	info, err := os.Lstat(root)
+	if err != nil {
+		return nil, "", errors.Join(err, os.Remove(root))
+	}
+	m.parent, m.privateParent = root, info
+	return m, root, nil
 }
 
 // Create creates a new private workspace containing an independent copy of files.
@@ -180,6 +200,13 @@ func (m *Manager) Close() error {
 		delete(m.owned, w)
 		m.released[w] = struct{}{}
 		m.mu.Unlock()
+	}
+	if m.privateParent != nil && len(errs) == 0 {
+		// Never recursively remove a substituted or otherwise unowned tree.
+		current, err := os.Lstat(m.parent)
+		if !errors.Is(err, os.ErrNotExist) && (err != nil || !os.SameFile(m.privateParent, current) || os.Remove(m.parent) != nil) {
+			errs = append(errs, execution.ErrCleanup)
+		}
 	}
 	return errors.Join(errs...)
 }

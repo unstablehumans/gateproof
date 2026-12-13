@@ -70,15 +70,17 @@ type Mutator interface {
 
 // Ports bundles the engine collaborators and configuration registries.
 type Ports struct {
-	Languages     *language.Registry
-	Catalog       *catalog.Catalog
-	Adapters      *gates.Registry
-	Source        SourceProvider
-	Workspaces    WorkspaceManager
-	Gates         GateRunner
-	Detector      Detector
-	Applicability ApplicabilityEvaluator
-	Mutator       Mutator
+	// ConfigureExecution applies the resolved locale and limits before any tool probe.
+	ConfigureExecution func(locale string, timeout time.Duration, outputBytes int64)
+	Languages          *language.Registry
+	Catalog            *catalog.Catalog
+	Adapters           *gates.Registry
+	Source             SourceProvider
+	Workspaces         WorkspaceManager
+	Gates              GateRunner
+	Detector           Detector
+	Applicability      ApplicabilityEvaluator
+	Mutator            Mutator
 	// Progress receives typed progress events. The zero value discards
 	// events.
 	Progress Publisher
@@ -196,6 +198,9 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithDeadline(ctx, started.Add(settings.Limits.Timeout))
 		defer cancel()
+		if ports.ConfigureExecution != nil {
+			ports.ConfigureExecution(settings.Locale, settings.Limits.Timeout, settings.Limits.OutputBytes)
+		}
 		if err := ctx.Err(); err != nil {
 			return fail(err)
 		}

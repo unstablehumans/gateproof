@@ -123,7 +123,7 @@ func localGoExecutor(t *testing.T, privateRoot string) execution.Executor {
 			t.Errorf("temporary files remain: %v %v", entries, err)
 		}
 	})
-	return &native.Executor{Policy: policy, Translator: tr, Scratch: privateRoot, Workspaces: manager, Timeout: 2 * time.Minute, OutputBytes: 1 << 20}
+	return &native.Executor{PrepareHome: golang.PrepareHome, Policy: policy, Translator: tr, Scratch: privateRoot, Workspaces: manager, Timeout: 2 * time.Minute, OutputBytes: 1 << 20}
 }
 
 func workspaceFiles(t *testing.T, root string) []string {

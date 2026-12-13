@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -115,6 +116,10 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 	cmd, err := command(ctx, r, approved, scratch)
 	if err != nil {
 		out.Err = err
+		return
+	}
+	if e.PrepareHome != nil && e.PrepareHome(filepath.Join(scratch, "home")) != nil {
+		out.Err = execution.ErrStart
 		return
 	}
 	budget := &capture{remaining: r.OutputBytes, cancel: cancel}

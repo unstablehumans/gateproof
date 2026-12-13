@@ -30,6 +30,7 @@ type Policy struct {
 // Executor belongs to a single assessment.
 type Executor struct {
 	// Internal tool operations use fresh copies and the effective assessment limits.
+	PrepareHome func(string) error
 	Workspaces  *workspace.Manager
 	Timeout     time.Duration
 	OutputBytes int64

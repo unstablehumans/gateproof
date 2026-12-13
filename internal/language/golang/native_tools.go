@@ -8,7 +8,9 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 
 	"golang.org/x/mod/modfile"
@@ -213,4 +215,19 @@ func targetScope(target language.Target) string {
 		return "."
 	}
 	return target.Path
+}
+
+// PrepareHome disables background Go telemetry in an invocation's fresh
+// private home. A detached telemetry child could recreate deleted scratch
+// directories after a short command such as the version probe.
+func PrepareHome(home string) error {
+	configDir := ".config"
+	if runtime.GOOS == "darwin" {
+		configDir = "Library/Application Support"
+	}
+	dir := filepath.Join(home, configDir, "go", "telemetry")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "mode"), []byte("off\n"), 0600)
 }
