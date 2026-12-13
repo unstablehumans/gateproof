@@ -10,6 +10,7 @@ import {
   Routes,
   useLocation,
 } from "react-router";
+import { ReportRoute } from "../report/ReportRoute";
 import { Panel } from "../shared/ui/Panel";
 import { Status } from "../shared/ui/Status";
 import { LanguageProvider, Preferences } from "./Preferences";
@@ -105,7 +106,7 @@ function Shell() {
               <House size={16} aria-hidden="true" />
               {t("home")}
             </NavLink>
-            <NavLink to={paths.assessment} end>
+            <NavLink to={paths.assessment}>
               <ScanLine size={16} aria-hidden="true" />
               {t("assessment")}
             </NavLink>
@@ -114,10 +115,20 @@ function Shell() {
         </div>
       </header>
       <main id="main" className="shell" ref={main} tabIndex={-1}>
-        <div className="mx-auto max-w-4xl">
+        <div
+          className={
+            pathname.startsWith(`${paths.assessment}/`)
+              ? undefined
+              : "mx-auto max-w-4xl"
+          }
+        >
           <Routes>
             <Route path={paths.home} element={<Home />} />
             <Route path={paths.assessment} element={<Assessment />} />
+            <Route
+              path={`${paths.assessment}/:id/report`}
+              element={<ReportRoute />}
+            />
             <Route path="*" element={<Navigate to={paths.home} replace />} />
           </Routes>
         </div>

@@ -1,0 +1,297 @@
+import {
+  Activity,
+  CalendarClock,
+  CircleCheck,
+  CircleX,
+  GitBranch,
+  Layers,
+  ListChecks,
+  ShieldAlert,
+} from "lucide-react";
+import { useTranslation } from "react-i18next";
+import type { Wire } from "../shared/api/validate";
+import { Panel } from "../shared/ui/Panel";
+import { Status, TechnicalLabel } from "../shared/ui/Status";
+import { Metrics, percentage } from "./Metrics";
+import "./report.css";
+
+type Report = Wire["Report"];
+
+function Scope({ report: r }: { report: Report }) {
+  const { t, i18n } = useTranslation();
+  const duration = new Intl.NumberFormat(i18n.language, {
+    style: "unit",
+    unit: "second",
+    maximumFractionDigits: 9,
+  }).format(r.duration / 1e9);
+  const facts = [
+    [t("identity"), r.assessment_id],
+    [t("revision"), r.project.revision],
+    [t("target"), r.target.id],
+    [t("targetLanguage"), r.target.language],
+    [t("path"), r.target.path],
+    [t("profile"), r.selection.profile],
+    [t("scenarios"), String(r.selection.scenarios)],
+    [t("duration"), duration],
+    [t("schema"), String(r.schema_version)],
+    [t("engine"), r.engine_version],
+    [t("catalog"), r.catalog_version],
+  ] as const;
+  const metadata = Object.entries(r.target.metadata ?? {});
+  return (
+    <Panel label={t("scope")}>
+      <h2>
+        <GitBranch />
+        {t("scope")}
+      </h2>
+      <dl className="facts">
+        {facts.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>
+              <TechnicalLabel>{value || t("absent")}</TechnicalLabel>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {metadata.length > 0 && (
+        <dl className="metadata">
+          {metadata.map(([key, value]) => (
+            <div key={key}>
+              <dt>
+                <TechnicalLabel>{key || t("absent")}</TechnicalLabel>
+              </dt>
+              <dd>
+                <TechnicalLabel>{value || t("absent")}</TechnicalLabel>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </Panel>
+  );
+}
+
+// Each load replaces the entire document. Positions within its immutable
+// lists are stable, while the schema permits repeated names and IDs.
+function Baseline({ gates }: { gates: Report["baseline"] }) {
+  const { t } = useTranslation();
+  return (
+    <Panel label={t("baseline")}>
+      <h2>
+        <ListChecks />
+        {t("baseline")}
+      </h2>
+      {!gates.length && <p>{t("noBaseline")}</p>}
+      <ul className="divide-y divide-line">
+        {Array.from(gates.entries(), ([position, gate]) => {
+          const Icon = gate.successful ? CircleCheck : CircleX;
+          return (
+            <li key={position} className="py-3 first:pt-0 last:pb-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <TechnicalLabel>{gate.name}</TechnicalLabel>
+                <span
+                  className={gate.successful ? "text-blocked" : "text-missed"}
+                >
+                  <Icon className="mr-1 inline" aria-hidden="true" size={15} />
+                  {t(gate.successful ? "pass" : "fail")}
+                </span>
+              </div>
+              <dl className="metadata">
+                <div>
+                  <dt>{t("blocking")}</dt>
+                  <dd>{t(gate.blocking ? "yes" : "no")}</dd>
+                </div>
+                <div>
+                  <dt>{t("exitCode")}</dt>
+                  <dd>{gate.exit_code}</dd>
+                </div>
+                {gate.timed_out !== undefined && (
+                  <div>
+                    <dt>{t("timedOut")}</dt>
+                    <dd>{t(gate.timed_out ? "yes" : "no")}</dd>
+                  </div>
+                )}
+              </dl>
+            </li>
+          );
+        })}
+      </ul>
+    </Panel>
+  );
+}
+
+function Escapes({
+  summary,
+  byId,
+}: {
+  summary: Report["high_critical"];
+  byId: ReadonlyMap<string, Wire["ScenarioResult"] | undefined>;
+}) {
+  const { t, i18n } = useTranslation();
+  return (
+    <Panel label={t("highCritical")}>
+      <h2>
+        <ShieldAlert />
+        {t("highCritical")}
+      </h2>
+      {!summary ? (
+        <p>{t("absent")}</p>
+      ) : (
+        <>
+          <dl className="rate-grid">
+            <div>
+              <dt>{t("escape_rate")}</dt>
+              <dd>{percentage(summary.escape_rate, i18n.language)}</dd>
+            </div>
+            <div>
+              <dt>{t("evaluated")}</dt>
+              <dd>{summary.evaluated}</dd>
+            </div>
+          </dl>
+          {!summary.scenario_ids.length && (
+            <p className="mt-4">{t("noEscapes")}</p>
+          )}
+          <ul>
+            {Array.from(summary.scenario_ids.entries(), ([position, id]) => {
+              const s = byId.get(id);
+              return (
+                <li key={position} className="scenario">
+                  <TechnicalLabel>{id}</TechnicalLabel>
+                  {s ? (
+                    <Status
+                      value={s.verdict}
+                      severity={s.severity}
+                      incomplete={s.incomplete === true}
+                    />
+                  ) : (
+                    t("noDetails")
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+function Results({ report }: { report: Report }) {
+  const { t } = useTranslation();
+  // Ambiguous references have no attributable verdict.
+  const byId = new Map<string, Wire["ScenarioResult"] | undefined>();
+  for (const s of report.scenarios)
+    byId.set(s.id, byId.has(s.id) ? undefined : s);
+  const listed = new Set(report.high_critical?.scenario_ids);
+  const incomplete = report.scenarios.filter(
+    (s) => s.incomplete && !(listed.has(s.id) && byId.get(s.id) === s),
+  );
+  return (
+    <>
+      <Panel label={t("effectiveness")}>
+        <h2>
+          <Activity />
+          {t("effectiveness")}
+        </h2>
+        <Metrics metrics={report.metrics} />
+      </Panel>
+      <Escapes summary={report.high_critical} byId={byId} />
+      {incomplete.length > 0 && (
+        <div className="col-span-full">
+          <Panel label={t("incompleteChecks")}>
+            <h2>{t("incompleteChecks")}</h2>
+            <ul>
+              {Array.from(incomplete.entries(), ([position, s]) => (
+                <li key={position} className="scenario">
+                  <TechnicalLabel>{s.id}</TechnicalLabel>
+                  <Status value={s.verdict} incomplete />
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        </div>
+      )}
+      <div className="col-span-full">
+        <Panel label={t("categories")}>
+          <h2>
+            <Layers />
+            {t("categories")}
+          </h2>
+          {!report.categories ? (
+            <p>{t("absent")}</p>
+          ) : report.categories.length === 0 ? (
+            <p>{t("noCategories")}</p>
+          ) : (
+            Array.from(
+              report.categories.entries(),
+              ([position, { category, metrics }]) => (
+                <section
+                  key={position}
+                  aria-label={category}
+                  className="mt-4 border-t border-line pt-3"
+                >
+                  <h3 className="mb-2 font-mono font-semibold">{category}</h3>
+                  <Metrics metrics={metrics} />
+                </section>
+              ),
+            )
+          )}
+        </Panel>
+      </div>
+      <p className="col-span-full text-sm text-secondary">{t("limits")}</p>
+    </>
+  );
+}
+
+type Props = {
+  expires: string;
+  result: Report | Pick<Wire["Snapshot"], "state" | "baseline">;
+};
+export function Overview({ expires, result }: Props) {
+  const { t, i18n } = useTranslation();
+  const report = "metrics" in result ? result : undefined;
+  const failed = result.state === "BASELINE_FAILED";
+  const time = new Intl.DateTimeFormat(i18n.language, {
+    dateStyle: "medium",
+    timeStyle: "medium",
+    hourCycle: "h23",
+    timeZone: "UTC",
+  }).format(new Date(expires));
+  return (
+    <div className="report">
+      <div className="col-span-full flex flex-wrap items-center gap-3">
+        <h1>{t("report")}</h1>
+        <Status value={result.state} />
+        {report && (
+          <span
+            className={report.incomplete ? "text-attention" : "text-secondary"}
+          >
+            {t(
+              report.incomplete === undefined
+                ? "unspecified"
+                : report.incomplete
+                  ? "partial"
+                  : "complete",
+            )}
+          </span>
+        )}
+        <div className="flex flex-wrap items-center gap-2 text-xs text-secondary sm:ml-auto">
+          <CalendarClock size={15} aria-hidden="true" />
+          {t("expires")} <time dateTime={expires}>{time} UTC</time>
+        </div>
+      </div>
+      {failed && (
+        <p className="col-span-full text-attention">{t("baselineStop")}</p>
+      )}
+      {!report && (
+        <p className="col-span-full" role="status">
+          {t("unavailable")}
+        </p>
+      )}
+      {report && <Scope report={report} />}
+      <Baseline gates={result.baseline} />
+      {report && !failed && <Results report={report} />}
+    </div>
+  );
+}
