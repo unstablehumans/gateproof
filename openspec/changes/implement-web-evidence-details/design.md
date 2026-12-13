@@ -92,15 +92,13 @@ It needs no bootstrap, separate export endpoint or extra session lookup.
 Keep the button focusable during the read, communicate unavailability and
 announce progress or failure without a second request.
 
-The [W03 client](../../../web/src/shared/api/client.ts) can lose the
-HTTP status when JSON decoding throws before it receives a parsed result.
-Wrap the injected transport locally in the report loader. For a download,
-preserve 401 and 404 as status-bearing failures before decoding the body.
-Leave the shared client unchanged. First discard replies for a superseded
-page or request, then enforce the original deadline. For a current read,
-401 and 404 take precedence even with malformed JSON, an unexpected
-Content-Type or an invalid error structure. Never retry either result
-against the displayed document.
+First discard replies for a superseded page or request, then enforce
+the original deadline. For a current download, check `ApiFailure.status`
+before the error code. The [W03 client](../../../web/src/shared/api/client.ts)
+retains the HTTP status on invalid error responses. Give 401 and 404
+precedence even with malformed JSON, an unexpected Content-Type or an
+invalid error structure. Never retry either result against the displayed
+document. Keep the shared client and transport interface unchanged.
 
 Check the current page and deadline again after the read and immediately
 before browser handoff. Require the validated ID, terminal state and JSON
