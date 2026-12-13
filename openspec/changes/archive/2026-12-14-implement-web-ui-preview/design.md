@@ -2,9 +2,9 @@
 
 ## Context
 
-The [shell](../../../web/src/app/App.tsx) uses hash routing. Home lists
+The [shell](../../../../web/src/app/App.tsx) uses hash routing. Home lists
 verdicts and Online Assessment has an empty state. The W05a
-[report route](../../../web/src/report/ReportRoute.tsx) reads a session,
+[report route](../../../../web/src/report/ReportRoute.tsx) reads a session,
 status and possibly a report through W03. W04 serves HTTP and SSE only
 on loopback. Its fixtures use Node filesystem and crypto APIs.
 The existing `pnpm preview` serves the production artifact under W04's
@@ -65,7 +65,7 @@ a case. Keep only the existing theme and language preferences in storage.
 
 ### D3. Cover views and keep fixtures current
 
-Use the synthetic [report examples](../../../api/examples/reports.json)
+Use the synthetic [report examples](../../../../api/examples/reports.json)
 and W04 cases as inputs. Select only reviewed example responses at build
 time and validate them against W03. Where useful, generate a sample with
 the existing W04 fixture builder at build time. Never ship the Node mock,
@@ -92,7 +92,7 @@ missing coverage, duplicate keys and contract drift fail verification.
 
 Keep the normal Vite entry independent of all preview imports. A runtime
 toggle would ship code that a URL, storage value or environment variable
-could activate. Extend the [production guard](../../../web/scripts/production.ts)
+could activate. Extend the [production guard](../../../../web/scripts/production.ts)
 to reject preview modules, emitted chunks, assets, worker files and
 distinctive strings alongside the W04 checks. Restrict Tailwind scanning
 so preview-only utility classes cannot affect production CSS. Keep generated
@@ -103,7 +103,7 @@ Production must still enforce W05a session access on synthetic links.
 
 ### D5. Publish the exact tested output
 
-Keep [Web CI](../../../.github/workflows/web-ci.yml) checks and extend
+Keep [Web CI](../../../../.github/workflows/web-ci.yml) checks and extend
 PR verification to the preview and workflow changes without deployment
 rights. A dedicated Pages workflow listens to every push to main with no
 path filter. Reuse pinned Web tooling and frozen dependencies. Verify
