@@ -1,8 +1,10 @@
 // @vitest-environment node
+
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { inspect } from "node:util";
 import { build, createServer } from "vite";
 import { afterEach, expect, test, vi } from "vitest";
 
@@ -144,7 +146,7 @@ test("only trusted local mutations can start a session, with no CORS or forwardi
     });
     expect(await denied.json()).toEqual({ code: "POLICY_DENIED" });
     for (const log of logs)
-      expect(log.mock.calls.flat().join(" ")).not.toContain(
+      expect(inspect(log.mock.calls, { depth: null })).not.toContain(
         "synthetic-private-value",
       );
     const response = await fetch(`${origin}/api/v1/unknown`, { headers: api });
