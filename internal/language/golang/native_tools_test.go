@@ -148,6 +148,51 @@ func workspaceFiles(t *testing.T, root string) []string {
 	return files
 }
 
+func TestNativeToolsUsesVendorTree(t *testing.T) {
+	root := t.TempDir()
+	w := workspace(t, map[string]string{
+		"go.mod":                            "module example.org/vendorfixture\n\ngo 1.24\n\nrequire example.org/local v1.0.0\n",
+		"lib.go":                            "package fixture\nimport \"example.org/local\"\nvar _ = local.Value\n",
+		"vendor/modules.txt":                "# example.org/local v1.0.0\n## explicit; go 1.24\nexample.org/local\n",
+		"vendor/example.org/local/local.go": "package local\nfunc Value() int { return 1 }\n",
+	})
+	p := golang.NativeTools{Executor: localGoExecutor(t, root)}
+	if issues, err := p.Check(t.Context(), w, language.Target{}); err != nil || len(issues) != 0 {
+		t.Fatalf("vendored Check() = %#v, %v", issues, err)
+	}
+}
+
+func TestNativeToolsRejectsEscapingLocalReplacementBeforeExecution(t *testing.T) {
+	w := workspace(t, map[string]string{
+		"nested/go.mod": "module example.org/nested\n\ngo 1.24\n\nreplace example.org/local => ../../outside\n",
+	})
+	called := false
+	p := golang.NativeTools{Executor: executorFunc(func(context.Context, execution.Request) execution.Outcome {
+		called = true
+		return execution.Outcome{}
+	})}
+	_, err := p.Check(t.Context(), w, language.Target{Path: "nested"})
+	if !errors.Is(err, language.ErrEscapesWorkspace) || called {
+		t.Fatalf("Check() error = %v, executor called = %v", err, called)
+	}
+}
+
+func TestNativeToolsMissingDependencyFailsOffline(t *testing.T) {
+	root := t.TempDir()
+	w := workspace(t, map[string]string{
+		"go.mod": "module example.org/offline\n\ngo 1.24\n\nrequire example.org/unavailable v1.0.0\n",
+		"lib.go": "package offline\nimport _ \"example.org/unavailable\"\n",
+	})
+	p := golang.NativeTools{Executor: localGoExecutor(t, root)}
+	_, err := p.Check(t.Context(), w, language.Target{})
+	if err == nil || !strings.Contains(err.Error(), "unclassified diagnostics") && !strings.Contains(err.Error(), "reliable diagnostics") {
+		t.Fatalf("Check() error = %v", err)
+	}
+	if strings.Contains(err.Error(), "example.org/unavailable") {
+		t.Fatalf("error leaked raw dependency output: %v", err)
+	}
+}
+
 func TestNativeToolsCompilesEveryPackageTestSource(t *testing.T) {
 	root := t.TempDir()
 	w := workspace(t, map[string]string{
@@ -163,5 +208,31 @@ func TestNativeToolsCompilesEveryPackageTestSource(t *testing.T) {
 	}
 	if len(issues) != 1 || issues[0].File != "nested/nested_test.go" {
 		t.Fatalf("nested test diagnostics = %#v", issues)
+	}
+}
+
+func TestGoDependencyInputsFailClosed(t *testing.T) {
+	for _, fixture := range []struct {
+		name, manifest string
+		badVendor      bool
+	}{
+		{"absolute", "replace example.org/local => /outside", false},
+		{"empty replacement", "replace example.org/local => ./missing", false},
+		{"file as vendor", "", true},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			files := map[string]string{"go.mod": "module example.org/mod\n\ngo 1.24\n" + fixture.manifest + "\n"}
+			if fixture.badVendor {
+				files["vendor"] = "file"
+			}
+			w := workspace(t, files)
+			tool := golang.NativeTools{Executor: executorFunc(func(context.Context, execution.Request) execution.Outcome {
+				t.Fatal("started compiler with unsafe inputs")
+				return execution.Outcome{}
+			})}
+			if _, err := tool.Check(t.Context(), w, language.Target{}); err == nil {
+				t.Fatal("accepted invalid inputs")
+			}
+		})
 	}
 }

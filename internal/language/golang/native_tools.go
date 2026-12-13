@@ -2,6 +2,7 @@ package golang
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"go/version"
 	"io/fs"
@@ -73,9 +74,7 @@ func (n NativeTools) Check(ctx context.Context, w *language.Workspace, target la
 	}
 	moduleDir := target.Path
 	modName := path.Join(moduleDir, "go.mod")
-	if moduleDir == "" {
-		modName = "go.mod"
-	}
+
 	data, err := w.ReadFile(modName)
 	if err != nil {
 		return nil, fmt.Errorf("golang: cannot read selected module manifest")
@@ -89,10 +88,11 @@ func (n NativeTools) Check(ctx context.Context, w *language.Workspace, target la
 	}
 
 	vendor := path.Join(moduleDir, "vendor")
-	if moduleDir == "" {
-		vendor = "vendor"
+	info, err := w.Lstat(vendor)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) || err == nil && !info.IsDir() {
+		return nil, fmt.Errorf("golang: invalid vendor directory")
 	}
-	useVendor, _ := w.Exists(vendor)
+	useVendor := err == nil
 	args := CheckArgs(useVendor)
 	env := goEnvironment()
 	out := n.Executor.Run(ctx, execution.Request{
@@ -163,17 +163,15 @@ func validateReplacements(w *language.Workspace, moduleDir string, f *modfile.Fi
 		if replacement.New.Version != "" || newPath == "" {
 			continue
 		}
-		if path.IsAbs(newPath) {
+		if path.IsAbs(newPath) || strings.ContainsAny(newPath, "\\:") {
 			return language.ErrEscapesWorkspace
 		}
-		if newPath != ".." && !strings.HasPrefix(newPath, "../") && !strings.HasPrefix(newPath, "./") {
-			continue
-		}
+
 		local := path.Clean(path.Join(moduleDir, newPath))
 		if local == ".." || strings.HasPrefix(local, "../") {
 			return language.ErrEscapesWorkspace
 		}
-		if _, err := fs.Stat(w.FS(), local); err != nil {
+		if info, err := fs.Stat(w.FS(), local); err != nil || !info.IsDir() {
 			return fmt.Errorf("golang: local replacement is unavailable")
 		}
 	}
