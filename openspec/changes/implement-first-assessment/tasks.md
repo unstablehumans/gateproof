@@ -53,7 +53,7 @@ controlled fixtures and synthetic credentials.
 
 - [x] 8.1 Add the engine integration test with the text adapter and a real `go vet` gate on a fixture module: clean baseline, QLT-001 BLOCKED with evidence, CRYPTO-001 MISSED, and independent per-gate copies.
 - [x] 8.2 Add the command-level end-to-end test running scan against a fixture directory with `.gateproof.yaml`: stdout report in both formats, progress only on stderr, exit codes 0 and 1 (threshold), and the original project untouched.
-- [ ] 8.3 Add the optional golangci-lint integration test resolving the pinned binary, skipping when absent: a gosec-enabled fixture detects CRYPTO-001 with evidence, and a default-configuration fixture reports an honest MISS.
+- [x] 8.3 Add the optional golangci-lint integration test resolving the pinned binary, skipping when absent: a gosec-enabled fixture detects CRYPTO-001 with evidence, and a default-configuration fixture reports an honest MISS.
 
 ## 9. Cross-package verification
 
