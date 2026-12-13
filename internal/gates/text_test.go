@@ -12,6 +12,43 @@ func TestTextAdapterName(t *testing.T) {
 	}
 }
 
+func TestTextAdapterResolvesFindingPathsAgainstScope(t *testing.T) {
+	adapter := gates.TextAdapter{}
+
+	tests := []struct {
+		name      string
+		scope     string
+		reported  string
+		wantFile  string
+	}{
+		{name: "root scope keeps the reported path", scope: ".", reported: "defect.go", wantFile: "defect.go"},
+		{
+			name:     "nested scope joins the reported path",
+			scope:    "services/api",
+			reported: "internal/defect.go",
+			wantFile: "services/api/internal/defect.go",
+		},
+		{
+			name:     "empty scope behaves like the root",
+			reported: "defect.go",
+			wantFile: "defect.go",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			gate := gates.Gate{Name: "lint", Executable: "/approved/tool", Scope: tt.scope}
+			findings, err := adapter.Parse(gate, tt.reported+":3:1: unreachable code\n", "")
+			if err != nil {
+				t.Fatalf("Parse() error = %v", err)
+			}
+			if len(findings) != 1 || findings[0].File != tt.wantFile {
+				t.Fatalf("Parse() findings = %+v, want file %q", findings, tt.wantFile)
+			}
+		})
+	}
+}
+
 func TestTextAdapterParsesDiagnosticLines(t *testing.T) {
 	const executable = "/approved/golangci-lint"
 	adapter := gates.TextAdapter{}
