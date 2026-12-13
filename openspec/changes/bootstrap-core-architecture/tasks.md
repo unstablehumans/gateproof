@@ -15,7 +15,7 @@
 
 ## 3. Scenario catalog
 
-- [ ] 3.1 Implement the scenario and implementation data model with bilingual description/recommendation fields and load-time validation. Verify: unit tests (written first) for duplicate identifier rejection, missing required field errors naming the field, and at most one agnostic implementation per scenario.
+- [x] 3.1 Implement the scenario and implementation data model with bilingual description/recommendation fields and load-time validation. Verify: unit tests (written first) for duplicate identifier rejection, missing required field errors naming the field, and at most one agnostic implementation per scenario.
 - [ ] 3.2 Implement the embedded catalog loader and queries (by identifier, category, severity, selection profile) with a whole-catalog version. Verify: determinism unit test (repeated identical queries) and catalog version exposure test pass.
 - [ ] 3.3 Implement implementation selection: language-specific preferred, agnostic fallback, none when neither exists. Verify: unit tests covering all three selection outcomes.
 
