@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"path"
 	"regexp"
 
 	"github.com/unstablehumans/gateproof/internal/catalog"
@@ -180,6 +181,11 @@ func (m registryMutator) Mutate(
 	operations, err := mutation.Render(implementation.Files, data)
 	if err != nil {
 		return language.ValidationResult{}, fmt.Errorf("app: render scenario %q: %w", scenario.ID, err)
+	}
+	// Scenario paths are declared relative to the selected target's root;
+	// anchor them so the mutation lands inside the assessed module.
+	for i := range operations {
+		operations[i].Path = path.Join(target.Path, operations[i].Path)
 	}
 	if err := mutation.Apply(workspace, operations); err != nil {
 		return language.ValidationResult{}, fmt.Errorf("app: apply scenario %q: %w", scenario.ID, err)
