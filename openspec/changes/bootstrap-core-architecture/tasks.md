@@ -58,7 +58,7 @@
 
 ## 10. Final verification
 
-- [ ] 10.1 Run the full local gate set on the branch: `go test -race ./...`, `golangci-lint run`, `gitleaks detect`, and `openspec validate bootstrap-core-architecture`. Verify: all pass with zero skipped checks; CI workflow green on the branch.
+- [x] 10.1 Run the full local gate set on the branch: `go test -race ./...`, `golangci-lint run`, `gitleaks detect`, and `openspec validate bootstrap-core-architecture`. Verify: all pass with zero skipped checks; CI workflow green on the branch.
 
 ## Workflow follow-up
 
