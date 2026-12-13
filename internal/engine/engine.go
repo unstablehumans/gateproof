@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"time"
 
 	"github.com/unstablehumans/gateproof/internal/catalog"
@@ -13,6 +12,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/evaluator"
 	"github.com/unstablehumans/gateproof/internal/gates"
 	"github.com/unstablehumans/gateproof/internal/language"
+	"github.com/unstablehumans/gateproof/internal/workspace"
 )
 
 // SourceProvider provides the assessed project's file content.
@@ -369,30 +369,9 @@ func runGates(
 }
 
 // snapshotWorkspace returns a fresh isolated workspace holding the files
-// of the source workspace, so gate runs cannot influence each other
-// through file changes. The real workspace manager of roadmap change 03
-// may provide a cheaper snapshot; this engine-level copy guarantees the
-// isolation contract regardless of the runner.
-func snapshotWorkspace(
-	ctx context.Context,
-	ports Ports,
-	source *language.Workspace,
-) (*language.Workspace, error) {
-	files := map[string][]byte{}
-	err := fs.WalkDir(source.FS(), ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			return nil
-		}
-		data, readErr := fs.ReadFile(source.FS(), p)
-		if readErr != nil {
-			return readErr
-		}
-		files[p] = data
-		return nil
-	})
+// of the source workspace, so gate runs cannot influence each other.
+func snapshotWorkspace(ctx context.Context, ports Ports, source *language.Workspace) (*language.Workspace, error) {
+	files, err := workspace.Files(ctx, source)
 	if err != nil {
 		return nil, err
 	}

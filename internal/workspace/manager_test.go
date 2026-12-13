@@ -140,3 +140,72 @@ func TestReleaseOwnershipAndCloseRetry(t *testing.T) {
 		t.Fatalf("Close left workspace: %v", err)
 	}
 }
+
+func TestFilesRejectsLinkAndCopiesBytes(t *testing.T) {
+	m, err := New(t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := m.Create(context.Background(), map[string][]byte{"file": []byte("safe")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := Files(context.Background(), w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files["file"][0] = 'X'
+	got, err := w.ReadFile("file")
+	if err != nil || string(got) != "safe" {
+		t.Fatalf("workspace changed through copy: %q, %v", got, err)
+	}
+	outside := filepath.Join(t.TempDir(), "sentinel")
+	if err := os.WriteFile(outside, []byte("untouched"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(w.Root(), "link")); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	if _, err := Files(context.Background(), w); err == nil {
+		t.Fatal("snapshot accepted a symlink")
+	}
+	gotRaw, err := os.ReadFile(outside) //nolint:gosec // test fixture path is controlled
+	if err != nil || string(gotRaw) != "untouched" {
+		t.Fatalf("external sentinel changed: %q, %v", gotRaw, err)
+	}
+}
+
+func TestCancelledCreateDoesNotAllocate(t *testing.T) {
+	parent := t.TempDir()
+	m, err := New(parent, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := m.Create(ctx, map[string][]byte{"file": []byte("x")}); err == nil {
+		t.Fatal("Create accepted cancelled context")
+	}
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("cancelled Create allocated entries: %v", entries)
+	}
+}
+
+func TestRejectOverlapBeforeCreatingParent(t *testing.T) {
+	base := t.TempDir()
+	source := filepath.Join(base, "source")
+	if err := os.Mkdir(source, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	parent := filepath.Join(source, "missing", "scratch")
+	if _, err := New(parent, source); err == nil {
+		t.Fatal("accepted parent inside source")
+	}
+	if _, err := os.Lstat(filepath.Join(source, "missing")); !os.IsNotExist(err) {
+		t.Fatalf("overlap check modified source: %v", err)
+	}
+}
