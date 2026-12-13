@@ -6,9 +6,9 @@ credentials: synthetic secret-shaped strings only.
 
 ## 1. Capture without content analysis
 
-- [ ] 1.1 Remove the suspected-secret content check from local and Git capture: a selected file with secret-shaped contents (an `apiKey = "sk-..."` constant) is captured like any other file, with no error and no partial-snapshot semantics. Regression-test the scenario from the spec delta (`internal/source`), covering a local tree and a Git source.
-- [ ] 1.2 Delete the detector: the `sensitiveData` patterns, the `ErrSensitiveContent` error and its `failure` classification path. Remove the content-check cases from `local_test`, `policy_test`, `git_test` and the integration fixtures; every remaining capture test stays green.
-- [ ] 1.3 Verify the recognized name-based exclusions still work unchanged: `.env` variants, private key files and credential files stay out of the snapshot while same-shaped source names (`internal/env/env.go`, `credentials.go`) remain eligible. Existing exclusion tests must pass untouched.
+- [x] 1.1 Remove the suspected-secret content check from local and Git capture: a selected file with secret-shaped contents (an `apiKey = "sk-..."` constant) is captured like any other file, with no error and no partial-snapshot semantics. Regression-test the scenario from the spec delta (`internal/source`), covering a local tree and a Git source.
+- [x] 1.2 Delete the detector: the `sensitiveData` patterns, the `ErrSensitiveContent` error and its `failure` classification path. Remove the content-check cases from `local_test`, `policy_test`, `git_test` and the integration fixtures; every remaining capture test stays green.
+- [x] 1.3 Verify the recognized name-based exclusions still work unchanged: `.env` variants, private key files and credential files stay out of the snapshot while same-shaped source names (`internal/env/env.go`, `credentials.go`) remain eligible. Existing exclusion tests must pass untouched.
 
 ## 2. Documentation
 
