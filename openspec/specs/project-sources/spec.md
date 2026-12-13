@@ -19,9 +19,9 @@ The system SHALL capture selected regular files from the current or specified di
 - **THEN** their snapshot IDs match
 - **AND** renaming or editing a selected file changes the ID
 
-### Requirement: File selection and containment
+### Requirement: Documented selection boundaries
 
-The system SHALL document its selection rules, exclude repository administration data and recognized secret and credential files, and prevent links, special files, traversal or conflicting paths from introducing unintended content. Project input SHALL NOT override these boundaries.
+The system SHALL document its selection rules, exclude repository administration data and recognized secret and credential files, and prevent links, special files, traversal or conflicting paths from introducing unintended content. Project input SHALL NOT override these boundaries. File contents SHALL NOT be analyzed for secret-like patterns: committed content is project material and never aborts capture.
 
 #### Scenario: Sensitive inputs excluded
 - **WHEN** a local tree includes source files, Git metadata, environment files, private keys and host credential stores
@@ -31,9 +31,9 @@ The system SHALL document its selection rules, exclude repository administration
 - **WHEN** selected local or Git sources include `internal/env/env.go`, `credentials.go` and `secrets.go` alongside `.env.local` and `credentials.json`
 - **THEN** the source files remain eligible and the two sensitive files are excluded
 
-#### Scenario: Selected file contains a suspected secret
-- **WHEN** a content check matches a selected file
-- **THEN** capture fails with a distinct suspected-secret error and the relative file path, without returning the matched value or a partial snapshot
+#### Scenario: Secret-shaped content is captured as project material
+- **WHEN** a selected file's contents contain strings that resemble API keys, passwords or private key material
+- **THEN** the file is captured like any other selected file and no capture error names its contents
 
 #### Scenario: Unsafe entries
 - **WHEN** a local link points outside the source or a Git tree contains an escaping path
