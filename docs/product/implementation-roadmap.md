@@ -68,6 +68,22 @@ assessment setup (W07a → W07b → W07c). W08 needs W05c and W07c.
 - [ ] W07c. `implement-web-scenario-selection` — catalog, profiles, categories, scenario selection and configuration review.
 - [ ] W08. `implement-web-assessment-execution` — native execution warning, launch, baseline, progress, masked logs, cancellation, reconnect, refresh, session expiry and transition to Report.
 
+#### Frontend review tooling
+
+Schedule W-P after W05a is archived and before W05b. It occupies the
+single Phase 4A change slot and uses the W02 design system, W04 synthetic
+cases and W05a report views. Product changes have no dependency on W-P.
+W06 retains ownership of the in-product Demo Report.
+
+- [ ] W-P. `implement-web-ui-preview` — interactive UI Preview on GitHub Pages for frontend review.
+  Reuse the Web components and design system with synthetic data and no
+  backend. Cover every implemented screen and state in EN/RU and both
+  themes. Extend the preview cases and tests as the UI evolves. Keep all
+  preview code, data and controls out of production builds. Require visual
+  inspection with Playwright and independent review by another agent before
+  completing implementation. Use GitHub Actions to build, test and publish
+  the separate static site on every push to `main`, then verify the deployed URL.
+
 ### Phase 4B — Assessment Backend
 
 Start after 07 and W03. Backend work can proceed alongside the remaining
