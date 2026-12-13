@@ -55,16 +55,26 @@ W02 and W03 each depend on W01. W04 follows W03. Once W02 and W04 are
 complete, build reporting and Home (W05a → W05b → W05c → W06) and
 assessment setup (W07a → W07b → W07c). W08 needs W05c and W07c.
 
-Schedule UI Preview (W-P) in this same track after W05a is archived and
-before W05b. W-P builds on W02, W04 and the W05a report views. It uses
-the track's single active change slot and adds no dependency to W05b or
-later product changes. W06 retains ownership of the in-product Demo Report.
-
 - [x] W01. `bootstrap-web-frontend` — SPA build, tests and independent Web CI.
 - [x] W02. `implement-web-design-system` — responsive layout, accessible components, light and dark themes, EN/RU.
 - [x] W03. `define-web-api-contracts` — OpenAPI, REST and SSE schemas, session and error semantics, typed client and contract examples.
 - [x] W04. `implement-web-mock-api` — deterministic fixtures checked against the contracts, simulated progress, failures, cancellation and expiry. Exclude mocks from production.
 - [ ] W05a. `implement-web-report-overview` — revision, target, baseline, metrics, categories, completeness and high/critical escapes.
+- [ ] W05b. `implement-web-report-analysis` — Scenario × Gate matrix, scenario table and filters.
+- [ ] W05c. `implement-web-evidence-details` — gate results, evidence, recommendations and JSON download.
+- [ ] W06. `implement-web-home` — purpose, methodology, clearly labeled demo using the report views and entry to Online Assessment.
+- [ ] W07a. `implement-web-project-setup` — Git URL, ref, resolved revision and single target selection.
+- [ ] W07b. `implement-web-configuration-editor` — repository YAML, upload, template, editing and validation diagnostics.
+- [ ] W07c. `implement-web-scenario-selection` — catalog, profiles, categories, scenario selection and configuration review.
+- [ ] W08. `implement-web-assessment-execution` — native execution warning, launch, baseline, progress, masked logs, cancellation, reconnect, refresh, session expiry and transition to Report.
+
+#### Frontend review tooling
+
+Schedule W-P after W05a is archived and before W05b. It occupies the
+single Phase 4A change slot and uses the W02 design system, W04 synthetic
+cases and W05a report views. Product changes have no dependency on W-P.
+W06 retains ownership of the in-product Demo Report.
+
 - [ ] W-P. `implement-web-ui-preview` — interactive UI Preview on GitHub Pages for frontend review.
   Reuse the Web components and design system with synthetic data and no
   backend. Cover every implemented screen and state in EN/RU and both
@@ -73,13 +83,6 @@ later product changes. W06 retains ownership of the in-product Demo Report.
   inspection with Playwright and independent review by another agent before
   completing implementation. Use GitHub Actions to build, test and publish
   the separate static site on every push to `main`, then verify the deployed URL.
-- [ ] W05b. `implement-web-report-analysis` — Scenario × Gate matrix, scenario table and filters.
-- [ ] W05c. `implement-web-evidence-details` — gate results, evidence, recommendations and JSON download.
-- [ ] W06. `implement-web-home` — purpose, methodology, clearly labeled demo using the report views and entry to Online Assessment.
-- [ ] W07a. `implement-web-project-setup` — Git URL, ref, resolved revision and single target selection.
-- [ ] W07b. `implement-web-configuration-editor` — repository YAML, upload, template, editing and validation diagnostics.
-- [ ] W07c. `implement-web-scenario-selection` — catalog, profiles, categories, scenario selection and configuration review.
-- [ ] W08. `implement-web-assessment-execution` — native execution warning, launch, baseline, progress, masked logs, cancellation, reconnect, refresh, session expiry and transition to Report.
 
 ### Phase 4B — Assessment Backend
 
