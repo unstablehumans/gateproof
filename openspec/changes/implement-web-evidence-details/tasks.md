@@ -34,9 +34,9 @@ Use synthetic inputs throughout.
 ## 4. Before implementation completion
 
 - [x] 4.1 Run Playwright against the application and Preview across EN/RU × dark/light × 320/1280 CSS pixels. Check keyboard operation, names, focus, axe, contrast, overflow, overlap and layout with long data.
-- [ ] 4.2 Open and visually inspect the actual screenshots across that matrix, including filtered, expanded, sparse, empty, busy, failure and access-loss states. Fix defects, reinspect and attach representative evidence to the implementation PR.
-- [ ] 4.3 Obtain independent review from another agent who did not implement W05c. Check the diff and tests against the delta, access rules, evidence attribution and production boundary. Resolve findings, repeat affected checks and visual inspection and record outcomes and limitations.
-- [ ] 4.4 Coordinate compatibility with current main and Track B. Run the frozen Web install, API check, lint, typecheck, unit and integration tests, production and Preview builds, E2E and artifact verification. Check strict OpenSpec, Gitleaks, whitespace, scope and CI.
+- [x] 4.2 Open and visually inspect the actual screenshots across that matrix, including filtered, expanded, sparse, empty, busy, failure and access-loss states. Fix defects, reinspect and attach representative evidence to the implementation PR.
+- [x] 4.3 Obtain independent review from another agent who did not implement W05c. Check the diff and tests against the delta, access rules, evidence attribution and production boundary. Resolve findings, repeat affected checks and visual inspection and record outcomes and limitations.
+- [x] 4.4 Coordinate compatibility with current main and Track B. Run the frozen Web install, API check, lint, typecheck, unit and integration tests, production and Preview builds, E2E and artifact verification. Check strict OpenSpec, Gitleaks, whitespace, scope and CI.
 
 ## 5. After implementation merge
 
