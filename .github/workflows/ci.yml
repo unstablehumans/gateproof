@@ -25,7 +25,9 @@ jobs:
           go-version-file: go.mod
 
       - name: Install pinned tools
-        run: go install tool
+        run: |
+          go install tool
+          go generate ./internal/bootstrap
 
       - name: Test
         run: go test -race ./...

@@ -41,11 +41,12 @@ All product functionality must be implemented through OpenSpec changes.
 
 ## Tooling
 
-Development tools (golangci-lint, gitleaks) are pinned in `go.mod` with `tool` directives. Install the pinned versions with:
+golangci-lint is pinned in `go.mod` with a `tool` directive. gitleaks is pinned in `internal/bootstrap` and installed with its own module resolution to avoid dependency conflicts with golangci-lint. Install all pinned tools with:
 
     go install tool
+    go generate ./internal/bootstrap
 
-Run them via `go tool <name>` (for example, `go tool golangci-lint run`) or directly from `$(go env GOPATH)/bin`. Do not install them with ad-hoc `go install <pkg>@latest` — versions must match `go.mod`.
+Run tools via `go tool <name>` (for example, `go tool golangci-lint run`) or directly from `$(go env GOPATH)/bin`. Do not install tools with ad-hoc `go install <pkg>@latest` — versions must match the pins.
 
 ## Quality
 
