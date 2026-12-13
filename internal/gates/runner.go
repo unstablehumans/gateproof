@@ -50,10 +50,19 @@ func (r Runner) RunGate(ctx context.Context, gate Gate, workspace *language.Work
 		return result, nil
 	}
 
-	if gate.Findings.Stream != "both" {
-		return Result{Gate: gate.Name, Err: errors.New("unsupported findings source")}, nil
+	var stdout, stderr string
+	switch gate.Findings.Stream {
+	case "stdout":
+		stdout = outcome.Stdout
+	case "stderr":
+		stderr = outcome.Stderr
+	case "both":
+		stdout, stderr = outcome.Stdout, outcome.Stderr
+	default:
+		result.Err = errors.New("unsupported findings source")
+		result.TerminationReason = "findings"
+		return result, nil
 	}
-	stdout, stderr := outcome.Stdout, outcome.Stderr
 	if r.Adapters == nil {
 		result.Err = errors.New("gates: adapter registry unavailable")
 		result.TerminationReason = "adapter"

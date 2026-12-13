@@ -137,3 +137,35 @@ func TestRunnerDoesNotNormalizeIncompleteExecution(t *testing.T) {
 		t.Fatalf("fixture check: %v", err)
 	}
 }
+
+func TestRunnerRoutesOnlyDeclaredStreamAndRetainsRawStreams(t *testing.T) {
+	for _, source := range []struct {
+		name, wantOut, wantErr string
+	}{
+		{name: "stdout", wantOut: "selected stdout"},
+		{name: "stderr", wantErr: "selected stderr"},
+		{name: "both", wantOut: "selected stdout", wantErr: "selected stderr"},
+	} {
+		t.Run(source.name, func(t *testing.T) {
+			adapter := &recordingAdapter{}
+			registry, _ := gates.NewRegistry(adapter)
+			executor := &recordingExecutor{outcome: execution.Outcome{
+				ExitCode: 0, Stdout: "selected stdout", Stderr: "selected stderr",
+			}}
+			gate := testGate("")
+			gate.Findings.Stream = source.name
+			result, err := (gates.Runner{Executor: executor, Adapters: registry}).RunGate(
+				context.Background(), gate, testWorkspace(t),
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if adapter.stdout != source.wantOut || adapter.stderr != source.wantErr {
+				t.Fatalf("adapter got %q, %q; want %q, %q", adapter.stdout, adapter.stderr, source.wantOut, source.wantErr)
+			}
+			if result.Stdout != "selected stdout" || result.Stderr != "selected stderr" {
+				t.Fatalf("raw streams not retained: %#v", result)
+			}
+		})
+	}
+}
