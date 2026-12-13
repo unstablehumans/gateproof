@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/unstablehumans/gateproof/internal/catalog"
 	"github.com/unstablehumans/gateproof/internal/domain"
@@ -90,8 +91,36 @@ func TestAssessmentHelper(t *testing.T) {
 	if len(os.Args) < 4 || os.Args[2] != "--" {
 		return
 	}
-	if os.Args[3] == "fail" {
+	data, err := os.ReadFile("lib.go")
+	if err != nil || string(data) != "package fixture\n" {
+		os.Exit(90)
+	}
+	_, err = os.Stat("added.go")
+	mutated := err == nil
+	switch os.Args[3] {
+	case "fail":
 		os.Exit(1)
+	case "write":
+		if os.WriteFile("lib.go", []byte("private edit"), 0600) != nil {
+			os.Exit(91)
+		}
+		if mutated && os.Remove("added.go") != nil {
+			os.Exit(92)
+		}
+	case "slow":
+		if mutated {
+			time.Sleep(30 * time.Second)
+		}
+	case "detect":
+		if mutated {
+			_, _ = os.Stdout.WriteString("match")
+			os.Exit(1)
+		}
+	case "hold":
+		if os.WriteFile("ready", nil, 0600) != nil {
+			os.Exit(93)
+		}
+		time.Sleep(30 * time.Second)
 	}
 	os.Exit(0)
 }
