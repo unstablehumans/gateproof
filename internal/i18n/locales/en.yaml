@@ -16,7 +16,7 @@ config.path: Expected a portable relative path
 config.value: Invalid setting
 config.language: Unsupported language
 config.reference: Unknown scenario ID
-execution.warning: Native commands run directly on this host without container isolation. Only run reviewed workloads in a trusted environment.
+execution.warning: Native commands run directly on this host without container isolation. Internal Go operations may fetch toolchains and dependencies from the public Go module proxy. Only run reviewed workloads in a trusted environment.
 scan.path: 'Expected an existing project directory: %s'
 report.title: GateProof assessment report
 report.assessment: Assessment

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +18,48 @@ import (
 
 // The two tests below run the real local Go toolchain with a cold build
 // cache per invocation; they are integration-grade by cost, not by setup.
+
+func TestHostGoCaches(t *testing.T) {
+	t.Run("environment passthrough", func(t *testing.T) {
+		t.Setenv("GOMODCACHE", "/custom/mod")
+		t.Setenv("GOCACHE", "/custom/build")
+		mod, build, err := golang.HostGoCaches()
+		if err != nil || mod != "/custom/mod" || build != "/custom/build" {
+			t.Fatalf("HostGoCaches() = %q, %q, %v", mod, build, err)
+		}
+	})
+	t.Run("standard defaults", func(t *testing.T) {
+		t.Setenv("GOMODCACHE", "")
+		t.Setenv("GOCACHE", "")
+		t.Setenv("GOPATH", "")
+		t.Setenv("HOME", "/custom/home")
+		if runtime.GOOS == "linux" {
+			t.Setenv("XDG_CACHE_HOME", "/custom/xdg")
+		}
+		mod, build, err := golang.HostGoCaches()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if wantMod := "/custom/home/go/pkg/mod"; mod != wantMod {
+			t.Errorf("module cache = %q, want %q", mod, wantMod)
+		}
+		wantBuild := "/custom/xdg/go-build"
+		if runtime.GOOS != "linux" {
+			wantBuild = "/custom/home/Library/Caches/go-build"
+		}
+		if build != wantBuild {
+			t.Errorf("build cache = %q, want %q", build, wantBuild)
+		}
+	})
+	t.Run("GOPATH derives the module cache", func(t *testing.T) {
+		t.Setenv("GOMODCACHE", "")
+		t.Setenv("GOPATH", "/custom/gopath:/other")
+		mod, _, err := golang.HostGoCaches()
+		if err != nil || mod != "/custom/gopath/pkg/mod" {
+			t.Fatalf("HostGoCaches() module cache = %q, %v", mod, err)
+		}
+	})
+}
 
 func TestNativeToolsCompilesTestsWithoutRunningOrWritingArtifacts(t *testing.T) {
 	root := t.TempDir()

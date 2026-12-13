@@ -23,7 +23,21 @@ import (
 // assessment's supervised executor.
 type NativeTools struct {
 	Executor execution.Executor
+	// Proxy pins the module proxy serving toolchain and dependency fetches;
+	// empty selects DefaultProxy. The value comes from the trusted caller,
+	// never from project input.
+	Proxy string
+	// ModCache and BuildCache redirect the Go module and build caches to
+	// caller-resolved persistent locations; empty leaves Go's per-invocation
+	// scratch defaults.
+	ModCache   string
+	BuildCache string
 }
+
+// DefaultProxy is the pinned public module proxy for toolchain and
+// dependency fetches: one official host, checksum-verified artifacts, no
+// direct or VCS fallback.
+const DefaultProxy = "https://proxy.golang.org"
 
 var versionPattern = regexp.MustCompile(`^go version go(\d+)\.(\d+)(?:\.(\d+))?(?:\s|$)`)
 var diagnosticPattern = regexp.MustCompile(`^(.+):(\d+):(\d+): (.+)$`)
@@ -37,21 +51,10 @@ func (n NativeTools) Version(ctx context.Context, w *language.Workspace, target 
 	}
 	out := n.Executor.Run(ctx, execution.Request{
 		Program: "go", Arguments: VersionArgs(), Scope: targetScope(target),
-		Workspace: w, Internal: true, Env: goEnvironment(),
+		Workspace: w, Internal: true, Env: n.goEnvironment(),
 	})
 	if out.Err != nil {
 		return "", fmt.Errorf("golang: version probe failed: %w", out.Err)
-	}
-	if out.ExitCode != 0 {
-		return "", fmt.Errorf("golang: version probe exited with status %d", out.ExitCode)
-	}
-	match := versionPattern.FindStringSubmatch(strings.TrimSpace(out.Stdout))
-	if match == nil {
-		return "", fmt.Errorf("golang: unrecognized local Go version")
-	}
-	installed := match[1] + "." + match[2]
-	if match[3] != "" {
-		installed += "." + match[3]
 	}
 	required := target.Metadata["go"]
 	if required == "" {
@@ -61,8 +64,24 @@ func (n NativeTools) Version(ctx context.Context, w *language.Workspace, target 
 			return "", ErrUnavailable
 		}
 	}
+	if out.ExitCode != 0 {
+		if required != "" {
+			return "", fmt.Errorf("golang: toolchain for required go%s is unavailable (version probe exited with status %d)",
+				strings.TrimPrefix(required, "go"), out.ExitCode)
+		}
+		return "", fmt.Errorf("golang: version probe exited with status %d", out.ExitCode)
+	}
+	match := versionPattern.FindStringSubmatch(strings.TrimSpace(out.Stdout))
+	if match == nil {
+		return "", fmt.Errorf("golang: unrecognized toolchain version")
+	}
+	installed := match[1] + "." + match[2]
+	if match[3] != "" {
+		installed += "." + match[3]
+	}
 	if required != "" && lessGoVersion(installed, required) {
-		return "", fmt.Errorf("golang: local Go version is below the target requirement")
+		return "", fmt.Errorf("golang: resolved toolchain go%s is below the required go%s",
+			strings.TrimPrefix(installed, "go"), strings.TrimPrefix(required, "go"))
 	}
 	return "go" + installed, nil
 }
@@ -96,7 +115,7 @@ func (n NativeTools) Check(ctx context.Context, w *language.Workspace, target la
 	}
 	useVendor := err == nil
 	args := CheckArgs(useVendor)
-	env := goEnvironment()
+	env := n.goEnvironment()
 	out := n.Executor.Run(ctx, execution.Request{
 		Program: "go", Arguments: args, Scope: targetScope(target), Workspace: w,
 		Internal: true, Env: env,
@@ -117,11 +136,26 @@ func (n NativeTools) Check(ctx context.Context, w *language.Workspace, target la
 	return issues, nil
 }
 
-func goEnvironment() map[string]string {
-	return map[string]string{
-		"GOTOOLCHAIN": "local", "GOENV": "off", "GOWORK": "off",
-		"GOPROXY": "off", "GOSUMDB": "off",
+// goEnvironment builds the internal Go operation environment: the go
+// command selects its own toolchain (GOTOOLCHAIN=auto) and may fetch
+// toolchains and dependencies from the pinned proxy, while user Go
+// configuration and workspace discovery stay disabled.
+func (n NativeTools) goEnvironment() map[string]string {
+	proxy := n.Proxy
+	if proxy == "" {
+		proxy = DefaultProxy
 	}
+	env := map[string]string{
+		"GOTOOLCHAIN": "auto", "GOPROXY": proxy, "GOSUMDB": "sum.golang.org",
+		"GOENV": "off", "GOWORK": "off",
+	}
+	if n.ModCache != "" {
+		env["GOMODCACHE"] = n.ModCache
+	}
+	if n.BuildCache != "" {
+		env["GOCACHE"] = n.BuildCache
+	}
+	return env
 }
 
 // VersionArgs returns the fixed arguments used for the trusted local probe.
@@ -134,6 +168,32 @@ func CheckArgs(vendor bool) []string {
 		mode = "-mod=vendor"
 	}
 	return []string{"test", mode, "-c", "-vet=off", "-o", os.DevNull, "./..."}
+}
+
+// HostGoCaches resolves the host's persistent Go cache locations from the
+// trusted caller's environment, falling back to Go's standard defaults:
+// GOMODCACHE, else the first GOPATH entry's pkg/mod (default $HOME/go);
+// GOCACHE, else the user cache directory's go-build.
+func HostGoCaches() (modCache, buildCache string, err error) {
+	if modCache = os.Getenv("GOMODCACHE"); modCache == "" {
+		gopath := os.Getenv("GOPATH")
+		if gopath == "" {
+			home, homeErr := os.UserHomeDir()
+			if homeErr != nil {
+				return "", "", fmt.Errorf("golang: resolve default module cache: %w", homeErr)
+			}
+			gopath = filepath.Join(home, "go")
+		}
+		modCache = filepath.Join(filepath.SplitList(gopath)[0], "pkg", "mod")
+	}
+	if buildCache = os.Getenv("GOCACHE"); buildCache == "" {
+		dir, cacheErr := os.UserCacheDir()
+		if cacheErr != nil {
+			return "", "", fmt.Errorf("golang: resolve default build cache: %w", cacheErr)
+		}
+		buildCache = filepath.Join(dir, "go-build")
+	}
+	return modCache, buildCache, nil
 }
 
 func requiredGoVersion(w *language.Workspace, target language.Target) (string, error) {
@@ -185,6 +245,11 @@ func parseDiagnostics(w *language.Workspace, moduleDir, output string) ([]langua
 	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "# ") || (strings.HasPrefix(line, "FAIL\t") && strings.HasSuffix(line, " [build failed]")) || (strings.HasPrefix(line, "?") && strings.HasSuffix(line, "[no test files]")) {
+			continue
+		}
+		// Toolchain and module fetch progress from the pinned proxy is benign
+		// and must never be classified as a compile diagnostic.
+		if strings.HasPrefix(line, "go: downloading ") {
 			continue
 		}
 		match := diagnosticPattern.FindStringSubmatch(line)

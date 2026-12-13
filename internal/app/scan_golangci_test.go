@@ -73,10 +73,13 @@ func TestScanRunsGolangCILint(t *testing.T) {
 		}
 		provider := source.Local{Dir: dir, Policy: source.Policy{Include: func(string) bool { return true }}}
 		return application.RunNative(t.Context(), engine.Assessment{}, provider, NativeOptions{
-			Parent:   t.TempDir(),
-			GoPath:   goPath,
-			Adapters: application.adapters,
-			Policy:   native.Policy{Trusted: true, Commands: commands, Warn: func(string) error { return nil }},
+			Parent:       t.TempDir(),
+			GoPath:       goPath,
+			GoProxy:      "off", // fixture manifests are satisfied locally; keep runs offline
+			GoModCache:   t.TempDir(),
+			GoBuildCache: t.TempDir(),
+			Adapters:     application.adapters,
+			Policy:       native.Policy{Trusted: true, Commands: commands, Warn: func(string) error { return nil }},
 		}, engine.Publisher{})
 	}
 

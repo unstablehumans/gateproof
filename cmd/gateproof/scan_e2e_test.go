@@ -6,13 +6,19 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"go/version"
+
+	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/evaluator"
+	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/report"
 )
 
@@ -322,4 +328,112 @@ func TestScanCapturesSecretShapedContent(t *testing.T) {
 	if !strings.Contains(stdout.String(), "State: COMPLETED") {
 		t.Errorf("report does not record completion:\n%s", stdout.String())
 	}
+}
+
+// TestScanFetchesToolchainAndModulesOnce pins the remote-fetch behavior end
+// to end: a repository requiring a toolchain newer than the local one and a
+// non-vendored public dependency completes with real verdicts, and a second
+// scan of the same fixture performs no new downloads because the persistent
+// caller-resolved caches are reused.
+func TestScanFetchesToolchainAndModulesOnce(t *testing.T) {
+	if os.Getenv("GATEPROOF_E2E_NETWORK") != "1" {
+		t.Skip("set GATEPROOF_E2E_NETWORK=1 for the network-dependent end-to-end scan")
+	}
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skipf("the Go toolchain is unavailable: %v", err)
+	}
+	dir := t.TempDir()
+	// The module cache holds read-only extracted module trees; testing's own
+	// TempDir removal cannot unlink them, so the tree is removed (with
+	// permission repair) before the TempDir cleanup runs.
+	moduleCache := t.TempDir()
+	t.Cleanup(func() { _ = execution.RemoveTree(moduleCache) })
+	buildCache := t.TempDir()
+	t.Setenv("GOMODCACHE", moduleCache)
+	t.Setenv("GOCACHE", buildCache)
+	files := map[string]string{
+		"go.mod": "module fetchfixture\n\ngo 1.26.0\n\nrequire golang.org/x/mod v0.43.0\n",
+		"go.sum": "golang.org/x/mod v0.43.0 h1:MFuq5J6s35W9D3IjkwyWc9vHh0nENOrt5K8Iof4ofmg=\n" +
+			"golang.org/x/mod v0.43.0/go.mod h1:4ec1JnuyBz5+FIVhg86UsA39YG8BpnrZdJYSNHmGzHY=\n",
+		"lib.go": "package fetchfixture\n\nimport \"golang.org/x/mod/modfile\"\n\nvar _ = modfile.Parse\n",
+		".gateproof.yaml": "version: 1\ngates:\n" +
+			"  - {name: noop, executable: /bin/true, args: [], adapter: text, timeout: 60s, findings: stdout, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}\n",
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	runScan := func() report.Report {
+		t.Helper()
+		var stdout, stderr strings.Builder
+		err := executeScan(t, context.Background(), &stdout, &stderr, "scan", "--format", "json", dir)
+		if code := exitCodeOf(t, err); code != 0 {
+			t.Fatalf("exit code = %d, want 0 (stderr: %s)", code, stderr.String())
+		}
+		var r report.Report
+		if err := json.Unmarshal([]byte(stdout.String()), &r); err != nil {
+			t.Fatalf("json report does not parse: %v:\n%s", err, stdout.String()[:200])
+		}
+		return r
+	}
+
+	first := runScan()
+	if first.State != domain.StateCompleted {
+		t.Fatalf("first scan state = %v (err: %v), want COMPLETED", first.State, first.Err)
+	}
+	if len(first.Scenarios) == 0 {
+		t.Fatal("the first scan produced no scenarios")
+	}
+	for _, s := range first.Scenarios {
+		if s.Verdict == evaluator.VerdictError {
+			t.Errorf("scenario %s verdict = %v (err: %v), want a real verdict", s.ID, s.Verdict, s.Err)
+		}
+	}
+	if version.Compare(first.Target.Metadata["version"], "go1.26") < 0 {
+		t.Errorf("effective toolchain = %q, want at least go1.26", first.Target.Metadata["version"])
+	}
+
+	afterFirst, err := dirSnapshot(moduleCache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(afterFirst) == 0 {
+		t.Fatal("the module cache stayed empty: nothing was fetched")
+	}
+	second := runScan()
+	if second.State != domain.StateCompleted {
+		t.Fatalf("second scan state = %v (err: %v), want COMPLETED", second.State, second.Err)
+	}
+	afterSecond, err := dirSnapshot(moduleCache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(afterFirst, afterSecond) {
+		t.Errorf("the second scan fetched new content: %d entries after the first scan, %d after the second",
+			len(afterFirst), len(afterSecond))
+	}
+}
+
+// dirSnapshot lists every file below root as slash-separated relative paths
+// in sorted order.
+func dirSnapshot(root string) ([]string, error) {
+	var files []string
+	err := filepath.WalkDir(root, func(name string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		rel, relErr := filepath.Rel(root, name)
+		if relErr != nil {
+			return relErr
+		}
+		files = append(files, filepath.ToSlash(rel))
+		return nil
+	})
+	slices.Sort(files)
+	return files, err
 }

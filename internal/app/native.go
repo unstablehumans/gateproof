@@ -17,8 +17,15 @@ import (
 
 // NativeOptions are host decisions. Parent is a trusted temporary directory
 // outside the source. GoPath authorizes the module's fixed tool operations.
+// GoProxy, GoModCache and GoBuildCache override the module fetch proxy and
+// the persistent Go cache locations used by internal Go operations; empty
+// selects the pinned proxy and the caller-resolved host caches. They are
+// trusted caller input, never repository configuration.
 type NativeOptions struct {
 	Parent, GoPath string
+	GoProxy        string
+	GoModCache     string
+	GoBuildCache   string
 	Policy         native.Policy
 	Adapters       *gates.Registry
 }
@@ -36,6 +43,20 @@ func (a *App) RunNative(ctx context.Context, assessment engine.Assessment, src e
 		policy.Commands = append(policy.Commands, native.Command{Program: "go", Path: options.GoPath, Arguments: args, Internal: true})
 	}
 	executor := &native.Executor{PrepareHome: golang.PrepareHome, Policy: policy, Translator: a.translator}
+	modCache, buildCache := options.GoModCache, options.GoBuildCache
+	if modCache == "" || buildCache == "" {
+		resolvedMod, resolvedBuild, err := golang.HostGoCaches()
+		if err != nil {
+			return engine.Result{State: domain.StateFailed, Err: err}
+		}
+		if modCache == "" {
+			modCache = resolvedMod
+		}
+		if buildCache == "" {
+			buildCache = resolvedBuild
+		}
+	}
+	tools := golang.NativeTools{Executor: executor, Proxy: options.GoProxy, ModCache: modCache, BuildCache: buildCache}
 	var modules []language.Module
 	for _, id := range a.languages.Supported() {
 		mod, err := a.languages.Get(id)
@@ -43,7 +64,7 @@ func (a *App) RunNative(ctx context.Context, assessment engine.Assessment, src e
 			return engine.Result{State: domain.StateFailed, Err: err}
 		}
 		if _, ok := mod.(golang.Module); ok {
-			mod = golang.Module{Tools: golang.NativeTools{Executor: executor}}
+			mod = golang.Module{Tools: tools}
 		}
 		modules = append(modules, mod)
 	}

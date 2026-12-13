@@ -79,6 +79,15 @@ func TestScanSourceCapturesSourcesWithoutSensitiveStores(t *testing.T) {
 
 func executeScan(t *testing.T, ctx context.Context, stdout, stderr io.Writer, args ...string) error {
 	t.Helper()
+	// Keep fixture scans hermetic: internal Go operations resolve these
+	// caller locations instead of the developer's real caches. An explicit
+	// value from the test wins, which the network-gated scan relies on.
+	if os.Getenv("GOMODCACHE") == "" {
+		t.Setenv("GOMODCACHE", t.TempDir())
+	}
+	if os.Getenv("GOCACHE") == "" {
+		t.Setenv("GOCACHE", t.TempDir())
+	}
 	root := newRootCommand()
 	root.SetOut(stdout)
 	root.SetErr(stderr)
