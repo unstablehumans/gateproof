@@ -160,8 +160,8 @@ and maintain consistency with REST status.
 - **AND** a fresh snapshot supplies the current cursor for recovery
 
 #### Scenario: Invalid cursor
-- **WHEN** a required cursor is missing or malformed
-- **THEN** the mock returns 400 BAD_REQUEST before starting the stream
+- **WHEN** after is missing or invalid, or a supplied Last-Event-ID is malformed
+- **THEN** the mock returns 400 BAD_REQUEST before starting the stream without falling back to another cursor
 
 ### Requirement: Session-bound report fixtures
 

@@ -26,15 +26,15 @@ backend, repository or assessment tools.
 
 ### Modified Capabilities
 
-None. W04 consumes [web-api-contracts](../../../specs/web-api-contracts/spec.md)
+None. W04 consumes [web-api-contracts](../../specs/web-api-contracts/spec.md)
 and preserves the static Web shell.
 
 ## Impact
 
-- **Track and prerequisite.** [Phase 4A, W04](../../../../docs/product/implementation-roadmap.md)
+- **Track and prerequisite.** [Phase 4A, W04](../../../docs/product/implementation-roadmap.md)
   follows archived W03. W01 and W02 are also archived. W02 and W04 unblock
   report and setup work after archive. No Phase 2 dependency.
-- **Requirements.** [MVP v1.1](../../../../docs/product/gateproof-mvp-requirements.md)
+- **Requirements.** [MVP v1.1](../../../docs/product/gateproof-mvp-requirements.md)
   §§4–6, 8–13, 16–18, 21, 23 and 25 inform the synthetic cases. Only
   integration with the real backend in 11–12 can verify live Web behavior.
 - **Ownership.** Phase 4A owns Web tooling and `api/` until Phase 4B starts,

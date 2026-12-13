@@ -14,14 +14,14 @@ affected checks. Use only synthetic inputs.
 ## 2. Sessions and safe requests
 
 - [ ] 2.1 Test and implement the HTTP boundary. Check Host, mutation Origin and header, bounded input, no cross-origin grants, no redirects, no-store responses and safe rejection of unmatched requests without forwarding or execution.
-- [ ] 2.2 Implement explicit bootstrap, resume, lookup and deletion. Check cookie attributes, 201/200/204 responses, fixed expiry, absent sessions and restart with a controlled clock. Document the session lifetime.
+- [ ] 2.2 Implement explicit bootstrap, resume, lookup and deletion. Check cookie attributes, 201/200/204 responses, fixed expiry, absent sessions and restart with a controlled clock. Document the lifetime and how to isolate cookies across local services.
 - [ ] 2.3 Verify independent instances with identical time and ID inputs reproduce results. Test isolation, capacity limits, idle expiry and disposal without real-time sleeps.
 
 ## 3. Discovery and reviewed launch
 
 - [ ] 3.1 Supply capabilities, localized catalog, template and inspection fixtures. Check supported ref forms, public and private samples, target and language IDs, repository config availability and denial cases. Document accepted inputs.
 - [ ] 3.2 Add discovery and launch-ready reviews. Verify repository and replacement YAML, implicit and explicit target, selection overrides, exact limits and fresh IDs. Test missing config, invalid selection, unsupported language and safe field diagnostics.
-- [ ] 3.3 Bind launches to a live review. Test acknowledgment over raw HTTP, foreign and unused IDs, pinned revision, changed inputs and limits, policy precedence, queue refusal and temporary service loss.
+- [ ] 3.3 Bind launches to a live review. Test acknowledgment over raw HTTP, foreign and unused IDs, stale IDs after restart, pinned revision, changed inputs and limits, policy precedence, queue refusal and temporary service loss.
 - [ ] 3.4 Verify concurrent submissions and an explicit retry after a dropped response create exactly one run. Exercise status and cancellation by prospective ID through the W03 client. Document the retry case.
 
 ## 4. Progress, cancellation and reports
