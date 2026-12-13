@@ -49,7 +49,9 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 			if errors.Is(context.Cause(parent), context.DeadlineExceeded) {
 				err = context.DeadlineExceeded
 			}
-			if errors.Is(out.Err, execution.ErrCleanup) {
+			if errors.Is(out.Err, execution.ErrCleanupTimeout) {
+				err = errors.Join(err, execution.ErrCleanupTimeout)
+			} else if errors.Is(out.Err, execution.ErrCleanup) {
 				err = errors.Join(err, execution.ErrCleanup)
 			}
 			out.Err = err
@@ -78,6 +80,15 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 	defer stop()
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
+	var removeScratch func() error
+	var releaseCopy func(context.Context) error
+	defer func() {
+		cleanup, done := execution.CleanupContext(ctx)
+		defer done()
+		if err := cleanupInvocation(cleanup, removeScratch, releaseCopy); err != nil {
+			out.Err = errors.Join(out.Err, err)
+		}
+	}()
 	if r.Internal {
 		if e.Workspaces == nil {
 			out.Err = execution.ErrDenied
@@ -96,11 +107,7 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 			}
 			return
 		}
-		defer func() {
-			if e.Workspaces.Release(context.WithoutCancel(ctx), copy) != nil {
-				out.Err = errors.Join(out.Err, execution.ErrCleanup)
-			}
-		}()
+		releaseCopy = func(cleanup context.Context) error { return e.Workspaces.Release(cleanup, copy) }
 		r.Workspace = copy
 	}
 	scratch, err := os.MkdirTemp(e.Scratch, "command-")
@@ -108,11 +115,12 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 		out.Err = execution.ErrStart
 		return
 	}
-	defer func() {
-		if os.RemoveAll(scratch) != nil {
-			out.Err = errors.Join(out.Err, execution.ErrCleanup)
+	removeScratch = func() error {
+		if err := os.RemoveAll(scratch); err != nil {
+			return execution.ErrCleanup
 		}
-	}()
+		return nil
+	}
 	cmd, err := command(ctx, r, approved, scratch)
 	if err != nil {
 		out.Err = err
@@ -129,4 +137,20 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 	out.Stdout, out.Stderr = stdout.data.String(), stderr.data.String()
 	budget.mu.Unlock()
 	return
+}
+
+// Start both removals within one window, even if a filesystem operation stalls.
+func cleanupInvocation(ctx context.Context, removeScratch func() error, releaseCopy func(context.Context) error) error {
+	var scratch *execution.Cleanup
+	if removeScratch != nil {
+		scratch = execution.StartCleanup(removeScratch)
+	}
+	var err error
+	if releaseCopy != nil {
+		err = releaseCopy(ctx)
+	}
+	if scratch != nil {
+		err = errors.Join(err, scratch.Wait(ctx))
+	}
+	return err
 }

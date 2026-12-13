@@ -11,8 +11,6 @@ import (
 	"github.com/unstablehumans/gateproof/internal/execution"
 )
 
-const cleanupWindow = 5 * time.Second
-
 // supervise owns both pipes. Waiting for the leader must never depend on
 // descendants closing their inherited writers.
 func supervise(ctx context.Context, cmd *exec.Cmd, stdout, stderr io.Writer) (int, error) {
@@ -59,7 +57,7 @@ func supervise(ctx context.Context, cmd *exec.Cmd, stdout, stderr io.Writer) (in
 	case <-ctx.Done():
 		cause = context.Cause(ctx)
 	}
-	deadline := time.Now().Add(cleanupWindow)
+	deadline := time.Now().Add(execution.CleanupWindow)
 	groupErr := stopGroup(cmd.Process.Pid)
 	if exited != nil {
 		select {

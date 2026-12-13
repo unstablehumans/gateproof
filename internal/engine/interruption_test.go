@@ -3,15 +3,17 @@ package engine_test
 import (
 	"context"
 	"errors"
-	"github.com/unstablehumans/gateproof/internal/execution"
-	"github.com/unstablehumans/gateproof/internal/language"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/unstablehumans/gateproof/internal/catalog"
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/engine"
 	"github.com/unstablehumans/gateproof/internal/evaluator"
+	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/gates"
+	"github.com/unstablehumans/gateproof/internal/language"
 )
 
 type observe func(engine.ProgressEvent)
@@ -123,4 +125,30 @@ func TestCleanupPrecedesOnlyTerminalEvent(t *testing.T) {
 			}
 		})
 	}
+}
+
+type slowCloser struct {
+	*fakeWorkspaceManager
+	unblock <-chan struct{}
+}
+
+func (s slowCloser) Close() error {
+	<-s.unblock
+	return nil
+}
+
+func TestFinalCleanupBoundsUnresponsiveCloser(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, _, _, _, m := testPorts(t)
+		unblock := make(chan struct{})
+		defer close(unblock)
+		p.Workspaces = slowCloser{m, unblock}
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		started := time.Now()
+		result := engine.Run(ctx, interruptibleAssessment(), p)
+		if elapsed := time.Since(started); elapsed > execution.CleanupWindow || !errors.Is(result.Err, execution.ErrCleanupTimeout) || result.State != domain.StateCancelled || !errors.Is(result.Err, context.Canceled) {
+			t.Fatalf("cleanup took %v, state %v, err %v", elapsed, result.State, result.Err)
+		}
+	})
 }

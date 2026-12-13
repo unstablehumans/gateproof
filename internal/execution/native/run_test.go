@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/unstablehumans/gateproof/internal/execution"
@@ -110,4 +111,29 @@ func TestShutdownFailureIsBounded(t *testing.T) {
 	if err := verifyShutdown(syscall.Getpgrp(), time.Now().Add(-time.Second), nil); err != execution.ErrCleanup {
 		t.Fatal("still-live group reported stopped")
 	}
+}
+
+func TestCleanupSharesDeadlineAcrossScratchAndCopy(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		parent, cancel := context.WithCancel(t.Context())
+		cancel()
+		start := time.Now()
+		ctx, stop := execution.CleanupContext(parent)
+		defer stop()
+		released := false
+		unblock := make(chan struct{})
+		defer close(unblock)
+		err := cleanupInvocation(ctx, func() error { <-unblock; return nil }, func(ctx context.Context) error {
+			released = true
+			deadline, ok := ctx.Deadline()
+			if !ok || deadline.Sub(start) != execution.CleanupWindow || ctx.Err() != nil {
+				t.Error("wrong cleanup context")
+			}
+			time.Sleep(time.Second)
+			return nil
+		})
+		if !released || !errors.Is(err, execution.ErrCleanupTimeout) || time.Since(start) != execution.CleanupWindow {
+			t.Fatalf("cleanup took %v, err %v, released %t", time.Since(start), err, released)
+		}
+	})
 }

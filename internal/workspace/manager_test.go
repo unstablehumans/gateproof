@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/unstablehumans/gateproof/internal/execution"
 )
@@ -298,5 +299,46 @@ func TestReleaseLeavesExternalTarget(t *testing.T) {
 	}
 	if _, err := os.Stat(external); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRemovalDeadlineAndConcurrentRetry(t *testing.T) {
+	m, err := New(t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := m.Create(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unblock := make(chan struct{})
+	entered := make(chan struct{}, 2)
+	m.remove = func(path string, identity os.FileInfo) error {
+		entered <- struct{}{}
+		<-unblock
+		return removeAllocation(path, identity)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Millisecond)
+	defer cancel()
+	err = m.Release(ctx, w)
+	if !errors.Is(err, execution.ErrCleanupTimeout) {
+		close(unblock)
+		t.Fatalf("release: %v", err)
+	}
+	ctx2, cancel2 := context.WithTimeout(t.Context(), 30*time.Millisecond)
+	defer cancel2()
+	err = m.closeContext(ctx2)
+	close(unblock)
+	if !errors.Is(err, execution.ErrCleanupTimeout) {
+		t.Fatalf("close: %v", err)
+	}
+	if err := m.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if len(entered) != 1 {
+		t.Errorf("started %d removals for the same path", len(entered))
+	}
+	if _, err := os.Stat(w.Root()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("late removal: %v", err)
 	}
 }

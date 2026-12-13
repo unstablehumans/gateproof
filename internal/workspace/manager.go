@@ -19,6 +19,7 @@ import (
 type allocation struct {
 	path     string
 	identity os.FileInfo
+	pending  *execution.Cleanup
 }
 
 // Manager owns all workspaces it issues.
@@ -26,6 +27,7 @@ type Manager struct {
 	mu            sync.Mutex
 	parent        string
 	privateParent os.FileInfo
+	remove        func(string, os.FileInfo) error
 	owned         map[*language.Workspace]allocation
 	released      map[*language.Workspace]struct{}
 }
@@ -64,7 +66,7 @@ func New(parent, source string) (*Manager, error) {
 	if err != nil {
 		return nil, fmt.Errorf("workspace: resolve parent: %w", err)
 	}
-	return &Manager{parent: resolvedParent, owned: map[*language.Workspace]allocation{}, released: map[*language.Workspace]struct{}{}}, nil
+	return &Manager{parent: resolvedParent, remove: removeAllocation, owned: map[*language.Workspace]allocation{}, released: map[*language.Workspace]struct{}{}}, nil
 }
 
 // NewAssessment creates a private parent shared by the working copies and
@@ -80,7 +82,7 @@ func NewAssessment(parent, source string) (*Manager, string, error) {
 	}
 	info, err := os.Lstat(root)
 	if err != nil {
-		return nil, "", errors.Join(err, os.Remove(root))
+		return nil, "", errors.Join(err, execution.StartCleanup(func() error { return os.Remove(root) }).Wait(context.Background()))
 	}
 	m.parent, m.privateParent = root, info
 	return m, root, nil
@@ -107,16 +109,21 @@ func (m *Manager) Create(ctx context.Context, files map[string][]byte) (*languag
 	if err != nil {
 		return nil, cleanupFailure(fmt.Errorf("workspace: inspect allocation: %w", err), dir)
 	}
+	rollback := func() error {
+		cleanup, cancel := execution.CleanupContext(ctx)
+		defer cancel()
+		return execution.StartCleanup(func() error { return m.remove(dir, identity) }).Wait(cleanup)
+	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return nil, errors.Join(err, removeAllocation(dir, identity))
+		return nil, errors.Join(err, rollback())
 	}
 	cleanup := func(e error) (*language.Workspace, error) {
 		closeErr := root.Close()
 		if closeErr != nil {
 			e = errors.Join(e, execution.ErrCleanup, closeErr)
 		}
-		return nil, errors.Join(e, removeAllocation(dir, identity))
+		return nil, errors.Join(e, rollback())
 	}
 	for _, name := range keys {
 		if err := ctx.Err(); err != nil {
@@ -145,11 +152,11 @@ func (m *Manager) Create(ctx context.Context, files map[string][]byte) (*languag
 		return cleanup(err)
 	}
 	if err := root.Close(); err != nil {
-		return nil, errors.Join(fmt.Errorf("workspace: close root: %w", err), removeAllocation(dir, identity))
+		return nil, errors.Join(fmt.Errorf("workspace: close root: %w", err), rollback())
 	}
 	w, err := language.OpenWorkspace(dir)
 	if err != nil {
-		return nil, errors.Join(err, removeAllocation(dir, identity))
+		return nil, errors.Join(err, rollback())
 	}
 	m.mu.Lock()
 	m.owned[w] = allocation{path: dir, identity: identity}
@@ -157,58 +164,71 @@ func (m *Manager) Create(ctx context.Context, files map[string][]byte) (*languag
 	return w, nil
 }
 
-// Release removes a workspace issued by this manager. Releasing it repeatedly is safe.
-func (m *Manager) Release(_ context.Context, w *language.Workspace) error {
-	if w == nil {
-		return errors.New("workspace: nil handle")
-	}
+// Release honors a supplied cleanup deadline even when the assessment was
+// cancelled. A later Release or Close joins any removal still in progress.
+func (m *Manager) Release(ctx context.Context, w *language.Workspace) error {
 	m.mu.Lock()
-	allocation, ok := m.owned[w]
-	_, released := m.released[w]
-	m.mu.Unlock()
+	item, ok := m.owned[w]
 	if !ok {
+		_, released := m.released[w]
+		m.mu.Unlock()
 		if released {
 			return nil
 		}
 		return errors.New("workspace: foreign handle")
 	}
-	if err := removeAllocation(allocation.path, allocation.identity); err != nil {
-		return err
+	if item.pending == nil {
+		item.pending = execution.StartCleanup(func() error {
+			err := m.remove(item.path, item.identity)
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			if err == nil {
+				delete(m.owned, w)
+				m.released[w] = struct{}{}
+			} else {
+				m.owned[w] = allocation{path: item.path, identity: item.identity}
+			}
+			return err
+		})
+		m.owned[w] = item
 	}
-	m.mu.Lock()
-	delete(m.owned, w)
-	m.released[w] = struct{}{}
 	m.mu.Unlock()
-	return nil
+	return item.pending.Wait(ctx)
 }
 
-// Close retries removal of all allocations still owned by the manager.
+// Close gives all outstanding removals and the private parent one deadline.
 func (m *Manager) Close() error {
+	ctx, cancel := execution.CleanupContext(context.Background())
+	defer cancel()
+	return m.closeContext(ctx)
+}
+
+func (m *Manager) closeContext(ctx context.Context) error {
 	m.mu.Lock()
-	owned := make(map[*language.Workspace]allocation, len(m.owned))
-	for w, item := range m.owned {
-		owned[w] = item
+	owned := make([]*language.Workspace, 0, len(m.owned))
+	for w := range m.owned {
+		owned = append(owned, w)
 	}
 	m.mu.Unlock()
 	var errs []error
-	for w, item := range owned {
-		if err := removeAllocation(item.path, item.identity); err != nil {
+	for _, w := range owned {
+		if err := m.Release(ctx, w); err != nil {
 			errs = append(errs, err)
-			continue
-		}
-		m.mu.Lock()
-		delete(m.owned, w)
-		m.released[w] = struct{}{}
-		m.mu.Unlock()
-	}
-	if m.privateParent != nil && len(errs) == 0 {
-		// Never recursively remove a substituted or otherwise unowned tree.
-		current, err := os.Lstat(m.parent)
-		if !errors.Is(err, os.ErrNotExist) && (err != nil || !os.SameFile(m.privateParent, current) || os.Remove(m.parent) != nil) {
-			errs = append(errs, execution.ErrCleanup)
 		}
 	}
-	return errors.Join(errs...)
+	if len(errs) != 0 || m.privateParent == nil {
+		return errors.Join(errs...)
+	}
+	return execution.StartCleanup(m.removeParent).Wait(ctx)
+}
+
+func (m *Manager) removeParent() error {
+	// Never recursively remove a substituted or otherwise unowned tree.
+	current, err := os.Lstat(m.parent)
+	if !errors.Is(err, os.ErrNotExist) && (err != nil || !os.SameFile(m.privateParent, current) || os.Remove(m.parent) != nil) {
+		return execution.ErrCleanup
+	}
+	return nil
 }
 
 func overlaps(a, b string) bool {

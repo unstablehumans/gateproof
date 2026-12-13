@@ -148,18 +148,18 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 	// Publish the terminal transition only after all resource owners have
 	// attempted cleanup. No deferred release can change an emitted result.
 	finish := func(state domain.AssessmentState, err error) Result {
+		cleanup, cancel := execution.CleanupContext(ctx)
+		defer cancel()
 		if baselineWorkspace != nil {
-			err = errors.Join(err, releaseWorkspace(ctx, ports, baselineWorkspace))
+			err = errors.Join(err, releaseWithin(cleanup, ports, baselineWorkspace))
 		}
 		if closer, ok := ports.Workspaces.(io.Closer); ok {
-			if closer.Close() != nil {
-				err = errors.Join(err, execution.ErrCleanup)
-			}
+			err = errors.Join(err, execution.StartCleanup(closer.Close).Wait(cleanup))
 		}
 		cause := contextCause(ctx)
 		if cause != nil {
 			if errors.Is(err, execution.ErrCleanup) {
-				err = errors.Join(cause, execution.ErrCleanup)
+				err = errors.Join(cause, err)
 			} else {
 				err = cause
 			}
@@ -420,7 +420,7 @@ func runGates(
 			Gate:       gate.Name,
 		})
 		if errors.Is(result.Err, execution.ErrCleanup) {
-			return runs, execution.ErrCleanup
+			return runs, result.Err
 		}
 	}
 	return runs, nil
@@ -506,10 +506,11 @@ func contextVerdict(cause error) evaluator.Verdict {
 
 // Cleanup receives an independent deadline even after interruption.
 func releaseWorkspace(ctx context.Context, ports Ports, workspace *language.Workspace) error {
-	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	cleanup, cancel := execution.CleanupContext(ctx)
 	defer cancel()
-	if err := ports.Workspaces.Release(cleanup, workspace); err != nil {
-		return execution.ErrCleanup
-	}
-	return nil
+	return releaseWithin(cleanup, ports, workspace)
+}
+
+func releaseWithin(ctx context.Context, ports Ports, w *language.Workspace) error {
+	return execution.StartCleanup(func() error { return ports.Workspaces.Release(ctx, w) }).Wait(ctx)
 }

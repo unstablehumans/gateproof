@@ -152,7 +152,7 @@ func terminationReason(err error) string {
 func safeExecutionError(err error) error {
 	var causes []error
 	for _, candidate := range []error{
-		execution.ErrCleanup, execution.ErrTimeout, execution.ErrOverflow,
+		execution.ErrCleanup, execution.ErrCleanupTimeout, execution.ErrTimeout, execution.ErrOverflow,
 		execution.ErrSignal, execution.ErrCapture, execution.ErrStart,
 		execution.ErrDenied, execution.ErrUnsupported, context.Canceled,
 		context.DeadlineExceeded,

@@ -270,6 +270,15 @@ finalization. The engine's per-gate snapshot helper delegates reads to
 `workspace.Files`, then asks the manager for a fresh workspace, preserving
 baseline, scenario and per-gate isolation.
 
+Cleanup deliberately ignores parent cancellation and gets an independent
+five-second deadline. Command scratch and the internal tool copy share
+one window. Final baseline release and manager shutdown share another.
+A blocked filesystem call can finish in the background. The caller
+receives a cleanup timeout and stops scheduling work. Another release of
+the same copy waits on the existing removal, so a retry cannot race it.
+This bounds the wait without promising that the OS has removed the last
+file by the deadline.
+
 ## Native gate inputs
 
 `gates.Runner` submits the exact prepared scope, executable, arguments and
