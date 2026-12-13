@@ -51,7 +51,7 @@
 
 ## 9. Composition root and architecture enforcement
 
-- [ ] 9.1 Wire `internal/app` as the composition root (registry with the `golang` skeleton, catalog, engine skeleton, evaluator, i18n). Verify: unit test constructs the full stack with fakes and the package compiles with no other package importing concrete language modules.
+- [x] 9.1 Wire `internal/app` as the composition root (registry with the `golang` skeleton, catalog, engine skeleton, evaluator, i18n). Verify: unit test constructs the full stack with fakes and the package compiles with no other package importing concrete language modules.
 - [ ] 9.2 Add the import-boundary test based on `go list -deps`. Verify: the test passes; it asserts core packages import no concrete language module and no core package imports `os/exec` (boundary security check).
 - [ ] 9.3 Add the architecture integration test: run detection, applicability, mutation and validation flows through the engine using `testlang` and fakes. Verify: the flow completes with no changes to core packages (synthetic-language extensibility test, product requirements §23).
 - [ ] 9.4 Write the developer architecture overview (`docs/developer/architecture.md`): package map, boundary rules, how to add a language module or gate adapter. Verify: the documented package list matches the actual repository layout.

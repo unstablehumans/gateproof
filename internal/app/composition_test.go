@@ -1,0 +1,180 @@
+package app_test
+
+import (
+	"context"
+	"io/fs"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/unstablehumans/gateproof/internal/app"
+	"github.com/unstablehumans/gateproof/internal/catalog"
+	"github.com/unstablehumans/gateproof/internal/domain"
+	"github.com/unstablehumans/gateproof/internal/engine"
+	"github.com/unstablehumans/gateproof/internal/evaluator"
+	"github.com/unstablehumans/gateproof/internal/gates"
+	"github.com/unstablehumans/gateproof/internal/i18n"
+	"github.com/unstablehumans/gateproof/internal/language"
+	"github.com/unstablehumans/gateproof/internal/language/testlang"
+)
+
+// fakeSource provides a fixed file set.
+type fakeSource struct {
+	files map[string][]byte
+}
+
+func (s fakeSource) Files(context.Context) (map[string][]byte, error) {
+	return s.files, nil
+}
+
+// fakeWorkspaceManager creates real isolated workspaces.
+type fakeWorkspaceManager struct {
+	t       *testing.T
+	created []*language.Workspace
+}
+
+func (m *fakeWorkspaceManager) Create(
+	_ context.Context,
+	files map[string][]byte,
+) (*language.Workspace, error) {
+	workspace, err := language.OpenWorkspace(m.t.TempDir())
+	if err != nil {
+		return nil, err
+	}
+	for path, content := range files {
+		if err := workspace.WriteFile(path, content, 0o600); err != nil {
+			return nil, err
+		}
+	}
+	m.created = append(m.created, workspace)
+	return workspace, nil
+}
+
+func (m *fakeWorkspaceManager) Release(context.Context, *language.Workspace) error {
+	return nil
+}
+
+// fakeGateRunner returns clean results for every gate.
+type fakeGateRunner struct{}
+
+func (fakeGateRunner) RunGate(
+	_ context.Context,
+	gate gates.Gate,
+	_ *language.Workspace,
+) (gates.Result, error) {
+	return gates.NewResult(gate.Name, 0, "", "", time.Second, nil), nil
+}
+
+func TestNewAssemblesProductionStack(t *testing.T) {
+	application, err := app.New()
+	if err != nil {
+		t.Fatalf("New failed: %v", err)
+	}
+
+	supported := application.Languages().Supported()
+	if !slices.Equal(supported, []domain.LanguageID{"go"}) {
+		t.Errorf("supported languages = %v, want [go]", supported)
+	}
+	module, err := application.Languages().Get(domain.LanguageID("go"))
+	if err != nil {
+		t.Fatalf("Get(go) failed: %v", err)
+	}
+	if got := module.Language(); got != domain.LanguageID("go") {
+		t.Errorf("registered module language = %q, want go", string(got))
+	}
+
+	embedded := application.Catalog()
+	if got := embedded.Version(); got != domain.CatalogVersion {
+		t.Errorf("catalog version = %q, want %q", got, domain.CatalogVersion)
+	}
+	if scenarios := embedded.All(); len(scenarios) != 0 {
+		t.Errorf("embedded catalog is not empty: %d scenarios", len(scenarios))
+	}
+
+	translator := application.Translator()
+	if got := translator.Message(i18n.DefaultLocale, "cli.version.short"); got == "" || got == "cli.version.short" {
+		t.Errorf("translator does not resolve cli.version.short: %q", got)
+	}
+	if locales := translator.Locales(); !slices.Equal(locales, []string{"en", "ru"}) {
+		t.Errorf("translator locales = %v, want [en ru]", locales)
+	}
+}
+
+func TestEnginePortsWithFakesRunsAssessment(t *testing.T) {
+	application, err := app.NewWithModules(testlang.Module{})
+	if err != nil {
+		t.Fatalf("NewWithModules failed: %v", err)
+	}
+
+	manager := &fakeWorkspaceManager{t: t}
+	ports := application.EnginePorts(
+		fakeSource{files: map[string][]byte{"project/testlang.project": []byte("demo\n")}},
+		manager,
+		fakeGateRunner{},
+		engine.Publisher{},
+	)
+	assessment := engine.Assessment{
+		Gates: []gates.Gate{{
+			Name:       "lint",
+			Executable: "tool-lint",
+			Adapter:    "text",
+			Timeout:    time.Minute,
+			Success:    gates.Criteria{ExitCodes: []int{0}},
+			Blocking:   gates.Criteria{ExitCodes: []int{1}},
+		}},
+		Scenarios: []catalog.Scenario{testlangScenario()},
+	}
+
+	result := engine.Run(context.Background(), assessment, ports)
+
+	if result.State != domain.StateCompleted {
+		t.Fatalf("state = %v, want COMPLETED (err: %v)", result.State, result.Err)
+	}
+	if result.Target.ID != "demo" {
+		t.Errorf("target = %q, want demo (detected through the registry)", result.Target.ID)
+	}
+	if len(result.Scenarios) != 1 {
+		t.Fatalf("scenario runs = %d, want 1", len(result.Scenarios))
+	}
+	if got := result.Scenarios[0].Verdict; got != evaluator.VerdictMissed {
+		t.Errorf("verdict = %v, want MISSED (clean gates, no evidence)", got)
+	}
+
+	// The mutation flow ran for real: the synthetic secret was rendered
+	// into the scenario workspace.
+	scenarioWorkspace := manager.created[1]
+	content, err := fs.ReadFile(scenarioWorkspace.FS(), "mutations/secret-001.tl")
+	if err != nil {
+		t.Fatalf("read mutated file: %v", err)
+	}
+	if !strings.Contains(string(content), "gp-secret-001-token") {
+		if string(content) == "" {
+			t.Fatal("mutated file is empty")
+		}
+		t.Errorf("mutated file %q does not contain the synthetic secret", content)
+	}
+}
+
+// testlangScenario returns a valid scenario with a testlang
+// implementation referencing a synthetic secret.
+func testlangScenario() catalog.Scenario {
+	return catalog.Scenario{
+		ID:          "SECRET-001",
+		Version:     "1.0.0",
+		Description: catalog.LocalizedText{"en": "hardcoded token"},
+		Category:    domain.CategorySecret,
+		Severity:    domain.SeverityHigh,
+		Implementations: []catalog.Implementation{{
+			Language: domain.LanguageID("testlang"),
+			Files: []catalog.FileSpec{{
+				Path:    "mutations/secret-001.tl",
+				Content: "token = {{.Secrets.Token}}\n",
+			}},
+			Applicability: func(language.Facts) (bool, string) { return true, "" },
+		}},
+		Evidence:        catalog.EvidenceSpec{Files: []string{"mutations/secret-001.tl"}},
+		Recommendations: catalog.LocalizedText{"en": "load the token from configuration"},
+		Tests:           []string{"TestSECRET001"},
+	}
+}
