@@ -324,6 +324,7 @@ export const cases: Case[] = [
   entry(25, "download-retry", "JSON · retry", "JSON · повтор", {
     report: mixed,
   }),
+  { key: "demo", path: paths.demo, en: "Demo Report", ru: "Демо-отчёт" },
 ];
 
 export function validateCases(

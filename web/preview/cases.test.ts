@@ -121,7 +121,13 @@ test("typed reads agree for every case and reject other operations", async () =>
 });
 
 test("a new static destination needs only its shared route and a case", () => {
-  const routes = ["/", "/assessment", "/assessment/:id/report", "/extra"];
+  const routes = [
+    "/",
+    "/assessment",
+    "/assessment/:id/report",
+    "/assessment/demo",
+    "/extra",
+  ];
   expect(() => validateCases(cases, routes)).toThrow();
   const extended = [
     ...cases,
@@ -179,4 +185,14 @@ test("every evidence and download case can be opened with a validated report", a
         expect(await second).toEqual(first);
     }
   }
+});
+
+test("the public demo is a direct product route without a simulated document", () => {
+  expect(cases.find((c) => c.key === "demo")).toEqual({
+    key: "demo",
+    path: "/assessment/demo",
+    en: "Demo Report",
+    ru: "Демо-отчёт",
+  });
+  expect(() => validateCases(cases.filter((c) => c.key !== "demo"))).toThrow();
 });

@@ -60,6 +60,40 @@ through the W03 client. No API is served. Reload restarts the simulation.
 The synthetic access deadline is one day from opening a case. Loading
 waits until you navigate away. The expired case always denies access.
 
+### Explore Home and the Demo Report
+
+On [Home](docs/home.png), choose **Set up an assessment** to reach the
+empty Online Assessment entry. **Set up project** opens the Git form.
+Navigation alone starts no session or project inspection.
+
+Return to Home and choose **View demo report**, or open the
+[Demo Report](https://unstablehumans.github.io/gateproof/#/assessment/demo)
+directly. The same fictional example ships in the application and Preview.
+No assessment ran. The demo has no access deadline or JSON download.
+Actual reports require the owning session, including for download.
+
+Filter by **Status** `DETECTED` and **Gate** `tests`. Press Enter on
+**Details** for REL-001. The matrix shows the timeout. The finding on
+line 42 of `orders/store.go` came from `lint`. Change language to read
+the translated recommendation. Add category `QLT` for zero matches, then
+reset to compare both scenarios.
+
+На главной странице нажмите **Настроить оценку**, затем **Настроить
+проект**, чтобы открыть форму Git. Переход на страницу не создаёт
+сессию и не запускает проверку проекта.
+
+Вернитесь на главную и нажмите **Открыть демо-отчёт**. В этом
+вымышленном примере оценка не запускалась. Срока доступа и скачивания
+JSON нет. Реальный отчёт можно просматривать и скачивать только в
+сессии владельца.
+
+Выберите статус `DETECTED` и проверку `tests`. Нажмите Enter на кнопке
+**Подробности** в строке REL-001. В матрице виден таймаут, а в
+[подробностях](docs/demo-mobile.png) видно, что ошибку в строке 42
+файла `orders/store.go` обнаружила проверка `lint`. Смените язык,
+чтобы прочитать перевод рекомендации. Выберите категорию `QLT` для
+пустой выборки и нажмите **Сбросить фильтры**, чтобы вернуть обе строки.
+
 ### Review scenario analysis
 
 In **Incomplete report**, scroll to **Scenario analysis**. Set **Status**
@@ -79,7 +113,7 @@ filters. Switching cases or reloading a link clears them.
 
 ### Add a preview case
 
-The [case list](preview/cases.ts) covers Home, Online Assessment entry and setup,
+The [case list](preview/cases.ts) covers Home, Demo Report, Online Assessment entry and setup,
 complete and incomplete results, no escapes, partial cancellation, empty
 summaries, multiple categories, baseline failure with and without a
 document, failure, timeout, cancellation, loading, pending, expired,

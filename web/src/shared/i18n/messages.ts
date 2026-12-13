@@ -1,6 +1,27 @@
 import { createInstance } from "i18next";
 
 const en = {
+  homeQuestion: "Which defects could slip past your checks?",
+  homePurpose:
+    "Even when your tests and linters pass, it’s hard to tell which defects they would find. GateProof measures what those same checks catch when a known defect appears. Your original project stays untouched.",
+  homeAssessment: "Set up an assessment",
+  homeDemo: "View demo report",
+  homeFailure:
+    "A failure or timeout alone proves neither detection nor a miss.",
+  homeMethod: "How an assessment works",
+  homeBaseline: "Establish a baseline",
+  homeBaselineText:
+    "Run the configured gates on an unchanged copy. If any gate fails, the assessment stops before injecting a defect.",
+  homeInject: "Introduce one known defect",
+  homeInjectText:
+    "For each scenario, GateProof starts from a clean temporary copy, applies a predefined change and verifies the defect is present.",
+  homeEvidence: "Check the evidence",
+  homeEvidenceText:
+    "Each gate runs independently. A finding confirms detection only if it matches the injected defect. The report shows the evidence and a recommended fix.",
+  demoTitle: "Demo Report",
+  demoExplanation:
+    "This fictional example shows how to read a report. No assessment ran.",
+
   downloadJSON: "Download JSON",
   preparingDownload: "Preparing download…",
   downloadFailure: "Could not download the report. Try again.",
@@ -137,6 +158,27 @@ const en = {
 };
 
 const ru: typeof en = {
+  homeQuestion: "Какие дефекты могут пропустить ваши проверки?",
+  homePurpose:
+    "Даже если тесты и линтеры прошли, неизвестно, какие ошибки они заметят. GateProof проверяет их на известных дефектах, сохраняя исходный проект без изменений.",
+  homeAssessment: "Настроить оценку",
+  homeDemo: "Открыть демо-отчёт",
+  homeFailure:
+    "Сам по себе сбой или таймаут не доказывает ни обнаружение дефекта, ни его пропуск.",
+  homeMethod: "Как проходит оценка",
+  homeBaseline: "Проверка исходного состояния",
+  homeBaselineText:
+    "Сначала все проверки запускаются на неизменённой копии. Если хотя бы одна завершится неудачно, оценка остановится до внесения дефекта.",
+  homeInject: "Один дефект на сценарий",
+  homeInjectText:
+    "Для каждого сценария GateProof берёт чистую временную копию, вносит заранее заданное изменение и подтверждает наличие дефекта.",
+  homeEvidence: "Сбор доказательств",
+  homeEvidenceText:
+    "Проверки идут независимо. Находка подтверждает обнаружение, если указывает на внесённый дефект. В отчёте есть доказательства и рекомендации.",
+  demoTitle: "Демо-отчёт",
+  demoExplanation:
+    "Вымышленный пример показывает, как читать отчёт. Оценка проекта не запускалась.",
+
   downloadJSON: "Скачать JSON",
   preparingDownload: "Подготовка файла…",
   downloadFailure: "Не удалось скачать отчёт. Повторите попытку.",
