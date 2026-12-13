@@ -2,11 +2,11 @@
 
 ## Context
 
-[Project setup](../../specs/web-project-setup/spec.md) inspects a pinned
-revision. [Targets](../../../web/src/setup/Targets.tsx) currently owns the
-radio selection. [W03](../../../api/README.md#reviewed-launch) separates
+[Project setup](../../../specs/web-project-setup/spec.md) inspects a pinned
+revision. [Targets](../../../../web/src/setup/Targets.tsx) currently owns the
+radio selection. [W03](../../../../api/README.md#reviewed-launch) separates
 inspection, configuration validation and launch. The
-[W04 fixtures](../../../web/README.md#inputs) already model the template,
+[W04 fixtures](../../../../web/README.md#inputs) already model the template,
 explicit replacement, discovery and diagnostics.
 
 ## Goals / Non-Goals
@@ -22,7 +22,7 @@ creation and recovery.
 
 ### D1. Extend the inspected project in place
 
-Add a configuration panel in [setup](../../../web/src/setup/Assessment.tsx)
+Add a configuration panel in [setup](../../../../web/src/setup/Assessment.tsx)
 when inspection succeeds, including when there are no eligible targets.
 Keep the URL, ref, resolved SHA and configuration availability visible.
 Keep the configuration controls outside the inspection form. Selecting a
@@ -52,7 +52,7 @@ Never send a filename or read any file without a deliberate choice.
 Explain that explicit YAML goes to the same-origin server on validation
 and advise users to omit secrets.
 
-Apply the [1 MiB document limit](../../../docs/developer/architecture.md#configuration-v1)
+Apply the [1 MiB document limit](../../../../docs/developer/architecture.md#configuration-v1)
 in bytes. Check file size before reading and use strict UTF-8 decoding
 that preserves any BOM. Reject malformed encoding, unreadable files,
 blank text and oversized documents with safe correction messages.
@@ -65,14 +65,14 @@ value until the first actual edit. Preserve original line endings and
 final newline for an unchanged upload or template. After an edit use the
 full editor value, including any indentation and final newline, with the
 browser's LF normalization. Use whitespace checks only to detect blank
-input. The [mock](../../../web/mock/http.ts) caps the *entire JSON body*
+input. The [mock](../../../../web/mock/http.ts) caps the *entire JSON body*
 at 1 MiB including escaped text and setup metadata. Even a permitted
 document can therefore trigger BAD_REQUEST. Handle that as a rejected
 request. Avoid encoding a mock envelope limit in production.
 
 ### D3. Delegate validation to W03
 
-Use the [existing client](../../../web/src/shared/api/client.ts) with the
+Use the [existing client](../../../../web/src/shared/api/client.ts) with the
 setup transport and fixed session from inspection. On explicit template
 request call `template()` for the server's command-free version 1 starter.
 On explicit validation call `validate()` once with the following fields.
@@ -120,7 +120,7 @@ and supported. Show a reset when the choice is lost. No silent fallback.
 
 ### D5. Tie asynchronous work to inspection and access
 
-Extend [inspection lifecycle](../../../web/src/setup/useInspection.ts)
+Extend [inspection lifecycle](../../../../web/src/setup/useInspection.ts)
 locally. Track one active editor operation and invalidate it synchronously
 before a replacement, edit, source or target change, new inspection or
 unmount. Announce loading and suppress duplicate operations. A pending
@@ -140,7 +140,7 @@ on visibility changes. After checking operation identity, treat current
 code, including INVALID_RESPONSE. Expire the entire setup. No implicit
 bootstrap, replay or shared session termination.
 
-Use the W03 allowlist for [diagnostics](../../../api/README.md#errors-before-streaming).
+Use the W03 allowlist for [diagnostics](../../../../api/README.md#errors-before-streaming).
 Translate explanations for safe codes, fields and reasons. Keep canonical
 values literal. Display all supplied safe diagnostics with one-based line
 and column independently when present. Never index the document for
@@ -160,8 +160,8 @@ keep focus visible and wrap long values with soft visual line breaks.
 Preserve keyboard focus and technical values on preference changes.
 Maintain 4.5:1 text and 3:1 control and focus contrast.
 
-Extend [Preview cases](../../../web/preview/cases.ts) and the existing
-[setup transport](../../../web/preview/setup.ts) in the implementation
+Extend [Preview cases](../../../../web/preview/cases.ts) and the existing
+[setup transport](../../../../web/preview/setup.ts) in the implementation
 PR. Reuse the product editor, selection logic and client. Keep all
 synthetic inputs, instructions and variants in `web/preview/`. Supply
 controlled read-only text, predefined replacements and synthetic file
