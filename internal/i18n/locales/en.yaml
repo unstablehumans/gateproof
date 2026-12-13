@@ -14,3 +14,21 @@ config.value: Invalid setting
 config.language: Unsupported language
 config.reference: Unknown scenario ID
 execution.warning: Native commands run directly on this host without container isolation. Only run reviewed workloads in a trusted environment.
+report.title: GateProof assessment report
+report.assessment: Assessment
+report.state: State
+report.error: Error
+report.duration: Duration
+report.revision: Revision
+report.target: Target
+report.baseline: Baseline
+report.scenarios: Scenarios
+report.evidence: Evidence
+report.escapes: Unblocked high and critical scenarios
+report.metrics: Metrics
+report.detection_rate: Detection Rate
+report.prevention_rate: Prevention Rate
+report.miss_rate: Miss Rate
+report.escape_rate: Escape Rate
+report.coverage_rate: Scenario Coverage
+report.incomplete: Incomplete

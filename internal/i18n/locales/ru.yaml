@@ -14,3 +14,21 @@ config.value: Недопустимое значение
 config.language: Неподдерживаемый язык
 config.reference: Неизвестный идентификатор сценария
 execution.warning: Команды выполняются прямо на хосте без контейнерной изоляции. Запускайте только проверенные проекты в доверенной среде.
+report.title: Отчет оценки GateProof
+report.assessment: Оценка
+report.state: Состояние
+report.error: Ошибка
+report.duration: Длительность
+report.revision: Ревизия
+report.target: Цель
+report.baseline: Базовая линия
+report.scenarios: Сценарии
+report.evidence: Подтверждение
+report.escapes: Незаблокированные сценарии высокой и критической важности
+report.metrics: Метрики
+report.detection_rate: Доля обнаружения
+report.prevention_rate: Доля блокирования
+report.miss_rate: Доля пропусков
+report.escape_rate: Доля утечек
+report.coverage_rate: Покрытие сценариями
+report.incomplete: Незавершенные
