@@ -59,7 +59,7 @@ assessment setup (W07a → W07b → W07c). W08 needs W05c and W07c.
 - [x] W02. `implement-web-design-system` — responsive layout, accessible components, light and dark themes, EN/RU.
 - [x] W03. `define-web-api-contracts` — OpenAPI, REST and SSE schemas, session and error semantics, typed client and contract examples.
 - [x] W04. `implement-web-mock-api` — deterministic fixtures checked against the contracts, simulated progress, failures, cancellation and expiry. Exclude mocks from production.
-- [ ] W05a. `implement-web-report-overview` — revision, target, baseline, metrics, categories, completeness and high/critical escapes.
+- [x] W05a. `implement-web-report-overview` — revision, target, baseline, metrics, categories, completeness and high/critical escapes.
 - [ ] W05b. `implement-web-report-analysis` — Scenario × Gate matrix, scenario table and filters.
 - [ ] W05c. `implement-web-evidence-details` — gate results, evidence, recommendations and JSON download.
 - [ ] W06. `implement-web-home` — purpose, methodology, clearly labeled demo using the report views and entry to Online Assessment.

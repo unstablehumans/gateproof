@@ -2,13 +2,13 @@
 
 ## Context
 
-The [W04 walkthrough](../../../web/README.md#local-mock-api) produces a
+The [W04 walkthrough](../../../../web/README.md#local-mock-api) produces a
 session and an assessment ID. Its default run ends in `COMPLETED` with
 two evaluated scenarios, one `DETECTED` with a gate timeout and one
 `MISSED`. Both appear in the high and critical summary. A cancelled run
 can retain a report without any provisional fields. A failed baseline
 usually has a status snapshot only. These cases exercise different parts
-of the [Web contract](../../../api/README.md#report-compatibility).
+of the [Web contract](../../../../api/README.md#report-compatibility).
 
 ## Goals / Non-Goals
 
@@ -21,7 +21,7 @@ to W08. No new API operation, report model or dependency is needed.
 
 ### D1. Read an existing assessment within the shell
 
-Add `#/assessment/:id/report` in the [hash router](../../../web/src/app/App.tsx).
+Add `#/assessment/:id/report` in the [hash router](../../../../web/src/app/App.tsx).
 Keep Online Assessment current on this child location, one main landmark,
 one localized h1 and the existing skip and focus behavior. The only route
 parameter is the opaque W03 assessment UUID. It identifies a resource and
@@ -39,7 +39,7 @@ from an active run.
 
 ### D2. Load with the existing client and keep data local to the view
 
-Use [createApi](../../../web/src/shared/api/client.ts) and its generated
+Use [createApi](../../../../web/src/shared/api/client.ts) and its generated
 `Wire` types. On entry read `session()`, then `status(id)`. These reads
 cost an extra round trip compared with fetching the document directly.
 They supply the deadline and preserve baseline outcomes even when no
@@ -70,7 +70,7 @@ revocation in another tab continuously.
 ### D3. Make the dashboard readable in review order
 
 Follow W02's compact Analytical Workspace design. Use the existing
-[theme tokens](../../../web/src/main.css), `Panel`, `TechnicalLabel`,
+[theme tokens](../../../../web/src/main.css), `Panel`, `TechnicalLabel`,
 `Status` and bundled EN/RU messages. Allow this view to use the shell width
 beyond the narrow placeholder body. Keep one reading order across widths.
 
@@ -101,8 +101,8 @@ cannot establish project security.
 
 ### D4. Preserve evaluation and missing data
 
-The [shared model](../../../internal/report/report.go) and
-[OpenAPI schema](../../../api/openapi.yaml) supply counts and ratio values.
+The [shared model](../../../../internal/report/report.go) and
+[OpenAPI schema](../../../../api/openapi.yaml) supply counts and ratio values.
 Use one metrics presentation for overall and per-category data. Format
 available ratios with locale-aware percentages. Keep meaningful precision
 near zero and one. Show N/A whenever availability is false, ignoring the
@@ -128,7 +128,7 @@ with Phase 2 before implementation and coordinate any schema issue separately.
 
 ## Risks and verification
 
-- Use [report examples](../../../api/examples/reports.json) only in tests.
+- Use [report examples](../../../../api/examples/reports.json) only in tests.
   Add synthetic variants for critical misses, multiple categories, missing
   and empty summaries, misleading exit codes and literal markup. Resolve
   only known translation keys. Never interpret data as HTML, links, CSS
