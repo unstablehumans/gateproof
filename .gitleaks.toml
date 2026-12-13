@@ -4,7 +4,8 @@ title = "gateproof gitleaks configuration"
 useDefault = true
 
 [allowlist]
-description = "Vendored third-party agent skills (docs with example secrets) are not first-party code"
+description = "Synthetic leak samples are not first-party credentials: vendored agent-skills docs carry example secrets, pinned tool-output fixtures capture the scanner's own reports, and adapter tests mark their synthetic tokens inline"
 paths = [
     '''^\.agents/skills/''',
+    '''^internal/gates/testdata/''',
 ]

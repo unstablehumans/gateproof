@@ -32,6 +32,15 @@ type Gate struct {
 	// into findings.
 	Adapter  string
 	Findings FindingsSource
+	// Module is the selected target's module path, provided by the engine
+	// as runtime metadata so package-relative tool locations resolve
+	// without user configuration. It is never set through configuration.
+	Module string
+	// Pattern is the regular expression of a pattern-adapter gate,
+	// declared per gate through configuration and validated at load: it
+	// must compile and capture the file and message groups. It is
+	// meaningful only for the pattern adapter.
+	Pattern string
 	// OutputBytes bounds combined output for this gate.
 	OutputBytes int64
 	// Timeout bounds a single gate run; a run exceeding it is marked as

@@ -64,6 +64,15 @@ func (r *recordingPorts) RunGate(_ context.Context, g gates.Gate, w *language.Wo
 func (*recordingPorts) Name() string                                              { return "go-test" }
 func (*recordingPorts) Parse(gates.Gate, string, string) ([]gates.Finding, error) { return nil, nil }
 
+// patternRecordingAdapter serves the pattern adapter name for the
+// developer configuration sample, whose custom-scan gate uses it.
+type patternRecordingAdapter struct{}
+
+func (patternRecordingAdapter) Name() string { return "pattern" }
+func (patternRecordingAdapter) Parse(gates.Gate, string, string) ([]gates.Finding, error) {
+	return nil, nil
+}
+
 type changingLocal struct {
 	Local
 	t *testing.T
@@ -103,7 +112,7 @@ func TestProjectSourcesThroughComposition(t *testing.T) {
 	for i, provider := range []engine.SourceProvider{l, g} {
 		rec := &recordingPorts{t: t}
 		p := application.EnginePorts(provider, rec, rec, engine.Publisher{})
-		p.Adapters, err = gates.NewRegistry(rec)
+		p.Adapters, err = gates.NewRegistry(rec, patternRecordingAdapter{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -139,9 +148,11 @@ func TestProjectSourcesThroughComposition(t *testing.T) {
 			}
 		}
 		got := engine.Run(t.Context(), engine.Assessment{Project: project}, p)
+		// The sample declares a repository custom-scan gate and the
+		// target unit gate; both run on the baseline and the scenario.
 		if got.State != domain.StateCompleted ||
 			rec.active != 0 ||
-			len(rec.calls) != 2 ||
+			len(rec.calls) != 4 ||
 			rec.calls[0].Scope != "." ||
 			got.Target.ID != "api" ||
 			got.Target.Metadata["version"] != "go1.26.0" {

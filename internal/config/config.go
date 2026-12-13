@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -235,7 +236,7 @@ func (p *parser) filter(f field) Filter {
 func (p *parser) gates(f field) []gates.Gate {
 	var out []gates.Gate
 	for _, item := range p.list(f) {
-		m := p.mapping(item, "name executable args scope adapter findings timeout success blocking")
+		m := p.mapping(item, "name executable args scope adapter findings pattern timeout success blocking")
 		g := gates.Gate{
 			Name:       p.required(m.get("name")),
 			Executable: p.required(m.get("executable")),
@@ -246,6 +247,7 @@ func (p *parser) gates(f field) []gates.Gate {
 			Success:    p.criteria(m.get("success")),
 			Blocking:   p.criteria(m.get("blocking")),
 		}
+		g.Pattern = p.pattern(m.get("pattern"), g.Adapter)
 		src := m.get("findings")
 		if src.node != nil && src.node.Kind == yaml.MappingNode {
 			g.Findings.File = p.path(p.mapping(src, "file").get("file"), "")
@@ -264,6 +266,33 @@ func (p *parser) gates(f field) []gates.Gate {
 		p.fail(f, "duplicate")
 	}
 	return out
+}
+
+// pattern validates a gate's declared pattern expression: it is accepted
+// only for the pattern adapter, must compile, and must capture the file
+// and message groups. Violations fail with stable diagnostic reasons.
+func (p *parser) pattern(f field, adapter string) string {
+	value := p.str(f, "")
+	if value == "" {
+		return ""
+	}
+	if adapter != "pattern" {
+		p.fail(f, "pattern_adapter")
+		return value
+	}
+	compiled, err := regexp.Compile(value)
+	if err != nil {
+		p.fail(f, "pattern_compile")
+		return value
+	}
+	groups := map[string]bool{}
+	for _, name := range compiled.SubexpNames() {
+		groups[name] = true
+	}
+	if !groups["file"] || !groups["message"] {
+		p.fail(f, "pattern_groups")
+	}
+	return value
 }
 
 func (p *parser) criteria(f field) gates.Criteria {
