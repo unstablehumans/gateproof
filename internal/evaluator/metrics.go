@@ -100,14 +100,11 @@ func (m Metrics) EscapeRate() Rate {
 	return newRate(m.Detected+m.Missed, m.Evaluated)
 }
 
-// ScenarioCoverage is Evaluated / Applicable. It is N/A when nothing
-// was evaluated or no scenario is applicable, per the requirement that
-// an assessment with no evaluated scenarios reports all rates as N/A.
+// ScenarioCoverage is Evaluated / Applicable per MVP §12: with
+// applicable scenarios and none evaluated it is 0%; it is N/A only when
+// no scenario is applicable.
 func (m Metrics) ScenarioCoverage() Rate {
-	if m.Evaluated == 0 || m.Applicable == 0 {
-		return Rate{IsAvailable: false}
-	}
-	return Rate{Value: float64(m.Evaluated) / float64(m.Applicable), IsAvailable: true}
+	return newRate(m.Evaluated, m.Applicable)
 }
 
 // Incomplete counts the scenarios without a conclusive effectiveness

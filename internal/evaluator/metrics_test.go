@@ -108,11 +108,38 @@ func TestMetricsZeroDenominatorIsNotAvailable(t *testing.T) {
 			t.Errorf("%s rate with zero denominator is available (%v), want N/A", name, rate.Value)
 		}
 	}
+}
 
-	// Coverage stays N/A even with applicable scenarios: none evaluated.
-	withApplicable := evaluator.ComputeMetrics(nil, 5)
-	if coverage := withApplicable.ScenarioCoverage(); coverage.IsAvailable {
-		t.Errorf("coverage with zero evaluated = %v, want N/A", coverage.Value)
+func TestMetricsZeroCoverageWithApplicableScenarios(t *testing.T) {
+	// Ten applicable scenarios, all timing out: none evaluated.
+	verdicts := make([]evaluator.Verdict, 10)
+	for i := range verdicts {
+		verdicts[i] = evaluator.VerdictTimeout
+	}
+
+	metrics := evaluator.ComputeMetrics(verdicts, 10)
+
+	if metrics.Evaluated != 0 {
+		t.Fatalf("Evaluated = %d, want 0", metrics.Evaluated)
+	}
+	coverage := metrics.ScenarioCoverage()
+	if !coverage.IsAvailable {
+		t.Fatal("coverage with applicable scenarios is N/A, want 0% (zero evaluated of ten applicable)")
+	}
+	if coverage.Value != 0 {
+		t.Errorf("coverage = %v, want 0", coverage.Value)
+	}
+
+	// Effectiveness rates keep N/A: their denominator is Evaluated.
+	for name, rate := range map[string]evaluator.Rate{
+		"detection":  metrics.DetectionRate(),
+		"prevention": metrics.PreventionRate(),
+		"miss":       metrics.MissRate(),
+		"escape":     metrics.EscapeRate(),
+	} {
+		if rate.IsAvailable {
+			t.Errorf("%s rate with zero evaluated is available (%v), want N/A", name, rate.Value)
+		}
 	}
 }
 
