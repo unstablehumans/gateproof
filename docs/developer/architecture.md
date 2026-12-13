@@ -117,10 +117,14 @@ from a nonzero exit code.
 - `internal/architecture` enforces the import boundaries and runs the
   synthetic-language extensibility flow.
 - Mutation rendering uses golden files under `internal/mutation/testdata`.
-- The default suite is unit-speed: every package must finish inside the 10s
-  test timeout (`go test -race -timeout 10s ./...`). Real-toolchain end-to-end
-  tests (full scans, golangci-lint runs) live behind the `integration` build
-  tag and run as a separate CI step (`go test -race -tags integration ./...`).
+- The default suite is unit-speed: every package runs in seconds locally
+  (`go test -race ./...`; the slowest package is the process-supervision
+  suite at a few seconds). Real-toolchain tests — full scans, golangci-lint
+  runs, cold-cache compiles — live behind the `integration` build tag and
+  run as a separate CI step (`go test -race -tags integration ./...`). CI
+  guards the default suite with a 30s package timeout: shared runners vary
+  in speed, and a tighter kill switch flakes on runner slowness rather than
+  real hangs.
 - CI runs `go test -race -timeout 10s ./...`, the integration step,
   `golangci-lint run` (default linters plus gosec) and `gitleaks detect`;
   tools are pinned (`go install tool` and `go generate ./internal/bootstrap`).

@@ -48,6 +48,39 @@ func TestGoContract(t *testing.T) {
 	contract.Run(t, golang.Module{Tools: tools{}}, fstest.MapFS{"go.mod": {Data: []byte(manifest)}})
 }
 
+// TestDetectSkipsHiddenDirectories pins the go-tool convention: hidden
+// directories are not project source, so example manifests inside tooling
+// caches (like `.agents/`) never become candidate targets.
+func TestDetectSkipsHiddenDirectories(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{
+		"go.mod",
+		"main.go",
+		".agents/skills/golang-cli/assets/examples/go.mod",
+		".agents/skills/golang-cli/assets/examples/main.go",
+	} {
+		full := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte("module example.org/x\n\ngo 1.24\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	workspace, err := language.OpenWorkspace(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	targets, err := golang.Module{}.DetectProjects(t.Context(), workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(targets) != 1 || targets[0].Path != "" || targets[0].ID != "go:." {
+		t.Fatalf("targets = %+v, want only the root module", targets)
+	}
+}
+
 func TestDetectProjects(t *testing.T) {
 	w := workspace(t, map[string]string{"go.mod": manifest, "service/go.mod": manifest, "vendor/lib/go.mod": "bad", ".git/go.mod": "bad"})
 	if err := os.Symlink(t.TempDir(), filepath.Join(w.Root(), "link")); err != nil {
