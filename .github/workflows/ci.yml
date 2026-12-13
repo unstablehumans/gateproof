@@ -30,7 +30,10 @@ jobs:
           go generate ./internal/bootstrap
 
       - name: Test
-        run: go test -race ./...
+        run: go test -race -timeout 10s ./...
+
+      - name: Integration tests
+        run: go test -race -timeout 30m -tags integration ./...
 
       - name: Lint
         run: golangci-lint run
