@@ -31,10 +31,10 @@ None. W05a access and W05b filters remain in force. The existing
 
 ## Impact
 
-- [Phase 4A, Track A](../../../docs/product/implementation-roadmap.md)
+- [Phase 4A, Track A](../../../../docs/product/implementation-roadmap.md)
   starts W05c after archived W05b (#40) and its W01–W05a prerequisites.
   W-P (#34) supplies review tooling. W07a proceeds independently.
-- [MVP v1.1](../../../docs/product/gateproof-mvp-requirements.md) §§8–9,
+- [MVP v1.1](../../../../docs/product/gateproof-mvp-requirements.md) §§8–9,
   11–13, 16–18, 21, 23 and 25 govern the report, access and verification.
   Phase 4C owns live acceptance.
 - Track A owns the report UI and its tests. Coordinate report translations,

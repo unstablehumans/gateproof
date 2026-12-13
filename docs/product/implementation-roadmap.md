@@ -73,7 +73,7 @@ The coordinator checks compatibility across both subtracks.
 
 Start W05c after W05b is archived and W06 after W05c is archived.
 
-- [ ] W05c. `implement-web-evidence-details` — gate results, evidence, recommendations and JSON download.
+- [x] W05c. `implement-web-evidence-details` — gate results, evidence, recommendations and JSON download.
 - [ ] W06. `implement-web-home` — purpose, methodology, clearly labeled demo using the report views and entry to Online Assessment.
 
 #### Track B — Assessment Setup
@@ -96,7 +96,7 @@ alongside W06. Phase 4A requires both W06 and W08.
 
 W-P followed W05a in the Phase 4A track, before W05b. The
 [UI Preview](https://unstablehumans.github.io/gateproof/) uses the W02 design system, W04 synthetic
-cases and W05a–W05b report views. Product changes have no dependency on W-P.
+cases and W05a–W05c report views. Product changes have no dependency on W-P.
 W06 retains ownership of the in-product Demo Report.
 W07a adds project setup with read-only synthetic examples.
 

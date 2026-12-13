@@ -2,17 +2,17 @@
 
 ## Context
 
-[ReportRoute](../../../web/src/report/ReportRoute.tsx) validates the fixed
+[ReportRoute](../../../../web/src/report/ReportRoute.tsx) validates the fixed
 session deadline, current snapshot and available report through W03. Its
 keyed page owns cancellation, expiry and history restoration.
-[Overview](../../../web/src/report/Overview.tsx) distinguishes a snapshot
-from a document. [Analysis](../../../web/src/report/Analysis.tsx) keeps
+[Overview](../../../../web/src/report/Overview.tsx) distinguishes a snapshot
+from a document. [Analysis](../../../../web/src/report/Analysis.tsx) keeps
 original row numbers through filtering, but its matrix index deliberately
 collapses duplicate names to an ambiguous cell.
 
-The [shared model](../../../internal/report/report.go) has individual runs,
+The [shared model](../../../../internal/report/report.go) has individual runs,
 scenario evidence and localized recommendations. W03 adds provisional
-gate verdicts, finding attribution and incomplete flags. The [examples](../../../api/examples/reports.json)
+gate verdicts, finding attribution and incomplete flags. The [examples](../../../../api/examples/reports.json)
 include both a detection with a timeout and a cancellation with no gate
 verdict. The UI must accept both without interpreting findings.
 
@@ -87,14 +87,14 @@ A prebuilt link could outlive access revoked in another tab.
 Reuse the active loader's typed client, injected transport, abort signal
 and original deadline. On activation guard against concurrent reads and
 check the active page before requesting `api.report(id)` again. The
-[existing operation](../../../api/openapi.yaml) checks access directly.
+[existing operation](../../../../api/openapi.yaml) checks access directly.
 It needs no bootstrap, separate export endpoint or extra session lookup.
 Keep the button focusable during the read, communicate unavailability and
 announce progress or failure without a second request.
 
 First discard replies for a superseded page or request, then enforce
 the original deadline. For a current download, check `ApiFailure.status`
-before the error code. The [W03 client](../../../web/src/shared/api/client.ts)
+before the error code. The [W03 client](../../../../web/src/shared/api/client.ts)
 retains the HTTP status on invalid error responses. Give 401 and 404
 precedence even with malformed JSON, an unexpected Content-Type or an
 invalid error structure. Never retry either result against the displayed
@@ -129,8 +129,8 @@ never echo server messages, report data or exceptions in feedback or logs.
 
 ### D4. Verify the same behavior in Preview
 
-Use the [existing report cases](../../../web/preview/cases.ts) and
-[local reads](../../../web/preview/transport.ts) for the initial and
+Use the [existing report cases](../../../../web/preview/cases.ts) and
+[local reads](../../../../web/preview/transport.ts) for the initial and
 download reads. Preserve all published links. Extend the report cases
 with synthetic sparse findings, long values and controlled second reads
 for waiting, changed, denied and retryable states. Keep per-case state
