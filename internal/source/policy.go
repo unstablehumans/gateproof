@@ -4,7 +4,6 @@ package source
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path"
 	"regexp"
 	"strings"
@@ -17,8 +16,6 @@ var (
 	ErrLimit  = errors.New("source: capture limit exceeded")
 	ErrUnsafe = errors.New("source: unsafe entry or content")
 	ErrRead   = errors.New("source: read failed")
-	// ErrSensitiveContent is a specific rejection within the ErrUnsafe class.
-	ErrSensitiveContent = fmt.Errorf("%w: suspected secret", ErrUnsafe)
 )
 
 // Policy is supplied by the trusted caller. With no selector only the root
@@ -63,8 +60,6 @@ var sensitiveFile = regexp.MustCompile(`(?i)^(` +
 	`\.(.*\.)?(json|ya?ml|toml|ini|conf|config|env|properties|xml|txt|bak|old))?|` +
 	`.*\.(pem|key|pfx|p12|jks|kdbx))$`)
 
-var sensitiveData = regexp.MustCompile(`(?i)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|(?:gh[pousr]_|github_pat_)[a-z0-9_]{20,}|AKIA[A-Z0-9]{16}|(?:api[_-]?key|password|access[_-]?token|client[_-]?secret)\s*[:=]\s*["']?[^\s"']{8,}`)
-
 // entry also tracks directories so case-folding cannot merge unrelated trees.
 func (c *capture) entry(name string, dir bool) (bool, error) {
 	if err := c.ctx.Err(); err != nil {
@@ -91,9 +86,6 @@ func (c *capture) add(name string, data []byte) error {
 		return ErrLimit
 	}
 	c.MaxBytes -= int64(len(data))
-	if sensitiveData.Match(data) {
-		return fmt.Errorf("%w in %q", ErrSensitiveContent, name)
-	}
 	c.files[name] = data
 	return c.ctx.Err()
 }

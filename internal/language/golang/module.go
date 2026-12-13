@@ -44,6 +44,12 @@ func (m Module) DetectProjects(ctx context.Context, w *language.Workspace) ([]la
 			case ".git", ".hg", ".svn", "vendor":
 				return fs.SkipDir
 			}
+			// Hidden directories are not project source, matching the go
+			// tool's own package-pattern convention: example manifests in
+			// tooling caches never become candidate targets.
+			if strings.HasPrefix(d.Name(), ".") {
+				return fs.SkipDir
+			}
 			return nil
 		}
 		if d.Name() != "go.mod" || !d.Type().IsRegular() {

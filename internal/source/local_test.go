@@ -106,11 +106,15 @@ func TestCaptureFailsClosed(t *testing.T) {
 	if _, err := l.Capture(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
+	// Secret-shaped contents in a non-credential file name are project
+	// material: captured, never analyzed.
 	put(t, dir, "token.go", "-----BEGIN "+"PRIVATE KEY-----\ngp-synthetic")
-	if got, err := l.Capture(t.Context()); err == nil ||
-		got.Files != nil ||
-		strings.Contains(err.Error(), "gp-synthetic") {
-		t.Fatal(got, err)
+	got, err := l.Capture(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, ok := got.Files["token.go"]; !ok || !strings.Contains(string(data), "PRIVATE KEY") {
+		t.Fatalf("secret-shaped content must be captured as project material: %v", got.Files)
 	}
 	l.Dir = dir + "/missing"
 	if _, err := l.Capture(t.Context()); err == nil {
@@ -148,19 +152,23 @@ func TestLocalCredentialLikeNames(t *testing.T) {
 	}
 }
 
-func TestSuspectedSecretDiagnostic(t *testing.T) {
+// TestSuspectedSecretContentIsCaptured pins the documented selection
+// boundary: file contents are never analyzed for secret-like patterns, so
+// a file with credential-shaped contents is captured like any other file.
+func TestSuspectedSecretContentIsCaptured(t *testing.T) {
 	dir := t.TempDir()
 	const name = "pkg/login_test.go"
-	const value = "gp-synthetic-password"
+	const content = "password = \"gp-synthetic-password\""
 	put(t, dir, "main.go", "package main")
-	put(t, dir, name, "password = \""+value+"\"")
+	put(t, dir, name, content)
 	snap, err := (source.Local{Dir: dir, Policy: source.Policy{Include: func(string) bool { return true }}}).Capture(t.Context())
-	if !errors.Is(err, source.ErrSensitiveContent) || !errors.Is(err, source.ErrUnsafe) || snap.Files != nil || snap.Revision != "" {
-		t.Fatalf("expected rejection without a snapshot, got %v", err)
+	if err != nil {
+		t.Fatalf("capture failed on secret-shaped content: %v", err)
 	}
-	msg := err.Error()
-	if !strings.Contains(msg, "suspected secret") || !strings.Contains(msg, name) ||
-		strings.Contains(msg, dir) || strings.Contains(msg, value) || strings.Contains(msg, "password =") {
-		t.Fatal("diagnostic must identify the relative file and reason without disclosing its contents or absolute path")
+	if got := snap.Files[name]; string(got) != content {
+		t.Fatalf("captured %q, want the original bytes", got)
+	}
+	if _, ok := snap.Files["main.go"]; !ok {
+		t.Error("sibling file missing from the snapshot")
 	}
 }

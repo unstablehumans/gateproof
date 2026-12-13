@@ -137,6 +137,48 @@ func gitFixture(t *testing.T, name string) (string, string, []byte) {
 	return commit.String(), tag.String(), pack.Bytes()
 }
 
+// gitFixtureContent builds a simpler pack (no REF_DELTA) with an explicit
+// blob content, so tests can exercise capture behavior for arbitrary file
+// contents.
+func gitFixtureContent(t *testing.T, name, content string) (string, string, []byte) {
+	t.Helper()
+	var pack bytes.Buffer
+	pack.WriteString("PACK")
+	pack.Write(binary.BigEndian.AppendUint32(nil, 2))
+	pack.Write(binary.BigEndian.AppendUint32(nil, 3))
+	add := func(kind plumbing.ObjectType, b []byte) plumbing.Hash {
+		n := len(b)
+		if kind < 0 || kind > 7 {
+			t.Fatal(kind)
+		}
+		v := byte(kind&7)<<4 | byte(n&15)
+		n >>= 4
+		for n > 0 {
+			pack.WriteByte(v | 128)
+			v = byte(n & 127)
+			n >>= 7
+		}
+		pack.WriteByte(v)
+		w := zlib.NewWriter(&pack)
+		if _, err := w.Write(b); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return plumbing.ComputeHash(kind, b)
+	}
+	blob := add(plumbing.BlobObject, []byte(content))
+	tree := add(plumbing.TreeObject, append([]byte("100644 "+name+"\x00"), blob[:]...))
+	commit := add(plumbing.CommitObject, []byte("tree "+tree.String()+"\n\nfixture\n"))
+	h := hash.New(crypto.SHA1)
+	if _, err := h.Write(pack.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	pack.Write(h.Sum(nil))
+	return commit.String(), "", pack.Bytes()
+}
+
 func remoteFixture(t *testing.T, name string) (Git, string, *body, *body) {
 	t.Helper()
 	id, tag, data := gitFixture(t, name)
@@ -162,6 +204,34 @@ func remoteFixture(t *testing.T, name string) (Git, string, *body, *body) {
 		return &http.Response{StatusCode: 200, Body: b, Request: req}, nil
 	})
 	return g, id, refs, result
+}
+
+// TestGitCapturesSecretShapedContent pins the documented selection
+// boundary for Git sources: file contents are never analyzed for
+// secret-like patterns.
+func TestGitCapturesSecretShapedContent(t *testing.T) {
+	const content = "password = \"gp-synthetic-password\"\n"
+	id, _, data := gitFixtureContent(t, "login_test.go", content)
+	adv := packet("# service=git-upload-pack\n") + "0000" +
+		packet(id+" HEAD\x00shallow ofs-delta\n") + packet(id+" refs/heads/main\n") + "0000"
+	refs := &body{Reader: strings.NewReader(adv)}
+	result := &body{Reader: bytes.NewReader(append([]byte("0000"+packet("NAK\n")), data...))}
+	g := Git{URL: "https://code.example/repo.git", Policy: Policy{Include: func(string) bool { return true }}}
+	g.transport = roundTrip(func(req *http.Request) (*http.Response, error) {
+		var b io.ReadCloser = refs
+		if req.Method == "POST" {
+			b = result
+		}
+		return &http.Response{StatusCode: 200, Body: b, Request: req}, nil
+	})
+
+	snap, err := g.Capture(t.Context())
+	if err != nil {
+		t.Fatalf("capture failed on secret-shaped content: %v", err)
+	}
+	if got := snap.Files["login_test.go"]; string(got) != content {
+		t.Fatalf("captured %q, want the original bytes", got)
+	}
 }
 
 func TestRemote(t *testing.T) {

@@ -117,9 +117,17 @@ from a nonzero exit code.
 - `internal/architecture` enforces the import boundaries and runs the
   synthetic-language extensibility flow.
 - Mutation rendering uses golden files under `internal/mutation/testdata`.
-- CI runs `go test -race ./...`, `golangci-lint run` (default linters
-  plus gosec) and `gitleaks detect`; tools are pinned (`go install tool`
-  and `go generate ./internal/bootstrap`).
+- The default suite is unit-speed: every package runs in seconds locally
+  (`go test -race ./...`; the slowest package is the process-supervision
+  suite at a few seconds). Real-toolchain tests — full scans, golangci-lint
+  runs, cold-cache compiles — live behind the `integration` build tag and
+  run locally (`go test -race -tags integration ./...`); CI does not run
+  them. CI guards the default suite with a 30s package timeout: shared
+  runners vary in speed, and a tighter kill switch flakes on runner
+  slowness rather than real hangs.
+- CI runs `go test -race -timeout 30s ./...`, `golangci-lint run`
+  (default linters plus gosec) and `gitleaks detect`; tools are pinned
+  (`go install tool` and `go generate ./internal/bootstrap`).
 
 ## Configuration v1
 
@@ -168,11 +176,11 @@ Local and Git capture exclude VCS metadata, hidden credential stores,
 `credentials.json` or `secrets.yaml`. Selected packages and source files
 such as `internal/env/env.go` and `credentials/credentials.go` remain eligible.
 
-Content checks apply to every selected file, including tests. A suspected
-secret aborts capture with `source.ErrSensitiveContent` and the relative
-path. No matching bytes or partial snapshot are returned. Synthetic test
-data can also trigger this check. These checks cannot identify every
-embedded secret. Only select files suitable for assessment. Case
+File contents are never analyzed: committed content is project material,
+and a repository containing committed secrets is assessed as committed.
+A configured secret-scanning gate (gitleaks, gosec rulesets) is the
+mechanism that surfaces them — it sees the whole project. Synthetic test
+data therefore never blocks an assessment. Case
 collisions and unsafe names fail capture. Default budgets are 60 seconds,
 10,000 entries, 64 MiB transfer and 128 MiB expanded content. Local identity
 is SHA-256 over sorted slash paths and their bytes, each prefixed by an
@@ -196,6 +204,12 @@ declared gate commands by exact program, host path and argument vector
 native-execution warning once, then runs the assessment. Progress goes to
 stderr in the active locale while the report goes to stdout — JSON output
 is never mixed with progress.
+
+Captured content is not analyzed: a repository containing committed
+secrets is assessed as committed, and its secrets may surface in gate
+output and reports. To have them reported inside the assessment, configure
+a secret-scanning gate — gitleaks or gosec rulesets — which runs against
+the whole project.
 
 Exit codes follow §14: 0 completed (misses alone are not an error), 1
 threshold not confirmed, 2 invalid configuration or invocation, 3 failed
