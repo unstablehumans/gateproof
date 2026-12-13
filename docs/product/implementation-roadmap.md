@@ -10,7 +10,7 @@ Implement changes incrementally. Each change must be specified, implemented, tes
 
 ## Phase 1 — Core Foundation
 
-- [ ] 01. `bootstrap-core-architecture`
+- [x] 01. `bootstrap-core-architecture`
 - [ ] 02. `implement-project-and-configuration`
 - [ ] 03. `implement-isolated-execution`
 
