@@ -1,0 +1,126 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #0e1117;
+  --color-panel: #161b24;
+  --color-selected: #222c3d;
+  --color-line: #2b3340;
+  --color-control: #7c90a9;
+  --color-primary: #e0e6f0;
+  --color-secondary: #98a6bb;
+  --color-accent: #59daca;
+  --color-blocked: #45d4a0;
+  --color-detected: #63a6ff;
+  --color-missed: #ff757c;
+  --color-attention: #f2b36a;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-canvas: #f5f7fa;
+  --color-panel: #ffffff;
+  --color-selected: #e7eef6;
+  --color-line: #d5dee9;
+  --color-control: #62758b;
+  --color-primary: #182433;
+  --color-secondary: #465a70;
+  --color-accent: #006b63;
+  --color-blocked: #006948;
+  --color-detected: #174f9d;
+  --color-missed: #ac233e;
+  --color-attention: #804400;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-primary);
+  font:
+    0.875rem / 1.5 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.shell {
+  max-width: 1560px;
+  margin-inline: auto;
+  padding-inline: clamp(0.75rem, 3vw, 1.5rem);
+}
+
+.skip {
+  position: absolute;
+  z-index: 1;
+  background: var(--color-panel);
+  top: 0.5rem;
+  left: 0.5rem;
+  padding: 0.5rem;
+}
+
+.skip:not(:focus) {
+  transform: translateY(-150%);
+}
+
+nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding-top: 2px;
+  border-bottom: 2px solid transparent;
+  color: var(--color-secondary);
+  font-weight: 500;
+  font-size: 0.8125rem;
+}
+
+nav a:hover {
+  color: var(--color-primary);
+}
+
+nav a[aria-current="page"] {
+  color: var(--color-accent);
+  border-color: currentColor;
+}
+
+main {
+  padding-block: clamp(1.5rem, 5vw, 4rem);
+}
+
+nav a:focus-visible,
+main:focus-visible {
+  outline-offset: -3px;
+}
+
+h1 {
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  margin-bottom: 1rem;
+}
+
+h2 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.status-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font:
+    600 0.75rem / 1.4 "SFMono-Regular",
+    Menlo,
+    Consolas,
+    monospace;
+  letter-spacing: 0.025em;
+}
