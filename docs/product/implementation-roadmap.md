@@ -56,7 +56,7 @@ complete, build reporting and Home (W05a → W05b → W05c → W06) and
 assessment setup (W07a → W07b → W07c). W08 needs W05c and W07c.
 
 - [x] W01. `bootstrap-web-frontend` — SPA build, tests and independent Web CI.
-- [ ] W02. `implement-web-design-system` — responsive layout, accessible components, light and dark themes, EN/RU.
+- [x] W02. `implement-web-design-system` — responsive layout, accessible components, light and dark themes, EN/RU.
 - [ ] W03. `define-web-api-contracts` — OpenAPI, REST and SSE schemas, session and error semantics, typed client and contract examples.
 - [ ] W04. `implement-web-mock-api` — deterministic fixtures checked against the contracts, simulated progress, failures, cancellation and expiry. Exclude mocks from production.
 - [ ] W05a. `implement-web-report-overview` — revision, target, baseline, metrics, categories, completeness and high/critical escapes.

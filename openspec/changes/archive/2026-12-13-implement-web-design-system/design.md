@@ -2,7 +2,7 @@
 
 ## Context
 
-The [W01 foundation](../../specs/web-frontend/spec.md) provides a standalone
+The [W01 foundation](../../../specs/web-frontend/spec.md) provides a standalone
 React entry page, strict TypeScript, Vite, Biome, Vitest and a Chromium smoke
 test against the production build. It already checks the exact GateProof
 title, heading and requests to the static origin. Keep these guarantees.
