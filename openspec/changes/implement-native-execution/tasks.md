@@ -45,5 +45,5 @@ For each behavior below, start with a failing test, implement the smallest chang
 
 ## 6. Cross-package verification
 
-- [ ] 6.1 Run `go test -race ./...` and `go test -race -tags integration ./...`. Check child and pipe cleanup on Linux and macOS and record any unverified platform.
+- [x] 6.1 Run `go test -race ./...` and `go test -race -tags integration ./...`. Check child and pipe cleanup on Linux and macOS and record any unverified platform.
 - [ ] 6.2 Run `go tool golangci-lint run`, the pinned `gitleaks detect`, `git diff --check` and `openspec validate --all --strict`. Review the diff against the five specification deltas and report any remaining deviations.
