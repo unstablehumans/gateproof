@@ -128,8 +128,31 @@ func (r Runner) RunGate(ctx context.Context, gate Gate, workspace *language.Work
 		result.TerminationReason = "adapter"
 		return result, nil
 	}
-	result.Findings = findings
+	result.Findings = relativizeFindings(workspace, findings)
 	return result, nil
+}
+
+// relativizeFindings makes absolute finding locations inside the workspace
+// workspace-relative so evidence matching can compare them with scenario
+// paths. Locations outside the workspace are preserved unchanged.
+func relativizeFindings(workspace *language.Workspace, findings []Finding) []Finding {
+	if len(findings) == 0 {
+		return findings
+	}
+	root := workspace.Root()
+	relativized := make([]Finding, len(findings))
+	for i, finding := range findings {
+		relativized[i] = finding
+		if !filepath.IsAbs(finding.File) {
+			continue
+		}
+		rel, err := filepath.Rel(root, finding.File)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			continue
+		}
+		relativized[i].File = filepath.ToSlash(rel)
+	}
+	return relativized
 }
 
 func terminationReason(err error) string {
