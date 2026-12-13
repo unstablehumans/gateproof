@@ -35,3 +35,4 @@ report.miss_rate: Доля пропусков
 report.escape_rate: Доля утечек
 report.coverage_rate: Покрытие сценариями
 report.incomplete: Незавершенные
+cli.scan.short: Запустить оценку для локального проекта

@@ -1,0 +1,100 @@
+package main
+
+import (
+	"testing"
+	"time"
+
+	"github.com/unstablehumans/gateproof/internal/config"
+	"github.com/unstablehumans/gateproof/internal/domain"
+	"github.com/unstablehumans/gateproof/internal/engine"
+	"github.com/unstablehumans/gateproof/internal/evaluator"
+	"github.com/unstablehumans/gateproof/internal/report"
+)
+
+func scanFixture(state domain.AssessmentState, err error, blocked, missed, notApplicable, incomplete int) (engine.Result, report.Report) {
+	result := engine.Result{State: state, Err: err, Revision: "rev"}
+	scenarios := []engine.ScenarioRun{}
+	for range blocked {
+		scenarios = append(scenarios, engine.ScenarioRun{Verdict: evaluator.VerdictBlocked})
+	}
+	for range missed {
+		scenarios = append(scenarios, engine.ScenarioRun{Verdict: evaluator.VerdictMissed})
+	}
+	for range notApplicable {
+		scenarios = append(scenarios, engine.ScenarioRun{Verdict: evaluator.VerdictNotApplicable})
+	}
+	for range incomplete {
+		scenarios = append(scenarios, engine.ScenarioRun{Verdict: evaluator.VerdictError})
+	}
+	result.Scenarios = scenarios
+	return result, report.Build(result, "id", time.Second)
+}
+
+func TestScanExitCodes(t *testing.T) {
+	diagnostic := &config.Diagnostic{Field: ".gateproof.yaml", Reason: "file"}
+
+	tests := []struct {
+		name          string
+		state         domain.AssessmentState
+		err           error
+		blocked       int
+		missed        int
+		notApplicable int
+		incomplete    int
+		threshold     *float64
+		want          int
+	}{
+		{name: "completed without misses", state: domain.StateCompleted, want: 0},
+		{name: "completed with misses and no threshold", state: domain.StateCompleted,
+			blocked: 1, missed: 2, want: 0},
+		{name: "invalid configuration", state: domain.StateFailed, err: diagnostic, want: 2},
+		{name: "baseline failed", state: domain.StateBaselineFailed, want: 3},
+		{name: "execution failure", state: domain.StateFailed, want: 4},
+		{name: "timeout", state: domain.StateTimeout, want: 4},
+		{name: "cancelled", state: domain.StateCancelled, want: 130},
+		{name: "no credible results", state: domain.StateCompleted, notApplicable: 2, incomplete: 2, want: 4},
+		{name: "threshold not reached", state: domain.StateCompleted, blocked: 1, missed: 1,
+			threshold: pointerTo(0.8), want: 1},
+		{name: "threshold reached", state: domain.StateCompleted, blocked: 2, missed: 0,
+			threshold: pointerTo(0.8), want: 0},
+		{name: "cancellation beats the threshold", state: domain.StateCancelled,
+			blocked: 5, threshold: pointerTo(0.5), want: 130},
+		{name: "baseline failure beats the threshold", state: domain.StateBaselineFailed,
+			blocked: 5, threshold: pointerTo(0.5), want: 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result, built := scanFixture(tt.state, tt.err, tt.blocked, tt.missed, tt.notApplicable, tt.incomplete)
+			if got := scanExitCode(result, built, tt.threshold); got != tt.want {
+				t.Errorf("scanExitCode = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestThresholdConfirmation(t *testing.T) {
+	tests := []struct {
+		name       string
+		blocked    int
+		missed     int
+		incomplete int
+		min        float64
+		want       bool
+	}{
+		{name: "rate above the minimum", blocked: 4, missed: 1, min: 0.8, want: true},
+		{name: "rate at the minimum", blocked: 4, missed: 1, min: 0.7999, want: true},
+		{name: "rate below the minimum", blocked: 3, missed: 2, min: 0.8},
+		{name: "incomplete scenarios block confirmation", blocked: 5, incomplete: 1, min: 0.5},
+		{name: "nothing evaluated", incomplete: 1, min: 0.0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, built := scanFixture(domain.StateCompleted, nil, tt.blocked, tt.missed, 0, tt.incomplete)
+			if got := thresholdConfirmed(built, tt.min); got != tt.want {
+				t.Errorf("thresholdConfirmed = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func pointerTo(value float64) *float64 { return &value }

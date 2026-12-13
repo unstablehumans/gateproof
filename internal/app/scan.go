@@ -71,6 +71,7 @@ func ScanSource(dir string) source.Local {
 type ScanOptions struct {
 	Path       string
 	ConfigFile string
+	Target     string
 	Locale     string
 	Timeout    time.Duration
 	Parent     string
@@ -84,7 +85,7 @@ type ScanOptions struct {
 // failures an explicit error, and neither contains project secrets or tool
 // output.
 func (a *App) Scan(ctx context.Context, opts ScanOptions, progress engine.Publisher) engine.Result {
-	cfg, err := readScanConfig(opts)
+	cfg, err := ReadScanConfig(opts)
 	if err == nil {
 		var commands []native.Command
 		commands, err = a.AuthorizeGates(cfg)
@@ -108,11 +109,14 @@ func (a *App) runScan(
 	if err != nil {
 		return engine.Result{State: domain.StateFailed, Err: fmt.Errorf("app: locate the Go toolchain: %w", err)}
 	}
-	assessment := engine.Assessment{Project: &engine.Project{
-		ConfigFile: opts.ConfigFile,
-		Locale:     opts.Locale,
-		Limits:     config.Limits{Timeout: opts.Timeout},
-	}}
+	assessment := engine.Assessment{
+		TargetID: opts.Target,
+		Project: &engine.Project{
+			ConfigFile: opts.ConfigFile,
+			Locale:     opts.Locale,
+			Limits:     config.Limits{Timeout: opts.Timeout},
+		},
+	}
 	return a.RunNative(ctx, assessment, ScanSource(opts.Path), NativeOptions{
 		Parent:   opts.Parent,
 		GoPath:   goPath,
@@ -121,9 +125,10 @@ func (a *App) runScan(
 	}, progress)
 }
 
-// readScanConfig loads the explicit configuration file or the project
+// ReadScanConfig loads the explicit configuration file or the project
 // root's default document with the same strict rules the engine applies.
-func readScanConfig(opts ScanOptions) (*config.Config, error) {
+// The caller uses it for locale resolution and early diagnostics.
+func ReadScanConfig(opts ScanOptions) (*config.Config, error) {
 	if opts.ConfigFile != "" {
 		cfg, err := config.Load(opts.ConfigFile, nil)
 		if err != nil {

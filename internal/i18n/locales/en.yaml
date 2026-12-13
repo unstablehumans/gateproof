@@ -35,3 +35,4 @@ report.miss_rate: Miss Rate
 report.escape_rate: Escape Rate
 report.coverage_rate: Scenario Coverage
 report.incomplete: Incomplete
+cli.scan.short: Run an assessment against a local project
