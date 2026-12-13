@@ -182,7 +182,7 @@ func parseDiagnostics(w *language.Workspace, moduleDir, output string) ([]langua
 	var issues []language.ValidationIssue
 	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
 		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "# ") || strings.HasPrefix(line, "FAIL\t") || strings.HasPrefix(line, "?") {
+		if line == "" || strings.HasPrefix(line, "# ") || (strings.HasPrefix(line, "FAIL\t") && strings.HasSuffix(line, " [build failed]")) || (strings.HasPrefix(line, "?") && strings.HasSuffix(line, "[no test files]")) {
 			continue
 		}
 		match := diagnosticPattern.FindStringSubmatch(line)
@@ -200,7 +200,7 @@ func parseDiagnostics(w *language.Workspace, moduleDir, output string) ([]langua
 		if _, err := w.Resolve(full); err != nil {
 			return nil, fmt.Errorf("golang: diagnostic path is outside workspace: %w", err)
 		}
-		if _, err := w.Lstat(full); err != nil {
+		if info, err := w.Lstat(full); err != nil || !info.Mode().IsRegular() {
 			return nil, fmt.Errorf("golang: diagnostic file is unavailable")
 		}
 		issues = append(issues, language.ValidationIssue{File: full, Message: match[4]})
