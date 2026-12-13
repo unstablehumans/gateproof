@@ -1,0 +1,96 @@
+package native
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"time"
+
+	"github.com/unstablehumans/gateproof/internal/execution"
+)
+
+const cleanupWindow = 5 * time.Second
+
+// supervise owns both pipes. Waiting for the leader must never depend on
+// descendants closing their inherited writers.
+func supervise(ctx context.Context, cmd *exec.Cmd, stdout, stderr io.Writer) (int, error) {
+	if err := context.Cause(ctx); err != nil {
+		return -1, err
+	}
+	if err := configureGroup(cmd); err != nil {
+		return -1, err
+	}
+	out, ow, err := os.Pipe()
+	if err != nil {
+		return -1, execution.ErrStart
+	}
+	defer func() { _ = out.Close() }()
+	er, ew, err := os.Pipe()
+	if err != nil {
+		_ = ow.Close()
+		return -1, execution.ErrStart
+	}
+	defer func() { _ = er.Close() }()
+	cmd.Stdout = ow
+	cmd.Stderr = ew
+	// Manage cancellation ourselves so it covers the entire group.
+	cmd.Cancel = nil
+	err = cmd.Start()
+	_ = ow.Close()
+	_ = ew.Close()
+	if err != nil {
+		if ctx.Err() != nil {
+			return -1, context.Cause(ctx)
+		}
+		return -1, execution.ErrStart
+	}
+	drained := make(chan error, 2)
+	drain := func(dst io.Writer, src *os.File) { _, err := io.Copy(dst, src); drained <- err }
+	go drain(stdout, out)
+	go drain(stderr, er)
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	var waitErr, cause error
+	select {
+	case waitErr = <-exited:
+		exited = nil
+	case <-ctx.Done():
+		cause = context.Cause(ctx)
+	}
+	deadline := time.Now().Add(cleanupWindow)
+	groupErr := stopGroup(cmd.Process.Pid)
+	if exited != nil {
+		select {
+		case waitErr = <-exited:
+		case <-time.After(time.Until(deadline)):
+			return -1, errors.Join(cause, execution.ErrCleanup)
+		}
+	}
+	if groupErr != nil || !groupStopped(cmd.Process.Pid, deadline) {
+		cause = errors.Join(cause, execution.ErrCleanup)
+	}
+	timer := time.NewTimer(time.Until(deadline))
+	defer timer.Stop()
+	for range 2 {
+		select {
+		case err := <-drained:
+			if err != nil {
+				cause = errors.Join(cause, execution.ErrCapture)
+			}
+		case <-timer.C:
+			return -1, errors.Join(cause, execution.ErrCleanup)
+		}
+	}
+	if cause == nil {
+		cause = context.Cause(ctx)
+	}
+	if cause != nil {
+		return -1, cause
+	}
+	if waitErr != nil && (cmd.ProcessState == nil || !cmd.ProcessState.Exited()) {
+		return -1, execution.ErrSignal
+	}
+	return cmd.ProcessState.ExitCode(), nil
+}
