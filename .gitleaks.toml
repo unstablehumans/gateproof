@@ -1,0 +1,10 @@
+title = "gateproof gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Vendored third-party agent skills (docs with example secrets) are not first-party code"
+paths = [
+    '''^\.agents/skills/''',
+]
