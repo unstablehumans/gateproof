@@ -1,0 +1,41 @@
+[
+  {
+    "operation": "bootstrap",
+    "status": 201,
+    "response": {
+      "expires_at": "2026-12-13T21:00:00Z"
+    }
+  },
+  {
+    "operation": "bootstrap",
+    "status": 200,
+    "response": {
+      "expires_at": "2026-12-13T21:00:00Z"
+    }
+  },
+  {
+    "operation": "session",
+    "status": 200,
+    "response": {
+      "expires_at": "2026-12-13T21:00:00Z"
+    }
+  },
+  {
+    "operation": "endSession",
+    "status": 204
+  },
+  {
+    "operation": "session",
+    "status": 401,
+    "response": {
+      "code": "SESSION_UNAVAILABLE"
+    }
+  },
+  {
+    "operation": "bootstrap",
+    "status": 403,
+    "response": {
+      "code": "POLICY_DENIED"
+    }
+  }
+]

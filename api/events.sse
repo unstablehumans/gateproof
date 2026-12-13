@@ -1,0 +1,20 @@
+: heartbeat
+
+id: 9
+data: {"kind":"gate_completed","assessment_id":"deca0001-4123-4fdb-8f6e-0123456789ab","sequence":9,"payload":{"gate_name":"vet","scenario_id":"REL-001","successful":true}}
+
+id: 10
+data: {"kind":"log","assessment_id":"deca0001-4123-4fdb-8f6e-0123456789ab","sequence":10,"payload":{"message":"Output [masked]","level":"info"}}
+
+id: 11
+data: {"kind":"scenario_completed","assessment_id":"deca0001-4123-4fdb-8f6e-0123456789ab","sequence":11,"payload":{"scenario_id":"REL-001","verdict":"DETECTED"}}
+
+id: 12
+data: {"kind":"scenario_started","assessment_id":"deca0001-4123-4fdb-8f6e-0123456789ab","sequence":12,"payload":{"scenario_id":"REL-002"}}
+
+id: 13
+data: {"kind":"state_changed","assessment_id":"deca0001-4123-4fdb-8f6e-0123456789ab","sequence":13,"payload":{"state":"TIMEOUT"}}
+
+data: {"kind":"reset"}
+
+: end

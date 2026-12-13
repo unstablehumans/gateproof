@@ -1,0 +1,343 @@
+[
+  {
+    "operation": "report",
+    "status": 200,
+    "response": {
+      "schema_version": 1,
+      "assessment_id": "deca0001-4123-4fdb-8f6e-0123456789ab",
+      "engine_version": "0.1.0",
+      "catalog_version": "sample-1",
+      "state": "COMPLETED",
+      "duration": 4500000000,
+      "project": {
+        "revision": "a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4"
+      },
+      "target": {
+        "id": "api",
+        "language": "go",
+        "path": "services/api",
+        "metadata": {
+          "go": "1.24",
+          "toolchain": "go1.24.2"
+        }
+      },
+      "selection": {
+        "profile": "custom",
+        "locale": "en",
+        "format": "json",
+        "timeout": 900000000000,
+        "output_bytes": 1048576,
+        "scenarios": 1
+      },
+      "baseline": [
+        {
+          "name": "vet",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        },
+        {
+          "name": "unit",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "REL-001",
+          "version": "1",
+          "category": "REL",
+          "severity": "high",
+          "description": {
+            "en": "Ignored error",
+            "ru": "Игнорирование ошибки"
+          },
+          "recommendations": {
+            "en": "Check the returned error.",
+            "ru": "Проверяйте возвращаемую ошибку."
+          },
+          "verdict": "DETECTED",
+          "validation": {
+            "defect_present": true
+          },
+          "gates": [
+            {
+              "name": "vet",
+              "executable": "go",
+              "exit_code": 0,
+              "duration": 1500000,
+              "version": "go1.24.2",
+              "successful": true,
+              "blocking": false,
+              "findings": 1,
+              "verdict": "DETECTED"
+            },
+            {
+              "name": "unit",
+              "executable": "go",
+              "exit_code": -1,
+              "duration": 1500000,
+              "version": "go1.24.2",
+              "successful": false,
+              "blocking": false,
+              "findings": 0,
+              "timed_out": true,
+              "error": "timeout",
+              "verdict": "TIMEOUT"
+            }
+          ],
+          "evidence": [
+            {
+              "file": "services/api/sample.go",
+              "line": 4,
+              "rule": "sample",
+              "message": "Ignored error",
+              "severity": "high",
+              "source": "go-vet",
+              "gate_name": "vet"
+            }
+          ],
+          "incomplete": true
+        }
+      ],
+      "metrics": {
+        "evaluated": 1,
+        "blocked": 0,
+        "detected": 1,
+        "missed": 0,
+        "not_applicable": 0,
+        "invalid": 0,
+        "inconclusive": 0,
+        "error": 0,
+        "timeout": 0,
+        "cancelled": 0,
+        "applicable": 1,
+        "detection_rate": {
+          "available": true,
+          "value": 1
+        },
+        "prevention_rate": {
+          "available": true,
+          "value": 0
+        },
+        "miss_rate": {
+          "available": true,
+          "value": 0
+        },
+        "escape_rate": {
+          "available": true,
+          "value": 1
+        },
+        "coverage_rate": {
+          "available": true,
+          "value": 1
+        }
+      },
+      "categories": [
+        {
+          "category": "REL",
+          "metrics": {
+            "evaluated": 1,
+            "blocked": 0,
+            "detected": 1,
+            "missed": 0,
+            "not_applicable": 0,
+            "invalid": 0,
+            "inconclusive": 0,
+            "error": 0,
+            "timeout": 0,
+            "cancelled": 0,
+            "applicable": 1,
+            "detection_rate": {
+              "available": true,
+              "value": 1
+            },
+            "prevention_rate": {
+              "available": true,
+              "value": 0
+            },
+            "miss_rate": {
+              "available": true,
+              "value": 0
+            },
+            "escape_rate": {
+              "available": true,
+              "value": 1
+            },
+            "coverage_rate": {
+              "available": true,
+              "value": 1
+            }
+          }
+        }
+      ],
+      "high_critical": {
+        "scenario_ids": [
+          "REL-001"
+        ],
+        "evaluated": 1,
+        "escape_rate": {
+          "available": true,
+          "value": 1
+        }
+      },
+      "incomplete": true
+    }
+  },
+  {
+    "operation": "report",
+    "status": 200,
+    "response": {
+      "schema_version": 1,
+      "assessment_id": "deca0001-4123-4fdb-8f6e-0123456789ab",
+      "engine_version": "0.1.0",
+      "catalog_version": "sample-1",
+      "state": "CANCELLED",
+      "duration": 4500000000,
+      "project": {
+        "revision": "a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4"
+      },
+      "target": {
+        "id": "api",
+        "language": "go",
+        "path": "services/api",
+        "metadata": {
+          "go": "1.24",
+          "toolchain": "go1.24.2"
+        }
+      },
+      "selection": {
+        "profile": "custom",
+        "locale": "en",
+        "format": "json",
+        "timeout": 900000000000,
+        "output_bytes": 1048576,
+        "scenarios": 1
+      },
+      "baseline": [
+        {
+          "name": "vet",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        },
+        {
+          "name": "unit",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "REL-001",
+          "version": "1",
+          "category": "REL",
+          "severity": "high",
+          "description": {
+            "en": "Ignored error",
+            "ru": "Игнорирование ошибки"
+          },
+          "recommendations": {
+            "en": "Check the returned error.",
+            "ru": "Проверяйте возвращаемую ошибку."
+          },
+          "verdict": "CANCELLED",
+          "gates": [
+            {
+              "name": "vet",
+              "executable": "go",
+              "exit_code": 1,
+              "duration": 1500000,
+              "version": "go1.24.2",
+              "successful": false,
+              "blocking": false,
+              "findings": 0,
+              "error": "cancelled"
+            }
+          ],
+          "evidence": []
+        }
+      ],
+      "metrics": {
+        "evaluated": 0,
+        "blocked": 0,
+        "detected": 0,
+        "missed": 0,
+        "not_applicable": 0,
+        "invalid": 0,
+        "inconclusive": 0,
+        "error": 0,
+        "timeout": 0,
+        "cancelled": 1,
+        "applicable": 1,
+        "detection_rate": {
+          "available": false,
+          "value": 0
+        },
+        "prevention_rate": {
+          "available": false,
+          "value": 0
+        },
+        "miss_rate": {
+          "available": false,
+          "value": 0
+        },
+        "escape_rate": {
+          "available": false,
+          "value": 0
+        },
+        "coverage_rate": {
+          "available": true,
+          "value": 0
+        }
+      },
+      "error": "cancelled"
+    }
+  },
+  {
+    "operation": "report",
+    "status": 409,
+    "response": {
+      "code": "REPORT_PENDING"
+    }
+  },
+  {
+    "operation": "report",
+    "status": 409,
+    "response": {
+      "code": "REPORT_UNAVAILABLE"
+    }
+  },
+  {
+    "operation": "report",
+    "status": 401,
+    "response": {
+      "code": "SESSION_UNAVAILABLE"
+    }
+  },
+  {
+    "operation": "report",
+    "status": 404,
+    "response": {
+      "code": "NOT_FOUND"
+    }
+  }
+]

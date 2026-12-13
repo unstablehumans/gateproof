@@ -1,0 +1,1025 @@
+{
+  "responses": {
+    "capabilities": {
+      "200": "Capabilities",
+      "401": ["SESSION_UNAVAILABLE"],
+      "503": ["SERVICE_UNAVAILABLE"]
+    },
+    "bootstrap": {
+      "200": "Session",
+      "201": "Session",
+      "400": ["BAD_REQUEST"],
+      "403": ["POLICY_DENIED"],
+      "503": ["SERVICE_UNAVAILABLE"]
+    },
+    "session": {
+      "200": "Session",
+      "401": ["SESSION_UNAVAILABLE"],
+      "503": ["SERVICE_UNAVAILABLE"]
+    },
+    "endSession": {
+      "204": null,
+      "400": ["BAD_REQUEST"],
+      "401": ["SESSION_UNAVAILABLE"],
+      "403": ["POLICY_DENIED"],
+      "503": ["SERVICE_UNAVAILABLE"]
+    },
+    "catalog": {
+      "200": "Catalog",
+      "401": ["SESSION_UNAVAILABLE"],
+      "503": ["SERVICE_UNAVAILABLE"]
+    },
+    "inspect": {
+      "200": "Inspection",
+      "400": ["BAD_REQUEST"],
+      "401": ["SESSION_UNAVAILABLE"],
+      "403": ["POLICY_DENIED"],
+      "422": ["UNSUPPORTED_LANGUAGE"],
+      "503": ["SERVICE_UNAVAILABLE"]
+    },
+    "template": {
+      "200": "Template",
+      "401": ["SESSION_UNAVAILABLE"],
+      "503": ["SERVICE_UNAVAILABLE"]
+    },
+    "validate": {
+      "200": "Review",
+      "400": ["BAD_REQUEST"],
+      "401": ["SESSION_UNAVAILABLE"],
+      "403": ["POLICY_DENIED"],
+      "409": ["STALE_SETUP"],
+      "422": [
+        "INVALID_CONFIG",
+        "INVALID_SELECTION",
+        "UNSUPPORTED_LANGUAGE",
+        "AMBIGUOUS_TARGET"
+      ],
+      "503": ["SERVICE_UNAVAILABLE"]
+    },
+    "launch": {
+      "200": "Snapshot",
+      "202": "Snapshot",
+      "400": ["BAD_REQUEST"],
+      "401": ["SESSION_UNAVAILABLE"],
+      "403": ["POLICY_DENIED"],
+      "404": ["NOT_FOUND"],
+      "409": ["STALE_SETUP"],
+      "422": [
+        "INVALID_CONFIG",
+        "INVALID_SELECTION",
+        "UNSUPPORTED_LANGUAGE",
+        "AMBIGUOUS_TARGET",
+        "ACK_REQUIRED"
+      ],
+      "429": ["QUEUE_FULL"],
+      "503": ["SERVICE_UNAVAILABLE"]
+    },
+    "status": {
+      "200": "Snapshot",
+      "400": ["BAD_REQUEST"],
+      "401": ["SESSION_UNAVAILABLE"],
+      "404": ["NOT_FOUND"],
+      "503": ["SERVICE_UNAVAILABLE"]
+    },
+    "cancel": {
+      "200": "Snapshot",
+      "202": "Snapshot",
+      "400": ["BAD_REQUEST"],
+      "401": ["SESSION_UNAVAILABLE"],
+      "403": ["POLICY_DENIED"],
+      "404": ["NOT_FOUND"],
+      "503": ["SERVICE_UNAVAILABLE"]
+    },
+    "report": {
+      "200": "Report",
+      "400": ["BAD_REQUEST"],
+      "401": ["SESSION_UNAVAILABLE"],
+      "404": ["NOT_FOUND"],
+      "409": ["REPORT_PENDING", "REPORT_UNAVAILABLE"],
+      "503": ["SERVICE_UNAVAILABLE"]
+    },
+    "events": {
+      "200": null,
+      "400": ["BAD_REQUEST"],
+      "401": ["SESSION_UNAVAILABLE"],
+      "404": ["NOT_FOUND"],
+      "503": ["SERVICE_UNAVAILABLE"]
+    }
+  },
+  "schemas": {
+    "Limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["timeout_seconds", "output_bytes"],
+      "properties": {
+        "timeout_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "output_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "Capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["languages", "adapters", "limits"],
+      "properties": {
+        "languages": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "adapters": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "limits": { "$ref": "#/$defs/Limits" }
+      }
+    },
+    "Id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "Timestamp": { "type": "string", "format": "date-time", "pattern": "Z$" },
+    "Session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expires_at"],
+      "properties": { "expires_at": { "$ref": "#/$defs/Timestamp" } }
+    },
+    "Diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["field", "reason"],
+      "properties": {
+        "field": {
+          "type": "string",
+          "enum": [
+            "url",
+            "ref",
+            "revision",
+            "target_id",
+            "config",
+            "selection",
+            "gates",
+            "limits",
+            "catalog_version",
+            "native_acknowledged"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "REQUIRED",
+            "INVALID",
+            "UNKNOWN",
+            "DUPLICATE",
+            "FORBIDDEN",
+            "OUT_OF_RANGE"
+          ]
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "ApiError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": [
+            "BAD_REQUEST",
+            "SESSION_UNAVAILABLE",
+            "POLICY_DENIED",
+            "NOT_FOUND",
+            "STALE_SETUP",
+            "REPORT_PENDING",
+            "REPORT_UNAVAILABLE",
+            "INVALID_CONFIG",
+            "INVALID_SELECTION",
+            "UNSUPPORTED_LANGUAGE",
+            "AMBIGUOUS_TARGET",
+            "ACK_REQUIRED",
+            "QUEUE_FULL",
+            "SERVICE_UNAVAILABLE"
+          ]
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Diagnostic" }
+        }
+      }
+    },
+    "Localized": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "minLength": 1 },
+      "required": ["en", "ru"],
+      "properties": {
+        "en": { "type": "string", "minLength": 1 },
+        "ru": { "type": "string", "minLength": 1 }
+      }
+    },
+    "Severity": {
+      "type": "string",
+      "enum": ["low", "medium", "high", "critical"]
+    },
+    "Profile": { "type": "string", "enum": ["standard", "extended", "custom"] },
+    "ScenarioInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version",
+        "category",
+        "severity",
+        "description",
+        "recommendations",
+        "optional",
+        "languages",
+        "applicability"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 },
+        "category": { "type": "string", "minLength": 1 },
+        "severity": { "$ref": "#/$defs/Severity" },
+        "description": { "$ref": "#/$defs/Localized" },
+        "recommendations": { "$ref": "#/$defs/Localized" },
+        "cwe": { "type": "string", "minLength": 1 },
+        "optional": { "type": "boolean" },
+        "languages": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "applicability": { "$ref": "#/$defs/Localized" }
+      }
+    },
+    "Catalog": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["catalog_version", "profiles", "categories", "scenarios"],
+      "properties": {
+        "catalog_version": { "type": "string", "minLength": 1 },
+        "profiles": { "type": "array", "items": { "$ref": "#/$defs/Profile" } },
+        "categories": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "scenarios": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ScenarioInfo" }
+        }
+      }
+    },
+    "GitURL": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^https://[a-zA-Z0-9.-]+(:[0-9]+)?/[a-zA-Z0-9._/-]+$",
+      "description": "HTTPS Git URL without credentials, fragment or query. Server checks source, destination, redirects and size before access."
+    },
+    "Revision": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+    },
+    "Source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url"],
+      "properties": {
+        "url": { "$ref": "#/$defs/GitURL" },
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Branch, tag or commit. Omit for repository default."
+        }
+      }
+    },
+    "Target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "language", "path"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "language": { "type": "string", "minLength": 1 },
+        "path": { "type": "string", "minLength": 1 },
+        "metadata": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    },
+    "Inspection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "targets", "has_repository_config"],
+      "properties": {
+        "revision": { "$ref": "#/$defs/Revision" },
+        "targets": { "type": "array", "items": { "$ref": "#/$defs/Target" } },
+        "has_repository_config": { "type": "boolean" }
+      }
+    },
+    "Template": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["yaml"],
+      "properties": { "yaml": { "type": "string", "minLength": 1 } }
+    },
+    "Config": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["source"],
+          "properties": {
+            "source": { "type": "string", "enum": ["repository"] }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["source", "yaml"],
+          "properties": {
+            "source": { "type": "string", "enum": ["explicit"] },
+            "yaml": { "type": "string", "minLength": 1 }
+          }
+        }
+      ],
+      "description": "Use captured root .gateproof.yaml or replace it entirely with explicit editor, upload or template text."
+    },
+    "Filters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "categories": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "Selection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["profile"],
+      "properties": {
+        "profile": { "$ref": "#/$defs/Profile" },
+        "include": { "$ref": "#/$defs/Filters" },
+        "exclude": { "$ref": "#/$defs/Filters" }
+      },
+      "if": { "properties": { "profile": { "const": "custom" } } },
+      "then": {
+        "required": ["include"],
+        "properties": {
+          "include": {
+            "anyOf": [
+              {
+                "required": ["categories"],
+                "properties": { "categories": { "minItems": 1 } }
+              },
+              {
+                "required": ["ids"],
+                "properties": { "ids": { "minItems": 1 } }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "Setup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "revision", "config"],
+      "properties": {
+        "url": { "$ref": "#/$defs/GitURL" },
+        "revision": { "$ref": "#/$defs/Revision" },
+        "config": { "$ref": "#/$defs/Config" },
+        "target_id": { "type": "string", "minLength": 1 },
+        "selection": { "$ref": "#/$defs/Selection" }
+      }
+    },
+    "Review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "targets",
+        "selection",
+        "scenario_ids",
+        "gate_names",
+        "limits",
+        "catalog_version"
+      ],
+      "properties": {
+        "targets": { "type": "array", "items": { "$ref": "#/$defs/Target" } },
+        "target_id": { "type": "string", "minLength": 1 },
+        "selection": { "$ref": "#/$defs/Selection" },
+        "scenario_ids": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "gate_names": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "limits": { "$ref": "#/$defs/Limits" },
+        "catalog_version": { "type": "string", "minLength": 1 },
+        "assessment_id": { "$ref": "#/$defs/Id" }
+      },
+      "dependentRequired": { "assessment_id": ["target_id"] }
+    },
+    "Terminal": {
+      "type": "string",
+      "enum": ["COMPLETED", "BASELINE_FAILED", "FAILED", "CANCELLED", "TIMEOUT"]
+    },
+    "State": {
+      "type": "string",
+      "enum": [
+        "QUEUED",
+        "PREPARING",
+        "BASELINE",
+        "RUNNING",
+        "FINALIZING",
+        "COMPLETED",
+        "BASELINE_FAILED",
+        "FAILED",
+        "CANCELLED",
+        "TIMEOUT"
+      ]
+    },
+    "Verdict": {
+      "type": "string",
+      "enum": [
+        "BLOCKED",
+        "DETECTED",
+        "MISSED",
+        "NOT_APPLICABLE",
+        "INVALID",
+        "INCONCLUSIVE",
+        "ERROR",
+        "TIMEOUT",
+        "CANCELLED"
+      ]
+    },
+    "Launch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "assessment_id",
+        "setup",
+        "catalog_version",
+        "native_acknowledged"
+      ],
+      "properties": {
+        "assessment_id": { "$ref": "#/$defs/Id" },
+        "setup": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["url", "revision", "config", "target_id"],
+          "properties": {
+            "url": { "$ref": "#/$defs/GitURL" },
+            "revision": { "$ref": "#/$defs/Revision" },
+            "config": { "$ref": "#/$defs/Config" },
+            "target_id": { "type": "string", "minLength": 1 },
+            "selection": { "$ref": "#/$defs/Selection" }
+          }
+        },
+        "catalog_version": { "type": "string", "minLength": 1 },
+        "native_acknowledged": { "type": "boolean", "const": true }
+      }
+    },
+    "GateRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "executable",
+        "exit_code",
+        "duration",
+        "successful",
+        "blocking",
+        "findings"
+      ],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "executable": { "type": "string" },
+        "exit_code": { "type": "integer" },
+        "duration": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "version": { "type": "string", "minLength": 1 },
+        "timed_out": { "type": "boolean" },
+        "termination": { "type": "string", "minLength": 1 },
+        "successful": { "type": "boolean" },
+        "blocking": { "type": "boolean" },
+        "findings": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "error": { "type": "string", "minLength": 1 },
+        "verdict": {
+          "$ref": "#/$defs/Verdict",
+          "description": "Provisional pending Phase 2 reconciliation."
+        }
+      }
+    },
+    "Log": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["message", "level"],
+      "properties": {
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Masked single-line summary only.",
+          "pattern": "^[^\\r\\n]+$"
+        },
+        "level": { "type": "string", "enum": ["info", "warning", "error"] }
+      }
+    },
+    "Snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "assessment_id",
+        "state",
+        "baseline",
+        "completed",
+        "total",
+        "logs",
+        "truncated",
+        "expires_at",
+        "report",
+        "sequence"
+      ],
+      "properties": {
+        "assessment_id": { "$ref": "#/$defs/Id" },
+        "state": { "$ref": "#/$defs/State" },
+        "baseline": { "type": "array", "items": { "$ref": "#/$defs/GateRun" } },
+        "completed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "current_scenario": { "type": "string", "minLength": 1 },
+        "current_gate": { "type": "string", "minLength": 1 },
+        "logs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Log" },
+          "maxItems": 100
+        },
+        "truncated": { "type": "boolean" },
+        "expires_at": { "$ref": "#/$defs/Timestamp" },
+        "report": {
+          "type": "string",
+          "enum": ["pending", "available", "unavailable"]
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "if": { "properties": { "state": { "$ref": "#/$defs/Terminal" } } },
+      "then": {
+        "properties": {
+          "report": { "type": "string", "enum": ["available", "unavailable"] }
+        }
+      },
+      "else": {
+        "properties": { "report": { "type": "string", "enum": ["pending"] } }
+      }
+    },
+    "Finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "line", "rule", "message", "severity", "source"],
+      "properties": {
+        "file": { "type": "string" },
+        "line": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "rule": { "type": "string" },
+        "message": { "type": "string" },
+        "severity": {
+          "type": "string",
+          "enum": ["low", "medium", "high", "critical", "unknown"]
+        },
+        "source": { "type": "string" },
+        "gate_name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Provisional pending Phase 2 reconciliation."
+        }
+      }
+    },
+    "Validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["defect_present"],
+      "properties": {
+        "defect_present": { "type": "boolean" },
+        "issues": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["message", "in_mutation_files"],
+            "properties": {
+              "file": { "type": "string" },
+              "message": { "type": "string", "minLength": 1 },
+              "in_mutation_files": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    },
+    "ScenarioResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version",
+        "category",
+        "severity",
+        "description",
+        "recommendations",
+        "verdict",
+        "gates",
+        "evidence"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 },
+        "category": { "type": "string", "minLength": 1 },
+        "severity": { "$ref": "#/$defs/Severity" },
+        "cwe": { "type": "string", "minLength": 1 },
+        "description": { "$ref": "#/$defs/Localized" },
+        "recommendations": { "$ref": "#/$defs/Localized" },
+        "verdict": { "$ref": "#/$defs/Verdict" },
+        "reason": { "type": "string", "minLength": 1 },
+        "validation": { "$ref": "#/$defs/Validation" },
+        "gates": { "type": "array", "items": { "$ref": "#/$defs/GateRun" } },
+        "evidence": { "type": "array", "items": { "$ref": "#/$defs/Finding" } },
+        "error": { "type": "string", "minLength": 1 },
+        "incomplete": {
+          "type": "boolean",
+          "description": "Provisional pending Phase 2 reconciliation."
+        }
+      }
+    },
+    "Rate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["available", "value"],
+      "properties": {
+        "available": { "type": "boolean" },
+        "value": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Ratio. Ignore when available is false."
+        }
+      }
+    },
+    "Metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "evaluated",
+        "blocked",
+        "detected",
+        "missed",
+        "not_applicable",
+        "invalid",
+        "inconclusive",
+        "error",
+        "timeout",
+        "cancelled",
+        "applicable",
+        "detection_rate",
+        "prevention_rate",
+        "miss_rate",
+        "escape_rate",
+        "coverage_rate"
+      ],
+      "properties": {
+        "evaluated": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "blocked": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "detected": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "missed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "not_applicable": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "invalid": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "inconclusive": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "error": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "timeout": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "cancelled": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "applicable": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "detection_rate": { "$ref": "#/$defs/Rate" },
+        "prevention_rate": { "$ref": "#/$defs/Rate" },
+        "miss_rate": { "$ref": "#/$defs/Rate" },
+        "escape_rate": { "$ref": "#/$defs/Rate" },
+        "coverage_rate": { "$ref": "#/$defs/Rate" }
+      }
+    },
+    "ReportSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile",
+        "locale",
+        "format",
+        "timeout",
+        "output_bytes",
+        "scenarios"
+      ],
+      "properties": {
+        "profile": { "type": "string" },
+        "locale": { "type": "string" },
+        "format": { "type": "string" },
+        "timeout": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "output_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "scenarios": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "Report": {
+      "description": "Phase 2 report schema 1. Durations and timeout are nanoseconds. Only safe public fields may be populated.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "assessment_id",
+        "engine_version",
+        "catalog_version",
+        "state",
+        "duration",
+        "project",
+        "target",
+        "selection",
+        "baseline",
+        "scenarios",
+        "metrics"
+      ],
+      "properties": {
+        "schema_version": { "type": "integer", "const": 1 },
+        "assessment_id": { "$ref": "#/$defs/Id" },
+        "engine_version": { "type": "string", "minLength": 1 },
+        "catalog_version": { "type": "string", "minLength": 1 },
+        "state": { "$ref": "#/$defs/Terminal" },
+        "error": { "type": "string", "minLength": 1 },
+        "duration": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "project": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["revision"],
+          "properties": { "revision": { "type": "string" } }
+        },
+        "target": { "$ref": "#/$defs/Target" },
+        "selection": { "$ref": "#/$defs/ReportSettings" },
+        "baseline": { "type": "array", "items": { "$ref": "#/$defs/GateRun" } },
+        "scenarios": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ScenarioResult" }
+        },
+        "metrics": { "$ref": "#/$defs/Metrics" },
+        "categories": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["category", "metrics"],
+            "properties": {
+              "category": { "type": "string", "minLength": 1 },
+              "metrics": { "$ref": "#/$defs/Metrics" }
+            }
+          },
+          "description": "Provisional pending Phase 2 reconciliation."
+        },
+        "high_critical": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["scenario_ids", "evaluated", "escape_rate"],
+          "properties": {
+            "scenario_ids": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "evaluated": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "escape_rate": { "$ref": "#/$defs/Rate" }
+          },
+          "description": "Provisional pending Phase 2 reconciliation."
+        },
+        "incomplete": {
+          "type": "boolean",
+          "description": "Provisional pending Phase 2 reconciliation."
+        }
+      }
+    },
+    "Event": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "assessment_id", "sequence", "payload"],
+          "properties": {
+            "kind": { "type": "string", "const": "state_changed" },
+            "assessment_id": { "$ref": "#/$defs/Id" },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "payload": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["state"],
+              "properties": { "state": { "$ref": "#/$defs/State" } }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "assessment_id", "sequence", "payload"],
+          "properties": {
+            "kind": { "type": "string", "const": "scenario_started" },
+            "assessment_id": { "$ref": "#/$defs/Id" },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "payload": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["scenario_id"],
+              "properties": {
+                "scenario_id": { "type": "string", "minLength": 1 }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "assessment_id", "sequence", "payload"],
+          "properties": {
+            "kind": { "type": "string", "const": "gate_completed" },
+            "assessment_id": { "$ref": "#/$defs/Id" },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "payload": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["gate_name", "successful"],
+              "properties": {
+                "scenario_id": { "type": "string", "minLength": 1 },
+                "gate_name": { "type": "string", "minLength": 1 },
+                "successful": { "type": "boolean" }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "assessment_id", "sequence", "payload"],
+          "properties": {
+            "kind": { "type": "string", "const": "scenario_completed" },
+            "assessment_id": { "$ref": "#/$defs/Id" },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "payload": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["scenario_id", "verdict"],
+              "properties": {
+                "scenario_id": { "type": "string", "minLength": 1 },
+                "verdict": { "$ref": "#/$defs/Verdict" }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "assessment_id", "sequence", "payload"],
+          "properties": {
+            "kind": { "type": "string", "const": "log" },
+            "assessment_id": { "$ref": "#/$defs/Id" },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "payload": { "$ref": "#/$defs/Log" }
+          }
+        }
+      ]
+    },
+    "Reset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": { "kind": { "type": "string", "const": "reset" } }
+    }
+  }
+}

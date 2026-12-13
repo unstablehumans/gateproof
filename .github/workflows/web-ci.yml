@@ -3,11 +3,13 @@ name: Web CI
 on:
   pull_request:
     paths:
+      - "api/**"
       - "web/**"
       - ".github/workflows/web-ci.yml"
   push:
     branches: [main]
     paths:
+      - "api/**"
       - "web/**"
       - ".github/workflows/web-ci.yml"
 
@@ -38,6 +40,7 @@ jobs:
           pnpm --version
 
       - run: pnpm install --frozen-lockfile
+      - run: pnpm api:check
       - run: pnpm check
       - run: pnpm typecheck
       - run: pnpm test

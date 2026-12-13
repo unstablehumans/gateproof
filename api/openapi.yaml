@@ -1,0 +1,1652 @@
+openapi: 3.1.0
+info:
+  title: GateProof Web API
+  version: 1.0.0
+  description: Phase 4A contract for trusted deployments. See README.md for session, replay and
+    review rules. All examples are synthetic.
+paths:
+  /api/v1/capabilities:
+    get:
+      operationId: capabilities
+      description: Registered language IDs, adapters and policy ceilings.
+      responses:
+        "200":
+          description: Capabilities
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Capabilities"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "503":
+          $ref: "#/components/responses/Error503"
+  /api/v1/session:
+    post:
+      operationId: bootstrap
+      description: Create or resume without extending expiry. Require a trusted origin even for
+        initial creation.
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RequestHeader"
+      responses:
+        "200":
+          description: Resumed
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "201":
+          description: Created
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            Set-Cookie:
+              required: true
+              description: Host-only session cookie as specified in the session security scheme.
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "503":
+          $ref: "#/components/responses/Error503"
+      security:
+        - {}
+        - session: []
+    get:
+      operationId: session
+      description: Read expiry without creating or extending a session.
+      responses:
+        "200":
+          description: Current session
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "503":
+          $ref: "#/components/responses/Error503"
+    delete:
+      operationId: endSession
+      description: Revoke access, close streams, cancel work and initiate cleanup.
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RequestHeader"
+      responses:
+        "204":
+          description: Ended
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "503":
+          $ref: "#/components/responses/Error503"
+  /api/v1/scenarios:
+    get:
+      operationId: catalog
+      description: Built-in scenarios. The engine determines actual applicability.
+      responses:
+        "200":
+          description: Catalog
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Catalog"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "503":
+          $ref: "#/components/responses/Error503"
+  /api/v1/projects/inspect:
+    post:
+      operationId: inspect
+      description: Resolve an approved public or pre-authorized private source using server-side
+        read-only access. No command execution.
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RequestHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Source"
+      responses:
+        "200":
+          description: Pinned source
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Inspection"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "422":
+          $ref: "#/components/responses/UnsupportedLanguage"
+        "503":
+          $ref: "#/components/responses/Error503"
+  /api/v1/config/template:
+    get:
+      operationId: template
+      description: Retrieve command-free YAML without writing files.
+      responses:
+        "200":
+          description: Version 1 template
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Template"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "503":
+          $ref: "#/components/responses/Error503"
+  /api/v1/config/validate:
+    post:
+      operationId: validate
+      description: Validate without execution. Selection replaces only YAML selection. Return a
+        prospective ID only for a launch-ready setup with one resolved target.
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RequestHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Setup"
+      responses:
+        "200":
+          description: Effective review or discovery
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Review"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "409":
+          $ref: "#/components/responses/StaleSetup"
+        "422":
+          $ref: "#/components/responses/InvalidSetup"
+        "503":
+          $ref: "#/components/responses/Error503"
+  /api/v1/assessments:
+    post:
+      operationId: launch
+      description: Revalidate and enqueue once per reviewed ID. Identical replay returns existing
+        status. Changed inputs or limits require review. Policy denial takes precedence.
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RequestHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Launch"
+      responses:
+        "200":
+          description: Replayed
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Snapshot"
+        "202":
+          description: Accepted
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Snapshot"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/StaleSetup"
+        "422":
+          $ref: "#/components/responses/InvalidLaunch"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "503":
+          $ref: "#/components/responses/Error503"
+  /api/v1/assessments/{id}:
+    get:
+      operationId: status
+      description: Authoritative assessment state including bounded log tail. Report availability is
+        final at termination.
+      parameters:
+        - $ref: "#/components/parameters/AssessmentId"
+      responses:
+        "200":
+          description: Current snapshot
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Snapshot"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "503":
+          $ref: "#/components/responses/Error503"
+  /api/v1/assessments/{id}/cancel:
+    post:
+      operationId: cancel
+      description: Cancellation preserves actual state until confirmed.
+      parameters:
+        - $ref: "#/components/parameters/AssessmentId"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RequestHeader"
+      responses:
+        "200":
+          description: Already terminal
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Snapshot"
+        "202":
+          description: Requested
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Snapshot"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "503":
+          $ref: "#/components/responses/Error503"
+  /api/v1/assessments/{id}/report:
+    get:
+      operationId: report
+      description: One shared document for viewing and JSON download, including partial results when
+        available. Conflicts distinguish pending from unavailable.
+      parameters:
+        - $ref: "#/components/parameters/AssessmentId"
+      responses:
+        "200":
+          description: Session-bound JSON
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Report"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/ReportConflict"
+        "503":
+          $ref: "#/components/responses/Error503"
+  /api/v1/assessments/{id}/events:
+    get:
+      operationId: events
+      description: Replay strictly after Last-Event-ID or, if absent, after the query cursor.
+        Continue live. A reset without an ID requires fresh status.
+      parameters:
+        - $ref: "#/components/parameters/AssessmentId"
+        - in: query
+          name: after
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 9007199254740991
+        - in: header
+          name: Last-Event-ID
+          schema:
+            type: string
+            pattern: ^(0|[1-9][0-9]*)$
+      responses:
+        "200":
+          description: Default SSE messages with decimal id and Event JSON data, or Reset JSON data
+            without id. Comments are heartbeats. See events.sse.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              x-data-schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Event"
+                  - $ref: "#/components/schemas/Reset"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "503":
+          $ref: "#/components/responses/Error503"
+      x-reconnect-example:
+        id: deca0001-4123-4fdb-8f6e-0123456789ab
+        after: 8
+        Last-Event-ID: "11"
+        next_sequence: 12
+components:
+  schemas:
+    Limits:
+      type: object
+      additionalProperties: false
+      required:
+        - timeout_seconds
+        - output_bytes
+      properties:
+        timeout_seconds:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        output_bytes:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+    Capabilities:
+      type: object
+      additionalProperties: false
+      required:
+        - languages
+        - adapters
+        - limits
+      properties:
+        languages:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        adapters:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        limits:
+          $ref: "#/components/schemas/Limits"
+    Id:
+      type: string
+      format: uuid
+      pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+    Timestamp:
+      type: string
+      format: date-time
+      pattern: Z$
+    Session:
+      type: object
+      additionalProperties: false
+      required:
+        - expires_at
+      properties:
+        expires_at:
+          $ref: "#/components/schemas/Timestamp"
+    Diagnostic:
+      type: object
+      additionalProperties: false
+      required:
+        - field
+        - reason
+      properties:
+        field:
+          type: string
+          enum:
+            - url
+            - ref
+            - revision
+            - target_id
+            - config
+            - selection
+            - gates
+            - limits
+            - catalog_version
+            - native_acknowledged
+        reason:
+          type: string
+          enum:
+            - REQUIRED
+            - INVALID
+            - UNKNOWN
+            - DUPLICATE
+            - FORBIDDEN
+            - OUT_OF_RANGE
+        line:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        column:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+    ApiError:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+      properties:
+        code:
+          type: string
+          enum:
+            - BAD_REQUEST
+            - SESSION_UNAVAILABLE
+            - POLICY_DENIED
+            - NOT_FOUND
+            - STALE_SETUP
+            - REPORT_PENDING
+            - REPORT_UNAVAILABLE
+            - INVALID_CONFIG
+            - INVALID_SELECTION
+            - UNSUPPORTED_LANGUAGE
+            - AMBIGUOUS_TARGET
+            - ACK_REQUIRED
+            - QUEUE_FULL
+            - SERVICE_UNAVAILABLE
+        diagnostics:
+          type: array
+          items:
+            $ref: "#/components/schemas/Diagnostic"
+    Localized:
+      type: object
+      additionalProperties:
+        type: string
+        minLength: 1
+      required:
+        - en
+        - ru
+      properties:
+        en:
+          type: string
+          minLength: 1
+        ru:
+          type: string
+          minLength: 1
+    Severity:
+      type: string
+      enum:
+        - low
+        - medium
+        - high
+        - critical
+    Profile:
+      type: string
+      enum:
+        - standard
+        - extended
+        - custom
+    ScenarioInfo:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - version
+        - category
+        - severity
+        - description
+        - recommendations
+        - optional
+        - languages
+        - applicability
+      properties:
+        id:
+          type: string
+          minLength: 1
+        version:
+          type: string
+          minLength: 1
+        category:
+          type: string
+          minLength: 1
+        severity:
+          $ref: "#/components/schemas/Severity"
+        description:
+          $ref: "#/components/schemas/Localized"
+        recommendations:
+          $ref: "#/components/schemas/Localized"
+        cwe:
+          type: string
+          minLength: 1
+        optional:
+          type: boolean
+        languages:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        applicability:
+          $ref: "#/components/schemas/Localized"
+    Catalog:
+      type: object
+      additionalProperties: false
+      required:
+        - catalog_version
+        - profiles
+        - categories
+        - scenarios
+      properties:
+        catalog_version:
+          type: string
+          minLength: 1
+        profiles:
+          type: array
+          items:
+            $ref: "#/components/schemas/Profile"
+        categories:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        scenarios:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScenarioInfo"
+    GitURL:
+      type: string
+      minLength: 1
+      pattern: ^https://[a-zA-Z0-9.-]+(:[0-9]+)?/[a-zA-Z0-9._/-]+$
+      description: HTTPS Git URL without credentials, fragment or query. Server checks source,
+        destination, redirects and size before access.
+    Revision:
+      type: string
+      minLength: 1
+      pattern: ^[0-9a-f]{40}([0-9a-f]{24})?$
+    Source:
+      type: object
+      additionalProperties: false
+      required:
+        - url
+      properties:
+        url:
+          $ref: "#/components/schemas/GitURL"
+        ref:
+          type: string
+          minLength: 1
+          description: Branch, tag or commit. Omit for repository default.
+    Target:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - language
+        - path
+      properties:
+        id:
+          type: string
+          minLength: 1
+        language:
+          type: string
+          minLength: 1
+        path:
+          type: string
+          minLength: 1
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+    Inspection:
+      type: object
+      additionalProperties: false
+      required:
+        - revision
+        - targets
+        - has_repository_config
+      properties:
+        revision:
+          $ref: "#/components/schemas/Revision"
+        targets:
+          type: array
+          items:
+            $ref: "#/components/schemas/Target"
+        has_repository_config:
+          type: boolean
+    Template:
+      type: object
+      additionalProperties: false
+      required:
+        - yaml
+      properties:
+        yaml:
+          type: string
+          minLength: 1
+    Config:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+            - source
+          properties:
+            source:
+              type: string
+              enum:
+                - repository
+        - type: object
+          additionalProperties: false
+          required:
+            - source
+            - yaml
+          properties:
+            source:
+              type: string
+              enum:
+                - explicit
+            yaml:
+              type: string
+              minLength: 1
+      description: Use captured root .gateproof.yaml or replace it entirely with explicit editor,
+        upload or template text.
+    Filters:
+      type: object
+      additionalProperties: false
+      properties:
+        categories:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+    Selection:
+      type: object
+      additionalProperties: false
+      required:
+        - profile
+      properties:
+        profile:
+          $ref: "#/components/schemas/Profile"
+        include:
+          $ref: "#/components/schemas/Filters"
+        exclude:
+          $ref: "#/components/schemas/Filters"
+      if:
+        properties:
+          profile:
+            const: custom
+      then:
+        required:
+          - include
+        properties:
+          include:
+            anyOf:
+              - required:
+                  - categories
+                properties:
+                  categories:
+                    minItems: 1
+              - required:
+                  - ids
+                properties:
+                  ids:
+                    minItems: 1
+    Setup:
+      type: object
+      additionalProperties: false
+      required:
+        - url
+        - revision
+        - config
+      properties:
+        url:
+          $ref: "#/components/schemas/GitURL"
+        revision:
+          $ref: "#/components/schemas/Revision"
+        config:
+          $ref: "#/components/schemas/Config"
+        target_id:
+          type: string
+          minLength: 1
+        selection:
+          $ref: "#/components/schemas/Selection"
+    Review:
+      type: object
+      additionalProperties: false
+      required:
+        - targets
+        - selection
+        - scenario_ids
+        - gate_names
+        - limits
+        - catalog_version
+      properties:
+        targets:
+          type: array
+          items:
+            $ref: "#/components/schemas/Target"
+        target_id:
+          type: string
+          minLength: 1
+        selection:
+          $ref: "#/components/schemas/Selection"
+        scenario_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        gate_names:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        limits:
+          $ref: "#/components/schemas/Limits"
+        catalog_version:
+          type: string
+          minLength: 1
+        assessment_id:
+          $ref: "#/components/schemas/Id"
+      dependentRequired:
+        assessment_id:
+          - target_id
+    Terminal:
+      type: string
+      enum:
+        - COMPLETED
+        - BASELINE_FAILED
+        - FAILED
+        - CANCELLED
+        - TIMEOUT
+    State:
+      type: string
+      enum:
+        - QUEUED
+        - PREPARING
+        - BASELINE
+        - RUNNING
+        - FINALIZING
+        - COMPLETED
+        - BASELINE_FAILED
+        - FAILED
+        - CANCELLED
+        - TIMEOUT
+    Verdict:
+      type: string
+      enum:
+        - BLOCKED
+        - DETECTED
+        - MISSED
+        - NOT_APPLICABLE
+        - INVALID
+        - INCONCLUSIVE
+        - ERROR
+        - TIMEOUT
+        - CANCELLED
+    Launch:
+      type: object
+      additionalProperties: false
+      required:
+        - assessment_id
+        - setup
+        - catalog_version
+        - native_acknowledged
+      properties:
+        assessment_id:
+          $ref: "#/components/schemas/Id"
+        setup:
+          type: object
+          additionalProperties: false
+          required:
+            - url
+            - revision
+            - config
+            - target_id
+          properties:
+            url:
+              $ref: "#/components/schemas/GitURL"
+            revision:
+              $ref: "#/components/schemas/Revision"
+            config:
+              $ref: "#/components/schemas/Config"
+            target_id:
+              type: string
+              minLength: 1
+            selection:
+              $ref: "#/components/schemas/Selection"
+        catalog_version:
+          type: string
+          minLength: 1
+        native_acknowledged:
+          type: boolean
+          const: true
+    GateRun:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - executable
+        - exit_code
+        - duration
+        - successful
+        - blocking
+        - findings
+      properties:
+        name:
+          type: string
+          minLength: 1
+        executable:
+          type: string
+        exit_code:
+          type: integer
+        duration:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        version:
+          type: string
+          minLength: 1
+        timed_out:
+          type: boolean
+        termination:
+          type: string
+          minLength: 1
+        successful:
+          type: boolean
+        blocking:
+          type: boolean
+        findings:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        error:
+          type: string
+          minLength: 1
+        verdict:
+          $ref: "#/components/schemas/Verdict"
+          description: Provisional pending Phase 2 reconciliation.
+    Log:
+      type: object
+      additionalProperties: false
+      required:
+        - message
+        - level
+      properties:
+        message:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: Masked single-line summary only.
+          pattern: ^[^\r\n]+$
+        level:
+          type: string
+          enum:
+            - info
+            - warning
+            - error
+    Snapshot:
+      type: object
+      additionalProperties: false
+      required:
+        - assessment_id
+        - state
+        - baseline
+        - completed
+        - total
+        - logs
+        - truncated
+        - expires_at
+        - report
+        - sequence
+      properties:
+        assessment_id:
+          $ref: "#/components/schemas/Id"
+        state:
+          $ref: "#/components/schemas/State"
+        baseline:
+          type: array
+          items:
+            $ref: "#/components/schemas/GateRun"
+        completed:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        total:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        current_scenario:
+          type: string
+          minLength: 1
+        current_gate:
+          type: string
+          minLength: 1
+        logs:
+          type: array
+          items:
+            $ref: "#/components/schemas/Log"
+          maxItems: 100
+        truncated:
+          type: boolean
+        expires_at:
+          $ref: "#/components/schemas/Timestamp"
+        report:
+          type: string
+          enum:
+            - pending
+            - available
+            - unavailable
+        sequence:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+      if:
+        properties:
+          state:
+            $ref: "#/components/schemas/Terminal"
+      then:
+        properties:
+          report:
+            type: string
+            enum:
+              - available
+              - unavailable
+      else:
+        properties:
+          report:
+            type: string
+            enum:
+              - pending
+    Finding:
+      type: object
+      additionalProperties: false
+      required:
+        - file
+        - line
+        - rule
+        - message
+        - severity
+        - source
+      properties:
+        file:
+          type: string
+        line:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        rule:
+          type: string
+        message:
+          type: string
+        severity:
+          type: string
+          enum:
+            - low
+            - medium
+            - high
+            - critical
+            - unknown
+        source:
+          type: string
+        gate_name:
+          type: string
+          minLength: 1
+          description: Provisional pending Phase 2 reconciliation.
+    Validation:
+      type: object
+      additionalProperties: false
+      required:
+        - defect_present
+      properties:
+        defect_present:
+          type: boolean
+        issues:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - message
+              - in_mutation_files
+            properties:
+              file:
+                type: string
+              message:
+                type: string
+                minLength: 1
+              in_mutation_files:
+                type: boolean
+    ScenarioResult:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - version
+        - category
+        - severity
+        - description
+        - recommendations
+        - verdict
+        - gates
+        - evidence
+      properties:
+        id:
+          type: string
+          minLength: 1
+        version:
+          type: string
+          minLength: 1
+        category:
+          type: string
+          minLength: 1
+        severity:
+          $ref: "#/components/schemas/Severity"
+        cwe:
+          type: string
+          minLength: 1
+        description:
+          $ref: "#/components/schemas/Localized"
+        recommendations:
+          $ref: "#/components/schemas/Localized"
+        verdict:
+          $ref: "#/components/schemas/Verdict"
+        reason:
+          type: string
+          minLength: 1
+        validation:
+          $ref: "#/components/schemas/Validation"
+        gates:
+          type: array
+          items:
+            $ref: "#/components/schemas/GateRun"
+        evidence:
+          type: array
+          items:
+            $ref: "#/components/schemas/Finding"
+        error:
+          type: string
+          minLength: 1
+        incomplete:
+          type: boolean
+          description: Provisional pending Phase 2 reconciliation.
+    Rate:
+      type: object
+      additionalProperties: false
+      required:
+        - available
+        - value
+      properties:
+        available:
+          type: boolean
+        value:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Ratio. Ignore when available is false.
+    Metrics:
+      type: object
+      additionalProperties: false
+      required:
+        - evaluated
+        - blocked
+        - detected
+        - missed
+        - not_applicable
+        - invalid
+        - inconclusive
+        - error
+        - timeout
+        - cancelled
+        - applicable
+        - detection_rate
+        - prevention_rate
+        - miss_rate
+        - escape_rate
+        - coverage_rate
+      properties:
+        evaluated:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        blocked:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        detected:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        missed:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        not_applicable:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        invalid:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        inconclusive:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        error:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        timeout:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        cancelled:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        applicable:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        detection_rate:
+          $ref: "#/components/schemas/Rate"
+        prevention_rate:
+          $ref: "#/components/schemas/Rate"
+        miss_rate:
+          $ref: "#/components/schemas/Rate"
+        escape_rate:
+          $ref: "#/components/schemas/Rate"
+        coverage_rate:
+          $ref: "#/components/schemas/Rate"
+    ReportSettings:
+      type: object
+      additionalProperties: false
+      required:
+        - profile
+        - locale
+        - format
+        - timeout
+        - output_bytes
+        - scenarios
+      properties:
+        profile:
+          type: string
+        locale:
+          type: string
+        format:
+          type: string
+        timeout:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        output_bytes:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        scenarios:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+    Report:
+      description: Phase 2 report schema 1. Durations and timeout are nanoseconds. Only safe public
+        fields may be populated.
+      type: object
+      additionalProperties: false
+      required:
+        - schema_version
+        - assessment_id
+        - engine_version
+        - catalog_version
+        - state
+        - duration
+        - project
+        - target
+        - selection
+        - baseline
+        - scenarios
+        - metrics
+      properties:
+        schema_version:
+          type: integer
+          const: 1
+        assessment_id:
+          $ref: "#/components/schemas/Id"
+        engine_version:
+          type: string
+          minLength: 1
+        catalog_version:
+          type: string
+          minLength: 1
+        state:
+          $ref: "#/components/schemas/Terminal"
+        error:
+          type: string
+          minLength: 1
+        duration:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        project:
+          type: object
+          additionalProperties: false
+          required:
+            - revision
+          properties:
+            revision:
+              type: string
+        target:
+          $ref: "#/components/schemas/Target"
+        selection:
+          $ref: "#/components/schemas/ReportSettings"
+        baseline:
+          type: array
+          items:
+            $ref: "#/components/schemas/GateRun"
+        scenarios:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScenarioResult"
+        metrics:
+          $ref: "#/components/schemas/Metrics"
+        categories:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - category
+              - metrics
+            properties:
+              category:
+                type: string
+                minLength: 1
+              metrics:
+                $ref: "#/components/schemas/Metrics"
+          description: Provisional pending Phase 2 reconciliation.
+        high_critical:
+          type: object
+          additionalProperties: false
+          required:
+            - scenario_ids
+            - evaluated
+            - escape_rate
+          properties:
+            scenario_ids:
+              type: array
+              items:
+                type: string
+                minLength: 1
+            evaluated:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            escape_rate:
+              $ref: "#/components/schemas/Rate"
+          description: Provisional pending Phase 2 reconciliation.
+        incomplete:
+          type: boolean
+          description: Provisional pending Phase 2 reconciliation.
+    Event:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+            - kind
+            - assessment_id
+            - sequence
+            - payload
+          properties:
+            kind:
+              type: string
+              const: state_changed
+            assessment_id:
+              $ref: "#/components/schemas/Id"
+            sequence:
+              type: integer
+              minimum: 1
+              maximum: 9007199254740991
+            payload:
+              type: object
+              additionalProperties: false
+              required:
+                - state
+              properties:
+                state:
+                  $ref: "#/components/schemas/State"
+        - type: object
+          additionalProperties: false
+          required:
+            - kind
+            - assessment_id
+            - sequence
+            - payload
+          properties:
+            kind:
+              type: string
+              const: scenario_started
+            assessment_id:
+              $ref: "#/components/schemas/Id"
+            sequence:
+              type: integer
+              minimum: 1
+              maximum: 9007199254740991
+            payload:
+              type: object
+              additionalProperties: false
+              required:
+                - scenario_id
+              properties:
+                scenario_id:
+                  type: string
+                  minLength: 1
+        - type: object
+          additionalProperties: false
+          required:
+            - kind
+            - assessment_id
+            - sequence
+            - payload
+          properties:
+            kind:
+              type: string
+              const: gate_completed
+            assessment_id:
+              $ref: "#/components/schemas/Id"
+            sequence:
+              type: integer
+              minimum: 1
+              maximum: 9007199254740991
+            payload:
+              type: object
+              additionalProperties: false
+              required:
+                - gate_name
+                - successful
+              properties:
+                scenario_id:
+                  type: string
+                  minLength: 1
+                gate_name:
+                  type: string
+                  minLength: 1
+                successful:
+                  type: boolean
+        - type: object
+          additionalProperties: false
+          required:
+            - kind
+            - assessment_id
+            - sequence
+            - payload
+          properties:
+            kind:
+              type: string
+              const: scenario_completed
+            assessment_id:
+              $ref: "#/components/schemas/Id"
+            sequence:
+              type: integer
+              minimum: 1
+              maximum: 9007199254740991
+            payload:
+              type: object
+              additionalProperties: false
+              required:
+                - scenario_id
+                - verdict
+              properties:
+                scenario_id:
+                  type: string
+                  minLength: 1
+                verdict:
+                  $ref: "#/components/schemas/Verdict"
+        - type: object
+          additionalProperties: false
+          required:
+            - kind
+            - assessment_id
+            - sequence
+            - payload
+          properties:
+            kind:
+              type: string
+              const: log
+            assessment_id:
+              $ref: "#/components/schemas/Id"
+            sequence:
+              type: integer
+              minimum: 1
+              maximum: 9007199254740991
+            payload:
+              $ref: "#/components/schemas/Log"
+    Reset:
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+      properties:
+        kind:
+          type: string
+          const: reset
+  headers:
+    NoStore:
+      required: true
+      schema:
+        type: string
+        const: no-store
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: gateproof_session
+      description: Host-only HttpOnly SameSite=Strict cookie. Secure over HTTPS. Only loopback
+        development may use plain HTTP. Never encode in a URL.
+  parameters:
+    Origin:
+      name: Origin
+      in: header
+      required: true
+      description: Browser-supplied. Require exact match to the trusted origin.
+      schema:
+        type: string
+        minLength: 1
+        format: uri
+    RequestHeader:
+      name: X-GateProof-Request
+      in: header
+      required: true
+      schema:
+        type: string
+        const: "1"
+    AssessmentId:
+      name: id
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Id"
+  responses:
+    Error400:
+      description: BAD_REQUEST
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+      x-error-codes:
+        - BAD_REQUEST
+    Error401:
+      description: SESSION_UNAVAILABLE
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+      x-error-codes:
+        - SESSION_UNAVAILABLE
+    Error403:
+      description: POLICY_DENIED
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+      x-error-codes:
+        - POLICY_DENIED
+    Error404:
+      description: NOT_FOUND
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+      x-error-codes:
+        - NOT_FOUND
+    Error429:
+      description: QUEUE_FULL
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+      x-error-codes:
+        - QUEUE_FULL
+    Error503:
+      description: SERVICE_UNAVAILABLE
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+      x-error-codes:
+        - SERVICE_UNAVAILABLE
+    ReportConflict:
+      description: REPORT_PENDING or REPORT_UNAVAILABLE
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+      x-error-codes:
+        - REPORT_PENDING
+        - REPORT_UNAVAILABLE
+    StaleSetup:
+      description: STALE_SETUP
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+      x-error-codes:
+        - STALE_SETUP
+    UnsupportedLanguage:
+      description: UNSUPPORTED_LANGUAGE
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+      x-error-codes:
+        - UNSUPPORTED_LANGUAGE
+    InvalidSetup:
+      description: INVALID_CONFIG or INVALID_SELECTION or UNSUPPORTED_LANGUAGE or AMBIGUOUS_TARGET
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+      x-error-codes:
+        - INVALID_CONFIG
+        - INVALID_SELECTION
+        - UNSUPPORTED_LANGUAGE
+        - AMBIGUOUS_TARGET
+    InvalidLaunch:
+      description: INVALID_CONFIG or INVALID_SELECTION or UNSUPPORTED_LANGUAGE or AMBIGUOUS_TARGET or
+        ACK_REQUIRED
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+      x-error-codes:
+        - INVALID_CONFIG
+        - INVALID_SELECTION
+        - UNSUPPORTED_LANGUAGE
+        - AMBIGUOUS_TARGET
+        - ACK_REQUIRED
+security:
+  - session: []

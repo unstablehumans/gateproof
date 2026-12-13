@@ -1,0 +1,674 @@
+[
+  {
+    "operation": "launch",
+    "status": 202,
+    "request": {
+      "assessment_id": "deca0001-4123-4fdb-8f6e-0123456789ab",
+      "setup": {
+        "url": "https://git.example.test/team/sample.git",
+        "revision": "a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4",
+        "config": {
+          "source": "repository"
+        },
+        "target_id": "api",
+        "selection": {
+          "profile": "custom",
+          "include": {
+            "categories": [
+              "REL"
+            ],
+            "ids": [
+              "REL-001"
+            ]
+          },
+          "exclude": {
+            "ids": [
+              "REL-002"
+            ]
+          }
+        }
+      },
+      "catalog_version": "sample-1",
+      "native_acknowledged": true
+    },
+    "response": {
+      "assessment_id": "deca0001-4123-4fdb-8f6e-0123456789ab",
+      "state": "QUEUED",
+      "baseline": [],
+      "completed": 0,
+      "total": 1,
+      "logs": [],
+      "truncated": false,
+      "expires_at": "2026-12-13T21:00:00Z",
+      "report": "pending",
+      "sequence": 0
+    }
+  },
+  {
+    "operation": "launch",
+    "status": 200,
+    "request": {
+      "assessment_id": "deca0001-4123-4fdb-8f6e-0123456789ab",
+      "setup": {
+        "url": "https://git.example.test/team/sample.git",
+        "revision": "a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4",
+        "config": {
+          "source": "repository"
+        },
+        "target_id": "api",
+        "selection": {
+          "profile": "custom",
+          "include": {
+            "categories": [
+              "REL"
+            ],
+            "ids": [
+              "REL-001"
+            ]
+          },
+          "exclude": {
+            "ids": [
+              "REL-002"
+            ]
+          }
+        }
+      },
+      "catalog_version": "sample-1",
+      "native_acknowledged": true
+    },
+    "response": {
+      "assessment_id": "deca0001-4123-4fdb-8f6e-0123456789ab",
+      "state": "RUNNING",
+      "baseline": [
+        {
+          "name": "vet",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        },
+        {
+          "name": "unit",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        }
+      ],
+      "completed": 0,
+      "total": 1,
+      "logs": [
+        {
+          "level": "info",
+          "message": "Target [masked] prepared"
+        }
+      ],
+      "truncated": true,
+      "expires_at": "2026-12-13T21:00:00Z",
+      "report": "pending",
+      "sequence": 8,
+      "current_scenario": "REL-001",
+      "current_gate": "vet"
+    }
+  },
+  {
+    "operation": "launch",
+    "status": 409,
+    "request": {
+      "assessment_id": "deca0001-4123-4fdb-8f6e-0123456789ab",
+      "setup": {
+        "url": "https://git.example.test/team/sample.git",
+        "revision": "a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4",
+        "config": {
+          "source": "explicit",
+          "yaml": "version: 1"
+        },
+        "target_id": "api",
+        "selection": {
+          "profile": "custom",
+          "include": {
+            "categories": [
+              "REL"
+            ],
+            "ids": [
+              "REL-001"
+            ]
+          },
+          "exclude": {
+            "ids": [
+              "REL-002"
+            ]
+          }
+        }
+      },
+      "catalog_version": "sample-1",
+      "native_acknowledged": true
+    },
+    "response": {
+      "code": "STALE_SETUP"
+    }
+  },
+  {
+    "operation": "launch",
+    "status": 409,
+    "request": {
+      "assessment_id": "deca0001-4123-4fdb-8f6e-0123456789ab",
+      "setup": {
+        "url": "https://git.example.test/team/sample.git",
+        "revision": "a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4",
+        "config": {
+          "source": "repository"
+        },
+        "target_id": "api",
+        "selection": {
+          "profile": "custom",
+          "include": {
+            "categories": [
+              "REL"
+            ],
+            "ids": [
+              "REL-001"
+            ]
+          },
+          "exclude": {
+            "ids": [
+              "REL-002"
+            ]
+          }
+        }
+      },
+      "catalog_version": "sample-1",
+      "native_acknowledged": true
+    },
+    "response": {
+      "code": "STALE_SETUP"
+    }
+  },
+  {
+    "operation": "launch",
+    "status": 429,
+    "request": {
+      "assessment_id": "deca0001-4123-4fdb-8f6e-0123456789ab",
+      "setup": {
+        "url": "https://git.example.test/team/sample.git",
+        "revision": "a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4",
+        "config": {
+          "source": "repository"
+        },
+        "target_id": "api",
+        "selection": {
+          "profile": "custom",
+          "include": {
+            "categories": [
+              "REL"
+            ],
+            "ids": [
+              "REL-001"
+            ]
+          },
+          "exclude": {
+            "ids": [
+              "REL-002"
+            ]
+          }
+        }
+      },
+      "catalog_version": "sample-1",
+      "native_acknowledged": true
+    },
+    "response": {
+      "code": "QUEUE_FULL"
+    }
+  },
+  {
+    "operation": "launch",
+    "status": 422,
+    "request": {
+      "assessment_id": "deca0001-4123-4fdb-8f6e-0123456789ab",
+      "setup": {
+        "url": "https://git.example.test/team/sample.git",
+        "revision": "a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4",
+        "config": {
+          "source": "repository"
+        },
+        "target_id": "api",
+        "selection": {
+          "profile": "custom",
+          "include": {
+            "categories": [
+              "REL"
+            ],
+            "ids": [
+              "REL-001"
+            ]
+          },
+          "exclude": {
+            "ids": [
+              "REL-002"
+            ]
+          }
+        }
+      },
+      "catalog_version": "sample-1",
+      "native_acknowledged": true
+    },
+    "response": {
+      "code": "AMBIGUOUS_TARGET"
+    }
+  },
+  {
+    "operation": "status",
+    "status": 200,
+    "response": {
+      "assessment_id": "deca0001-4123-4fdb-8f6e-0123456789ab",
+      "state": "QUEUED",
+      "baseline": [],
+      "completed": 0,
+      "total": 1,
+      "logs": [],
+      "truncated": false,
+      "expires_at": "2026-12-13T21:00:00Z",
+      "report": "pending",
+      "sequence": 0
+    }
+  },
+  {
+    "operation": "status",
+    "status": 200,
+    "response": {
+      "assessment_id": "deca0001-4123-4fdb-8f6e-0123456789ab",
+      "state": "PREPARING",
+      "baseline": [],
+      "completed": 0,
+      "total": 1,
+      "logs": [],
+      "truncated": false,
+      "expires_at": "2026-12-13T21:00:00Z",
+      "report": "pending",
+      "sequence": 1
+    }
+  },
+  {
+    "operation": "status",
+    "status": 200,
+    "response": {
+      "assessment_id": "deca0001-4123-4fdb-8f6e-0123456789ab",
+      "state": "BASELINE",
+      "baseline": [],
+      "completed": 0,
+      "total": 1,
+      "logs": [],
+      "truncated": false,
+      "expires_at": "2026-12-13T21:00:00Z",
+      "report": "pending",
+      "sequence": 2
+    }
+  },
+  {
+    "operation": "status",
+    "status": 200,
+    "response": {
+      "assessment_id": "deca0001-4123-4fdb-8f6e-0123456789ab",
+      "state": "RUNNING",
+      "baseline": [
+        {
+          "name": "vet",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        },
+        {
+          "name": "unit",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        }
+      ],
+      "completed": 0,
+      "total": 1,
+      "logs": [
+        {
+          "level": "info",
+          "message": "Target [masked] prepared"
+        }
+      ],
+      "truncated": true,
+      "expires_at": "2026-12-13T21:00:00Z",
+      "report": "pending",
+      "sequence": 8,
+      "current_scenario": "REL-001",
+      "current_gate": "vet"
+    }
+  },
+  {
+    "operation": "status",
+    "status": 200,
+    "response": {
+      "assessment_id": "deca0001-4123-4fdb-8f6e-0123456789ab",
+      "state": "FINALIZING",
+      "baseline": [
+        {
+          "name": "vet",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        },
+        {
+          "name": "unit",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        }
+      ],
+      "completed": 1,
+      "total": 1,
+      "logs": [],
+      "truncated": false,
+      "expires_at": "2026-12-13T21:00:00Z",
+      "report": "pending",
+      "sequence": 13
+    }
+  },
+  {
+    "operation": "status",
+    "status": 200,
+    "response": {
+      "assessment_id": "deca0001-4123-4fdb-8f6e-0123456789ab",
+      "state": "COMPLETED",
+      "baseline": [
+        {
+          "name": "vet",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        },
+        {
+          "name": "unit",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        }
+      ],
+      "completed": 1,
+      "total": 1,
+      "logs": [],
+      "truncated": false,
+      "expires_at": "2026-12-13T21:00:00Z",
+      "report": "available",
+      "sequence": 14
+    }
+  },
+  {
+    "operation": "status",
+    "status": 200,
+    "response": {
+      "assessment_id": "deca0001-4123-4fdb-8f6e-0123456789ab",
+      "state": "BASELINE_FAILED",
+      "baseline": [
+        {
+          "name": "vet",
+          "executable": "go",
+          "exit_code": 1,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": false,
+          "blocking": false,
+          "findings": 0
+        },
+        {
+          "name": "unit",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        }
+      ],
+      "completed": 0,
+      "total": 1,
+      "logs": [],
+      "truncated": false,
+      "expires_at": "2026-12-13T21:00:00Z",
+      "report": "unavailable",
+      "sequence": 4
+    }
+  },
+  {
+    "operation": "status",
+    "status": 200,
+    "response": {
+      "assessment_id": "deca0001-4123-4fdb-8f6e-0123456789ab",
+      "state": "FAILED",
+      "baseline": [],
+      "completed": 0,
+      "total": 1,
+      "logs": [],
+      "truncated": false,
+      "expires_at": "2026-12-13T21:00:00Z",
+      "report": "unavailable",
+      "sequence": 2
+    }
+  },
+  {
+    "operation": "status",
+    "status": 200,
+    "response": {
+      "assessment_id": "deca0001-4123-4fdb-8f6e-0123456789ab",
+      "state": "CANCELLED",
+      "baseline": [
+        {
+          "name": "vet",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        },
+        {
+          "name": "unit",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        }
+      ],
+      "completed": 0,
+      "total": 1,
+      "logs": [],
+      "truncated": false,
+      "expires_at": "2026-12-13T21:00:00Z",
+      "report": "available",
+      "sequence": 11
+    }
+  },
+  {
+    "operation": "status",
+    "status": 200,
+    "response": {
+      "assessment_id": "deca0001-4123-4fdb-8f6e-0123456789ab",
+      "state": "TIMEOUT",
+      "baseline": [
+        {
+          "name": "vet",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        },
+        {
+          "name": "unit",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        }
+      ],
+      "completed": 0,
+      "total": 1,
+      "logs": [],
+      "truncated": false,
+      "expires_at": "2026-12-13T21:00:00Z",
+      "report": "unavailable",
+      "sequence": 6
+    }
+  },
+  {
+    "operation": "cancel",
+    "status": 202,
+    "response": {
+      "assessment_id": "deca0001-4123-4fdb-8f6e-0123456789ab",
+      "state": "RUNNING",
+      "baseline": [
+        {
+          "name": "vet",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        },
+        {
+          "name": "unit",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        }
+      ],
+      "completed": 0,
+      "total": 1,
+      "logs": [
+        {
+          "level": "info",
+          "message": "Target [masked] prepared"
+        }
+      ],
+      "truncated": true,
+      "expires_at": "2026-12-13T21:00:00Z",
+      "report": "pending",
+      "sequence": 8,
+      "current_scenario": "REL-001",
+      "current_gate": "vet"
+    }
+  },
+  {
+    "operation": "cancel",
+    "status": 200,
+    "response": {
+      "assessment_id": "deca0001-4123-4fdb-8f6e-0123456789ab",
+      "state": "COMPLETED",
+      "baseline": [
+        {
+          "name": "vet",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        },
+        {
+          "name": "unit",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        }
+      ],
+      "completed": 1,
+      "total": 1,
+      "logs": [],
+      "truncated": false,
+      "expires_at": "2026-12-13T21:00:00Z",
+      "report": "available",
+      "sequence": 14
+    }
+  },
+  {
+    "operation": "cancel",
+    "status": 404,
+    "response": {
+      "code": "NOT_FOUND"
+    }
+  },
+  {
+    "operation": "status",
+    "status": 401,
+    "response": {
+      "code": "SESSION_UNAVAILABLE"
+    }
+  },
+  {
+    "operation": "status",
+    "status": 404,
+    "response": {
+      "code": "NOT_FOUND"
+    }
+  },
+  {
+    "operation": "status",
+    "status": 503,
+    "response": {
+      "code": "SERVICE_UNAVAILABLE"
+    }
+  },
+  {
+    "operation": "status",
+    "status": 400,
+    "response": {
+      "code": "BAD_REQUEST"
+    }
+  }
+]
