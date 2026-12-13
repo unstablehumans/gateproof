@@ -47,7 +47,7 @@
 ## 8. Localization foundation
 
 - [x] 8.1 Implement the translator over embedded `en`/`ru` YAML bundles with stable dotted keys. Verify: unit tests for both locales resolving every shipped key and missing non-default keys falling back to English.
-- [ ] 8.2 Implement locale resolution (explicit choice, English default; the configuration step lands with change 02). Verify: unit tests for explicit-choice-wins and English default; a test asserting verdict names and scenario identifiers stay untranslated in Russian output.
+- [x] 8.2 Implement locale resolution (explicit choice, English default; the configuration step lands with change 02). Verify: unit tests for explicit-choice-wins and English default; a test asserting verdict names and scenario identifiers stay untranslated in Russian output.
 
 ## 9. Composition root and architecture enforcement
 

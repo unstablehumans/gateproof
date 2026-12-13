@@ -1,2 +1,3 @@
 cli.root.short: Оценка quality gates через детерминированную инъекцию дефектов
 cli.version.short: Вывести версии движка и каталога GateProof
+progress.scenario.completed: 'Сценарий %s завершён, вердикт: %s'
