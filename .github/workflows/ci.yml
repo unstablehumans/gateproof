@@ -1,10 +1,29 @@
-name: CI
+name: Go CI
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
+    paths: &go-paths
+      - "**.go"
+      - "!.agents/**"
+      - "!openspec/**"
+      - "!docs/product/**"
+      - "!web/**"
+      - "!api/**"
+      # Include embedded files, golden fixtures and other package data.
+      - "cmd/**"
+      - "internal/**"
+      - "go.mod"
+      - "go.sum"
+      - "go.work"
+      - "go.work.sum"
+      - ".golangci.yml"
+      - ".github/workflows/ci.yml"
+      # Read by the architecture and configuration tests.
+      - "docs/developer/architecture.md"
+      - "docs/developer/configuration.yaml"
+  push:
+    branches: [main]
+    paths: *go-paths
 
 permissions:
   contents: read
@@ -17,23 +36,17 @@ jobs:
         uses: actions/checkout@v5
         with:
           persist-credentials: false
-          fetch-depth: 0
 
       - name: Set up Go
         uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
 
-      - name: Install pinned tools
-        run: |
-          go install tool
-          go generate ./internal/bootstrap
+      - name: Install pinned golangci-lint
+        run: go install tool
 
       - name: Test
         run: go test -race -timeout 30s ./...
 
       - name: Lint
         run: golangci-lint run
-
-      - name: Detect secrets
-        run: gitleaks detect

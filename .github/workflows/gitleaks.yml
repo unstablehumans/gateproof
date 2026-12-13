@@ -1,0 +1,29 @@
+name: Gitleaks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: internal/bootstrap/bootstrap.go
+
+      - name: Install pinned Gitleaks
+        run: go generate ./internal/bootstrap
+
+      - name: Detect secrets
+        run: gitleaks detect --redact
