@@ -2,11 +2,12 @@ package workspace
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/unstablehumans/gateproof/internal/language"
+	"github.com/unstablehumans/gateproof/internal/execution"
 )
 
 func TestCreatePrivateIndependentCopies(t *testing.T) {
@@ -84,7 +85,6 @@ func TestRejectsUnsafeEntries(t *testing.T) {
 			t.Fatalf("accepted unsafe paths: %v", files)
 		}
 	}
-	_ = (*language.Workspace)(nil)
 }
 
 func TestCreateRejectsCollisionsAndRollsBack(t *testing.T) {
@@ -207,5 +207,96 @@ func TestRejectOverlapBeforeCreatingParent(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(source, "missing")); !os.IsNotExist(err) {
 		t.Fatalf("overlap check modified source: %v", err)
+	}
+}
+
+func TestReleaseAfterCancellationAndProtectsReplacementRoot(t *testing.T) {
+	parent := t.TempDir()
+	m, err := New(parent, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := m.Create(context.Background(), map[string][]byte{"file": []byte("owned")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := m.Release(ctx, w); err != nil {
+		t.Fatalf("release after cancellation: %v", err)
+	}
+
+	w, err = m.Create(context.Background(), map[string][]byte{"file": []byte("owned")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(w.Root(), w.Root()+"-moved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(w.Root(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	sentinel := filepath.Join(w.Root(), "keep")
+	if err := os.WriteFile(sentinel, []byte("preserve"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Release(context.Background(), w); err == nil {
+		t.Fatal("released substituted root")
+	} else if !errors.Is(err, execution.ErrCleanup) {
+		t.Fatalf("cleanup error is not classifiable: %v", err)
+	}
+	got, err := os.ReadFile(sentinel) //nolint:gosec // test fixture path is controlled
+	if err != nil || string(got) != "preserve" {
+		t.Fatalf("replacement root was modified: %q, %v", got, err)
+	}
+	if err := m.Close(); err == nil {
+		t.Fatal("Close did not report substituted root")
+	} else if !errors.Is(err, execution.ErrCleanup) {
+		t.Fatalf("Close error is not classifiable: %v", err)
+	}
+}
+
+type cancelAfterFile struct {
+	context.Context
+	parent string
+}
+
+func (c cancelAfterFile) Err() error {
+	matches, _ := filepath.Glob(filepath.Join(c.parent, "workspace-*", "first"))
+	if len(matches) > 0 {
+		return context.Canceled
+	}
+	return nil
+}
+func TestRollbackDuringCopy(t *testing.T) {
+	parent := t.TempDir()
+	m, err := New(parent, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := m.Create(cancelAfterFile{t.Context(), parent}, map[string][]byte{"first": {1}, "second": {2}})
+	entries, readErr := os.ReadDir(parent)
+	if readErr != nil || len(entries) != 0 || w != nil || !errors.Is(err, context.Canceled) {
+		t.Fatalf("partial copy: %v %v %v", entries, err, readErr)
+	}
+}
+func TestReleaseLeavesExternalTarget(t *testing.T) {
+	m, err := New(t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := m.Create(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	external := t.TempDir()
+	if err := os.Symlink(external, filepath.Join(w.Root(), "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Release(t.Context(), w); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(external); err != nil {
+		t.Fatal(err)
 	}
 }

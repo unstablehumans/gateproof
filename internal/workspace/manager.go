@@ -12,14 +12,20 @@ import (
 	"sync"
 
 	"github.com/unstablehumans/gateproof/internal/domain"
+	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/language"
 )
+
+type allocation struct {
+	path     string
+	identity os.FileInfo
+}
 
 // Manager owns all workspaces it issues.
 type Manager struct {
 	mu       sync.Mutex
 	parent   string
-	owned    map[*language.Workspace]string
+	owned    map[*language.Workspace]allocation
 	released map[*language.Workspace]struct{}
 }
 
@@ -57,7 +63,7 @@ func New(parent, source string) (*Manager, error) {
 	if err != nil {
 		return nil, fmt.Errorf("workspace: resolve parent: %w", err)
 	}
-	return &Manager{parent: resolvedParent, owned: map[*language.Workspace]string{}, released: map[*language.Workspace]struct{}{}}, nil
+	return &Manager{parent: resolvedParent, owned: map[*language.Workspace]allocation{}, released: map[*language.Workspace]struct{}{}}, nil
 }
 
 // Create creates a new private workspace containing an independent copy of files.
@@ -77,12 +83,21 @@ func (m *Manager) Create(ctx context.Context, files map[string][]byte) (*languag
 	if err != nil {
 		return nil, fmt.Errorf("workspace: allocate: %w", err)
 	}
+	identity, err := os.Lstat(dir)
+	if err != nil {
+		return nil, cleanupFailure(fmt.Errorf("workspace: inspect allocation: %w", err), dir)
+	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		_ = os.RemoveAll(dir)
-		return nil, fmt.Errorf("workspace: open root: %w", err)
+		return nil, errors.Join(err, removeAllocation(dir, identity))
 	}
-	cleanup := func(e error) (*language.Workspace, error) { _ = root.Close(); _ = os.RemoveAll(dir); return nil, e }
+	cleanup := func(e error) (*language.Workspace, error) {
+		closeErr := root.Close()
+		if closeErr != nil {
+			e = errors.Join(e, execution.ErrCleanup, closeErr)
+		}
+		return nil, errors.Join(e, removeAllocation(dir, identity))
+	}
 	for _, name := range keys {
 		if err := ctx.Err(); err != nil {
 			return cleanup(err)
@@ -106,31 +121,29 @@ func (m *Manager) Create(ctx context.Context, files map[string][]byte) (*languag
 			return cleanup(fmt.Errorf("workspace: close file %q: %w", name, closeErr))
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return cleanup(err)
+	}
 	if err := root.Close(); err != nil {
-		_ = os.RemoveAll(dir)
-		return nil, fmt.Errorf("workspace: close root: %w", err)
+		return nil, errors.Join(fmt.Errorf("workspace: close root: %w", err), removeAllocation(dir, identity))
 	}
 	w, err := language.OpenWorkspace(dir)
 	if err != nil {
-		_ = os.RemoveAll(dir)
-		return nil, err
+		return nil, errors.Join(err, removeAllocation(dir, identity))
 	}
 	m.mu.Lock()
-	m.owned[w] = dir
+	m.owned[w] = allocation{path: dir, identity: identity}
 	m.mu.Unlock()
 	return w, nil
 }
 
 // Release removes a workspace issued by this manager. Releasing it repeatedly is safe.
-func (m *Manager) Release(ctx context.Context, w *language.Workspace) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
+func (m *Manager) Release(_ context.Context, w *language.Workspace) error {
 	if w == nil {
 		return errors.New("workspace: nil handle")
 	}
 	m.mu.Lock()
-	dir, ok := m.owned[w]
+	allocation, ok := m.owned[w]
 	_, released := m.released[w]
 	m.mu.Unlock()
 	if !ok {
@@ -139,8 +152,8 @@ func (m *Manager) Release(ctx context.Context, w *language.Workspace) error {
 		}
 		return errors.New("workspace: foreign handle")
 	}
-	if err := os.RemoveAll(dir); err != nil {
-		return fmt.Errorf("workspace: remove allocation: %w", err)
+	if err := removeAllocation(allocation.path, allocation.identity); err != nil {
+		return err
 	}
 	m.mu.Lock()
 	delete(m.owned, w)
@@ -152,15 +165,15 @@ func (m *Manager) Release(ctx context.Context, w *language.Workspace) error {
 // Close retries removal of all allocations still owned by the manager.
 func (m *Manager) Close() error {
 	m.mu.Lock()
-	owned := make(map[*language.Workspace]string, len(m.owned))
-	for w, p := range m.owned {
-		owned[w] = p
+	owned := make(map[*language.Workspace]allocation, len(m.owned))
+	for w, item := range m.owned {
+		owned[w] = item
 	}
 	m.mu.Unlock()
 	var errs []error
-	for w, p := range owned {
-		if err := os.RemoveAll(p); err != nil {
-			errs = append(errs, fmt.Errorf("workspace: cleanup %s: %w", filepath.Base(p), err))
+	for w, item := range owned {
+		if err := removeAllocation(item.path, item.identity); err != nil {
+			errs = append(errs, err)
 			continue
 		}
 		m.mu.Lock()
@@ -203,4 +216,25 @@ func resolveFuture(path string) (string, error) {
 		resolved = filepath.Join(resolved, missing[i])
 	}
 	return resolved, nil
+}
+
+func removeAllocation(path string, identity os.FileInfo) error {
+	current, err := os.Lstat(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return cleanupFailure(fmt.Errorf("workspace: inspect allocation: %w", err), path)
+	}
+	if identity == nil || !os.SameFile(identity, current) {
+		return cleanupFailure(errors.New("workspace: allocation identity changed"), path)
+	}
+	if err := os.RemoveAll(path); err != nil {
+		return cleanupFailure(fmt.Errorf("workspace: remove allocation: %w", err), path)
+	}
+	return nil
+}
+
+func cleanupFailure(err error, path string) error {
+	return fmt.Errorf("%w: workspace cleanup %s: %w", execution.ErrCleanup, filepath.Base(path), err)
 }
