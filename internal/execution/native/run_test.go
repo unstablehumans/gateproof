@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -80,5 +81,33 @@ func TestInvocationLimits(t *testing.T) {
 	r.OutputBytes = 0
 	if got := e.Run(t.Context(), r); !errors.Is(got.Err, execution.ErrDenied) {
 		t.Fatal(got.Err)
+	}
+}
+
+func TestSafeInterruptionDiagnostics(t *testing.T) {
+	const marker = "synthetic-private-value"
+	t.Setenv("HOST_TOKEN", marker)
+	e, r := captureFixture(t, "exact")
+	e.Policy.Commands[0].Arguments = append(e.Policy.Commands[0].Arguments, marker)
+	r.Arguments = e.Policy.Commands[0].Arguments
+	var log strings.Builder
+	e.Policy.Warn = func(message string) error { log.WriteString(message); return nil }
+	ctx, cancel := context.WithCancelCause(t.Context())
+	cancel(errors.New(marker))
+	got := e.Run(ctx, r)
+	if !errors.Is(got.Err, context.Canceled) || strings.Contains(got.Err.Error(), marker) {
+		t.Fatalf("unsafe cause: %v", got.Err)
+	}
+	r.OutputBytes = 1
+	got = e.Run(t.Context(), r)
+	if !errors.Is(got.Err, execution.ErrOverflow) || strings.Contains(got.Err.Error(), marker) || strings.Contains(log.String(), marker) || strings.Contains(log.String(), "three") {
+		t.Fatal("diagnostics include private data")
+	}
+}
+
+func TestShutdownFailureIsBounded(t *testing.T) {
+	// Simulate a process group that outlives the cleanup deadline.
+	if err := verifyShutdown(syscall.Getpgrp(), time.Now().Add(-time.Second), nil); err != execution.ErrCleanup {
+		t.Fatal("still-live group reported stopped")
 	}
 }

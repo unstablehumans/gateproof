@@ -40,7 +40,20 @@ func (s *stream) Write(p []byte) (int, error) {
 
 func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.Outcome) {
 	started := time.Now()
-	defer func() { out.Duration = time.Since(started) }()
+	parent := ctx
+	defer func() {
+		out.Duration = time.Since(started)
+		// A caller-provided cancellation cause may contain private data.
+		if err := parent.Err(); err != nil {
+			if errors.Is(context.Cause(parent), context.DeadlineExceeded) {
+				err = context.DeadlineExceeded
+			}
+			if errors.Is(out.Err, execution.ErrCleanup) {
+				err = errors.Join(err, execution.ErrCleanup)
+			}
+			out.Err = err
+		}
+	}()
 	out.ExitCode = -1
 	if ctx.Err() != nil {
 		out.Err = context.Cause(ctx)

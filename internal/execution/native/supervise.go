@@ -68,8 +68,8 @@ func supervise(ctx context.Context, cmd *exec.Cmd, stdout, stderr io.Writer) (in
 			return -1, errors.Join(cause, execution.ErrCleanup)
 		}
 	}
-	if groupErr != nil || !groupStopped(cmd.Process.Pid, deadline) {
-		cause = errors.Join(cause, execution.ErrCleanup)
+	if err := verifyShutdown(cmd.Process.Pid, deadline, groupErr); err != nil {
+		cause = errors.Join(cause, err)
 	}
 	timer := time.NewTimer(time.Until(deadline))
 	defer timer.Stop()
@@ -93,4 +93,11 @@ func supervise(ctx context.Context, cmd *exec.Cmd, stdout, stderr io.Writer) (in
 		return -1, execution.ErrSignal
 	}
 	return cmd.ProcessState.ExitCode(), nil
+}
+
+func verifyShutdown(pid int, deadline time.Time, stopErr error) error {
+	if stopErr != nil || !groupStopped(pid, deadline) {
+		return execution.ErrCleanup
+	}
+	return nil
 }

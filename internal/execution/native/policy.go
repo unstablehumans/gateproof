@@ -2,7 +2,6 @@
 package native
 
 import (
-	"github.com/unstablehumans/gateproof/internal/workspace"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/i18n"
+	"github.com/unstablehumans/gateproof/internal/workspace"
 )
 
 // Command binds one exact argument vector to a caller-approved host binary.
