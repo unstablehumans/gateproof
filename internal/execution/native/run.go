@@ -1,0 +1,84 @@
+package native
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"sync"
+	"time"
+
+	"github.com/unstablehumans/gateproof/internal/execution"
+)
+
+// capture shares a single budget across two independently drained pipes.
+type capture struct {
+	mu        sync.Mutex
+	remaining int64
+	cancel    context.CancelCauseFunc
+}
+
+type stream struct {
+	capture *capture
+	data    bytes.Buffer
+}
+
+func (s *stream) Write(p []byte) (int, error) {
+	b := s.capture
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	n := min(int64(len(p)), b.remaining)
+	s.data.Write(p[:n])
+	b.remaining -= n
+	if n < int64(len(p)) {
+		b.cancel(execution.ErrOverflow)
+	}
+	// Continue draining until supervision has stopped the process.
+	return len(p), nil
+}
+
+func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.Outcome) {
+	started := time.Now()
+	defer func() { out.Duration = time.Since(started) }()
+	out.ExitCode = -1
+	if ctx.Err() != nil {
+		out.Err = context.Cause(ctx)
+		return
+	}
+	if r.OutputBytes <= 0 || r.Timeout <= 0 || e.Scratch == "" {
+		out.Err = execution.ErrDenied
+		return
+	}
+	approved, err := e.authorize(r)
+	if err != nil {
+		out.Err = err
+		return
+	}
+	out.Version = approved.Version
+	ctx, stop := context.WithTimeoutCause(ctx, r.Timeout, execution.ErrTimeout)
+	defer stop()
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	scratch, err := os.MkdirTemp(e.Scratch, "command-")
+	if err != nil {
+		out.Err = execution.ErrStart
+		return
+	}
+	defer func() {
+		if os.RemoveAll(scratch) != nil {
+			out.Err = errors.Join(out.Err, execution.ErrCleanup)
+		}
+	}()
+	cmd, err := command(ctx, r, approved, scratch)
+	if err != nil {
+		out.Err = err
+		return
+	}
+	budget := &capture{remaining: r.OutputBytes, cancel: cancel}
+	stdout, stderr := &stream{capture: budget}, &stream{capture: budget}
+	out.ExitCode, out.Err = supervise(ctx, cmd, stdout, stderr)
+	budget.mu.Lock()
+	out.Stdout, out.Stderr = stdout.data.String(), stderr.data.String()
+	budget.mu.Unlock()
+	return
+}
