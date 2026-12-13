@@ -18,7 +18,7 @@ and rerun affected checks. Use synthetic data only.
 - [ ] 2.2 Verify failure handling at each step. Cover bad requests, denial, unsupported language, unavailable service, malformed responses, transport errors and explicit retry without leaking input or error payloads.
 - [ ] 2.3 Render and test full resolved revisions, both configuration indicators and target identities. Verify exact language matching, new capability IDs, empty results, duplicate IDs across languages, unsupported and mixed candidates.
 - [ ] 2.4 Test and implement one explicit selection, replacement and invalidation on either field edit or reinspection. Verify selection and preference changes issue no requests.
-- [ ] 2.5 Exercise deferred responses, expiry during and after inspection, invalid deadlines, 401, hidden tabs, navigation, reload and browser page restoration. Verify aborts, clearing and no late updates or automatic bootstrap.
+- [ ] 2.5 Exercise expiry during and after inspection, invalid deadlines, hidden tabs, navigation, reload and browser page restoration. Test capabilities and inspection HTTP 401 with valid errors, malformed JSON, unexpected Content-Type and invalid error structures. Verify current 401 responses clear the draft and abort without automatic bootstrap, while superseded responses including 401 leave newer drafts untouched.
 - [ ] 2.6 Run browser integration against W04 with public, pre-approved private and missing-configuration examples, supported refs, denial and unsupported language. Check synthetic sensitive markers, hostile labels, requests, history, storage and logs.
 
 ## 3. Preview and documentation in the same PR

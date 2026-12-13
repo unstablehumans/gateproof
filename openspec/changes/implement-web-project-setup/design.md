@@ -65,16 +65,23 @@ Cancellation alone cannot prevent an already resolved promise from
 publishing stale data.
 
 Keep the session deadline running across edits and failures. Recheck on
-visibility changes and before using protected data. At expiry or HTTP 401,
-abort work, clear all inputs and derived state and explain the need to
+visibility changes and before using protected data. At expiry or access
+loss, abort work, clear all inputs and derived state and explain the need to
 start again explicitly. Never silently retry or end the shared session on
 navigation. Clear the draft on unmount and synchronously on page hide,
 including before browser cache restoration. Return to empty setup on
 restoration. W08 owns recovery of actual assessments.
 
+For capabilities and inspection, first confirm the failure belongs to the
+current attempt and session. A late 401 cannot erase a newer draft. Check
+`ApiFailure.status` before the error code. HTTP 401 means access loss even
+when W03 reports `INVALID_RESPONSE` for malformed JSON, an unexpected
+content type or an invalid error structure. Test through the real W03
+client and keep the shared client and transport unchanged.
+
 Use the client's safe codes and localized copy. Distinguish bad input,
 policy denial, unsupported language, unavailable service and lost session.
-Treat malformed responses, unknown errors and transport failures as a
+Treat other malformed responses, unknown errors and transport failures as a
 generic error. Preserve editable fields for correction on recoverable
 failures. Never render raw diagnostics, exceptions, HTML or server markup.
 Keep drafts and responses in memory only, outside logs and history.

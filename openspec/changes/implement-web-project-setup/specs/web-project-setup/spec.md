@@ -73,7 +73,8 @@ Selection SHALL remain a draft pending subsequent configuration review.
 Inspection data and selection SHALL belong only to the current source,
 request and session. The UI SHALL clear obsolete results immediately
 and SHALL prevent delayed responses from restoring them. It SHALL
-stop protected work and clear the draft on access loss.
+stop protected work and clear the draft on access loss. HTTP 401 on a
+current protected request SHALL take precedence over response format errors.
 
 #### Scenario: Edit or inspect again
 - **WHEN** the user edits either field or submits another inspection after receiving results
@@ -81,11 +82,11 @@ stop protected work and clear the draft on access loss.
 - **AND** reverting an edit does not restore the old inspection
 
 #### Scenario: A superseded response arrives
-- **WHEN** a previous request completes after an edit, replacement request or departure from setup
+- **WHEN** a previous request completes, even with HTTP 401, after an edit, replacement request or departure from setup
 - **THEN** it cannot update the current view, trigger another request or restore a selection
 
 #### Scenario: Access ends
-- **WHEN** the session deadline passes or a protected operation returns 401
+- **WHEN** the session deadline passes or the current capabilities or inspection request returns HTTP 401, even with malformed JSON, an unexpected content type or an invalid error structure
 - **THEN** source fields, capabilities, results and selection are cleared and a localized session message appears
 - **AND** no session is silently recreated and no request is replayed
 
@@ -108,7 +109,7 @@ in errors.
 - **AND** the user can correct the source and explicitly submit again
 
 #### Scenario: Service or response failure
-- **WHEN** any setup step returns SERVICE_UNAVAILABLE, a malformed response or a transport failure
+- **WHEN** a current setup step fails with SERVICE_UNAVAILABLE, a malformed response or a transport error without loss of access
 - **THEN** the UI stops the sequence, distinguishes temporary unavailability from a generic failure and offers a manual retry
 - **AND** no result or automatic retry appears
 
