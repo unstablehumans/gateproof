@@ -238,3 +238,24 @@ an earlier release failure. Callers must invoke `Close` during assessment
 finalization. The engine's per-gate snapshot helper delegates reads to
 `workspace.Files`, then asks the manager for a fresh workspace, preserving
 baseline, scenario and per-gate isolation.
+
+## Native gate inputs
+
+`gates.Runner` submits the exact prepared scope, executable, arguments and
+limits to the executor. A normal nonzero exit is interpreted through
+declared success and blocking criteria. A version is recorded only when
+verified by the caller. An empty version means unknown. No extra probe runs.
+
+The adapter receives only the declared stream in its original channel,
+or both channels for `both`. A `{file: report.json}` source under
+`services/api` must be absent before launch. The runner reads the newly
+created regular file under that directory only after process cleanup,
+rejecting symlinks, hard links and special files. It supplies report bytes
+in the first parser input and leaves the second empty. The result retains
+the original stdout and stderr separately.
+
+Six bytes of console output leave four bytes for a report under a ten-byte
+limit. A five-byte report causes overflow and skips parsing. Execution and
+adapter errors leave the result incomplete, with a safe cause and no usable
+findings. The recording adapter and controlled process tests in
+`internal/gates` exercise these cases.
