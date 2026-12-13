@@ -12,8 +12,8 @@ credentials: synthetic secret-shaped strings only.
 
 ## 2. Documentation
 
-- [ ] 2.1 Update the documented selection rules: the architecture notes lose the capture-abort paragraph and state instead that committed content is project material — configured secret-scanning gates (gitleaks, gosec) report secrets, and GateProof must not fail on them. Check the documented example against the shipped tests.
-- [ ] 2.2 Note the behavior change in the scan usage documentation: a repository containing committed secrets is assessed as committed, and a configured secret-scanning gate is the recommended mechanism to surface them.
+- [x] 2.1 Update the documented selection rules: the architecture notes lose the capture-abort paragraph and state instead that committed content is project material — configured secret-scanning gates (gitleaks, gosec) report secrets, and GateProof must not fail on them. Check the documented example against the shipped tests.
+- [x] 2.2 Note the behavior change in the scan usage documentation: a repository containing committed secrets is assessed as committed, and a configured secret-scanning gate is the recommended mechanism to surface them.
 
 ## 3. Cross-package verification
 
