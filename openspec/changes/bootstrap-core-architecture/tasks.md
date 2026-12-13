@@ -28,7 +28,7 @@
 
 ## 5. Mutation engine
 
-- [ ] 5.1 Implement mutation application as ordered add-only file operations. Verify: failing-then-passing unit tests for new files created, existing target rejected with unchanged file, and path escaping the workspace rejected with a containment error.
+- [x] 5.1 Implement mutation application as ordered add-only file operations. Verify: failing-then-passing unit tests for new files created, existing target rejected with unchanged file, and path escaping the workspace rejected with a containment error.
 - [ ] 5.2 Implement deterministic template rendering with golden files. Verify: golden-file test — the same implementation rendered twice into identical workspaces produces byte-identical file sets and contents.
 - [ ] 5.3 Implement the synthetic-secrets helper (fixed per-scenario marker values, no derivation from real material) and the mutation validation result mapping. Verify: unit tests that secret-like values are synthetic markers, and failed validation maps to INVALID, never MISSED (using a `testlang`-based fake).
 
