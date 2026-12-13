@@ -1,0 +1,317 @@
+[
+  {
+    "operation": "catalog",
+    "status": 200,
+    "response": {
+      "catalog_version": "sample-1",
+      "profiles": [
+        "standard",
+        "extended",
+        "custom"
+      ],
+      "categories": [
+        "REL"
+      ],
+      "scenarios": [
+        {
+          "id": "REL-001",
+          "version": "1",
+          "category": "REL",
+          "severity": "high",
+          "description": {
+            "en": "Ignored error",
+            "ru": "Игнорирование ошибки"
+          },
+          "recommendations": {
+            "en": "Check the returned error.",
+            "ru": "Проверяйте возвращаемую ошибку."
+          },
+          "optional": false,
+          "languages": [
+            "go"
+          ],
+          "applicability": {
+            "en": "Go module",
+            "ru": "Модуль Go"
+          }
+        },
+        {
+          "id": "REL-002",
+          "version": "1",
+          "category": "REL",
+          "severity": "high",
+          "description": {
+            "en": "Missing HTTP timeout",
+            "ru": "Нет тайм-аута HTTP"
+          },
+          "recommendations": {
+            "en": "Set a timeout.",
+            "ru": "Укажите тайм-аут."
+          },
+          "optional": false,
+          "languages": [
+            "go"
+          ],
+          "applicability": {
+            "en": "Go module",
+            "ru": "Модуль Go"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "operation": "inspect",
+    "status": 200,
+    "request": {
+      "url": "https://git.example.test/team/sample.git",
+      "ref": "main"
+    },
+    "response": {
+      "revision": "a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4",
+      "targets": [
+        {
+          "id": "api",
+          "language": "go",
+          "path": "services/api",
+          "metadata": {
+            "go": "1.24",
+            "toolchain": "go1.24.2"
+          }
+        },
+        {
+          "id": "worker",
+          "language": "go",
+          "path": "services/worker"
+        }
+      ],
+      "has_repository_config": true
+    }
+  },
+  {
+    "operation": "inspect",
+    "status": 200,
+    "request": {
+      "url": "https://git.example.test/private/sample",
+      "ref": "v1.0"
+    },
+    "response": {
+      "revision": "a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4",
+      "targets": [
+        {
+          "id": "api",
+          "language": "go",
+          "path": "services/api",
+          "metadata": {
+            "go": "1.24",
+            "toolchain": "go1.24.2"
+          }
+        },
+        {
+          "id": "worker",
+          "language": "go",
+          "path": "services/worker"
+        }
+      ],
+      "has_repository_config": true
+    }
+  },
+  {
+    "operation": "inspect",
+    "status": 200,
+    "request": {
+      "url": "https://git.example.test/team/sample.git",
+      "ref": "a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4"
+    },
+    "response": {
+      "revision": "a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4",
+      "targets": [
+        {
+          "id": "api",
+          "language": "go",
+          "path": "services/api",
+          "metadata": {
+            "go": "1.24",
+            "toolchain": "go1.24.2"
+          }
+        },
+        {
+          "id": "worker",
+          "language": "go",
+          "path": "services/worker"
+        }
+      ],
+      "has_repository_config": true
+    }
+  },
+  {
+    "operation": "inspect",
+    "status": 403,
+    "request": {
+      "url": "https://denied.example.test/project"
+    },
+    "response": {
+      "code": "POLICY_DENIED"
+    }
+  },
+  {
+    "operation": "template",
+    "status": 200,
+    "response": {
+      "yaml": "version: 1\n"
+    }
+  },
+  {
+    "operation": "validate",
+    "status": 200,
+    "request": {
+      "url": "https://git.example.test/team/sample.git",
+      "revision": "a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4",
+      "config": {
+        "source": "repository"
+      },
+      "target_id": "api",
+      "selection": {
+        "profile": "custom",
+        "include": {
+          "categories": [
+            "REL"
+          ],
+          "ids": [
+            "REL-001"
+          ]
+        },
+        "exclude": {
+          "ids": [
+            "REL-002"
+          ]
+        }
+      }
+    },
+    "response": {
+      "targets": [
+        {
+          "id": "api",
+          "language": "go",
+          "path": "services/api",
+          "metadata": {
+            "go": "1.24",
+            "toolchain": "go1.24.2"
+          }
+        },
+        {
+          "id": "worker",
+          "language": "go",
+          "path": "services/worker"
+        }
+      ],
+      "selection": {
+        "profile": "custom",
+        "include": {
+          "categories": [
+            "REL"
+          ],
+          "ids": [
+            "REL-001"
+          ]
+        },
+        "exclude": {
+          "ids": [
+            "REL-002"
+          ]
+        }
+      },
+      "scenario_ids": [
+        "REL-001"
+      ],
+      "gate_names": [
+        "vet",
+        "unit"
+      ],
+      "limits": {
+        "timeout_ns": 900000000000,
+        "output_bytes": 1048576
+      },
+      "catalog_version": "sample-1",
+      "target_id": "api",
+      "assessment_id": "deca0001-4123-4fdb-8f6e-0123456789ab"
+    }
+  },
+  {
+    "operation": "validate",
+    "status": 200,
+    "request": {
+      "url": "https://git.example.test/team/sample.git",
+      "revision": "a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4",
+      "config": {
+        "source": "explicit",
+        "yaml": "version: 1\nlimits:\n  timeout: 1h\n"
+      }
+    },
+    "response": {
+      "targets": [
+        {
+          "id": "api",
+          "language": "go",
+          "path": "services/api",
+          "metadata": {
+            "go": "1.24",
+            "toolchain": "go1.24.2"
+          }
+        },
+        {
+          "id": "worker",
+          "language": "go",
+          "path": "services/worker"
+        }
+      ],
+      "selection": {
+        "profile": "standard"
+      },
+      "scenario_ids": [
+        "REL-001",
+        "REL-002"
+      ],
+      "gate_names": [],
+      "limits": {
+        "timeout_ns": 900000000000,
+        "output_bytes": 1048576
+      },
+      "catalog_version": "sample-1"
+    }
+  },
+  {
+    "operation": "validate",
+    "status": 422,
+    "request": {
+      "url": "https://git.example.test/team/sample.git",
+      "revision": "a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4",
+      "config": {
+        "source": "explicit",
+        "yaml": "version: synthetic-private-value"
+      }
+    },
+    "response": {
+      "code": "INVALID_CONFIG",
+      "diagnostics": [
+        {
+          "field": "config",
+          "reason": "INVALID",
+          "line": 1,
+          "column": 10
+        }
+      ]
+    }
+  },
+  {
+    "operation": "inspect",
+    "status": 422,
+    "request": {
+      "url": "https://git.example.test/team/sample.git",
+      "ref": "unsupported"
+    },
+    "response": {
+      "code": "UNSUPPORTED_LANGUAGE"
+    }
+  }
+]

@@ -1,0 +1,19 @@
+[
+  {
+    "operation": "capabilities",
+    "status": 200,
+    "response": {
+      "languages": [
+        "go"
+      ],
+      "adapters": [
+        "go-test",
+        "go-vet"
+      ],
+      "limits": {
+        "timeout_ns": 900000000000,
+        "output_bytes": 1048576
+      }
+    }
+  }
+]

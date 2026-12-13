@@ -28,6 +28,46 @@ On Linux machines that also need browser system libraries, use
 browser step. Installing system packages may require administrator access.
 Initial setup needs network access. The entry page uses only local assets.
 
+## Web contract
+
+Edit [the OpenAPI contract](../api/openapi.yaml) and its synthetic examples
+together. Run `pnpm api:generate` here and commit the regenerated files in
+`src/shared/api/`. Only the generator uses TypeScript 5.9.3 through a
+version-scoped pnpm hook because it needs the compiler API. The application
+keeps its pinned TypeScript 7 compiler and strict checks.
+
+`pnpm api:check` validates local references, operation and event examples,
+and compares fresh output in memory without updating the checkout.
+It runs for API-only edits too. No backend or Go installation is needed.
+
+Use [the API notes](../api/README.md) for session, setup, replay, error
+and report rules. The client exports typed calls and returns the validated
+JSON body. `ApiFailure` carries a safe code, optional HTTP status and
+diagnostics. Local failures use `INVALID_REQUEST`, `INVALID_RESPONSE` or
+`TRANSPORT_ERROR`. Importing the modules has no network or storage effects.
+
+```ts
+import { createApi } from "./src/shared/api/client";
+import { decodeEvent, streamUrl } from "./src/shared/api/events";
+
+const api = createApi();
+async function recover(id: string) {
+  await api.session();
+  const snapshot = await api.status(id);
+  if (snapshot.report !== "pending") return snapshot;
+  const url = streamUrl(id, snapshot.sequence);
+  return { snapshot, url };
+}
+```
+
+W04 can supply static exchanges through `createApi(transport)`, where
+`transport` accepts a Request and returns a promise of a Response. Reuse
+the generated `schema.ts` types and `validation.json` data. Keep examples
+and mock handlers out of the production entry point. W08 owns opening and
+closing EventSource. Pass the last applied sequence and the browser message
+to `decodeEvent(id, sequence, message)`. Handle `apply`, `ignore` or `refresh`
+as described in the API notes. The decoder never schedules retries.
+
 ## Development
 
 Run `pnpm dev` and open the loopback address that Vite prints. Home (`#/`)
@@ -85,6 +125,7 @@ The component tests check key parity and English fallback.
 Run the same checks as [Web CI](../.github/workflows/web-ci.yml) after setup.
 
 ```sh
+pnpm api:check
 pnpm check
 pnpm typecheck
 pnpm test
