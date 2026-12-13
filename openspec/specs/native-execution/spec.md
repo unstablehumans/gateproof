@@ -7,7 +7,7 @@ Run approved commands on a trusted host with explicit limits and observable outc
 ## Requirements
 
 ### Requirement: Trusted native execution
-Native execution SHALL require authorization from the host caller independent of project input. Before the first command in an assessment the system SHALL issue one localized warning that commands run directly on the host without container isolation and require a trusted environment. A project SHALL NOT grant trust or suppress the warning.
+Native execution SHALL require authorization from the host caller independent of project input. Before the first command in an assessment the system SHALL issue one localized warning that commands run directly on the host without container isolation, that internal Go operations may fetch toolchains and dependencies from the public Go module proxy, and that a trusted environment is required. A project SHALL NOT grant trust or suppress the warning.
 
 #### Scenario: An authorized assessment begins
 - **WHEN** an authorized assessment probes a toolchain and then runs two gates with Russian selected
@@ -16,6 +16,10 @@ Native execution SHALL require authorization from the host caller independent of
 #### Scenario: Missing authorization
 - **WHEN** only the captured configuration requests a command
 - **THEN** no native command starts without host authorization
+
+#### Scenario: Warning discloses remote fetches
+- **WHEN** the localized native execution warning is rendered in any supported locale
+- **THEN** it mentions that toolchain and dependency fetches from the public Go module proxy may occur during the assessment
 
 ### Requirement: Controlled invocation
 Each command SHALL use an approved executable and argument vector, a contained working directory, closed input and an explicit environment with private writable home and temporary storage. The runner SHALL NOT inherit ambient credentials, agent sockets, extra open handles or command search paths from the parent or project. Operational logs and diagnostics SHALL exclude raw arguments, environment values and tool output.
