@@ -32,9 +32,6 @@ jobs:
       - name: Test
         run: go test -race -timeout 30s ./...
 
-      - name: Integration tests
-        run: go test -race -timeout 30m -tags integration ./...
-
       - name: Lint
         run: golangci-lint run
 

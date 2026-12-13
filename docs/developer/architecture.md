@@ -121,13 +121,13 @@ from a nonzero exit code.
   (`go test -race ./...`; the slowest package is the process-supervision
   suite at a few seconds). Real-toolchain tests — full scans, golangci-lint
   runs, cold-cache compiles — live behind the `integration` build tag and
-  run as a separate CI step (`go test -race -tags integration ./...`). CI
-  guards the default suite with a 30s package timeout: shared runners vary
-  in speed, and a tighter kill switch flakes on runner slowness rather than
-  real hangs.
-- CI runs `go test -race -timeout 10s ./...`, the integration step,
-  `golangci-lint run` (default linters plus gosec) and `gitleaks detect`;
-  tools are pinned (`go install tool` and `go generate ./internal/bootstrap`).
+  run locally (`go test -race -tags integration ./...`); CI does not run
+  them. CI guards the default suite with a 30s package timeout: shared
+  runners vary in speed, and a tighter kill switch flakes on runner
+  slowness rather than real hangs.
+- CI runs `go test -race -timeout 30s ./...`, `golangci-lint run`
+  (default linters plus gosec) and `gitleaks detect`; tools are pinned
+  (`go install tool` and `go generate ./internal/bootstrap`).
 
 ## Configuration v1
 
