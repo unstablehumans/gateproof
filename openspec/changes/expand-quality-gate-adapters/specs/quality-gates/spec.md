@@ -90,26 +90,6 @@ or in adapter errors. Invalid input SHALL produce an explicit adapter error.
 - **WHEN** the findings input is not a valid gitleaks JSON document
 - **THEN** the adapter reports an explicit parse error without echoing raw content and the gate result is incomplete
 
-### Requirement: SARIF adapter
-
-The SARIF adapter SHALL normalize SARIF 2.1.0 documents: each result of each
-run SHALL become a finding with the rule ID as rule, the message text as
-message, and the physical location's artifact URI and region start line as
-the location, resolved like text-adapter paths. Documents that are not valid
-SARIF 2.1.0 SHALL produce an explicit adapter error.
-
-#### Scenario: Multi-run document normalized
-- **WHEN** the findings input contains results from two runs with rule IDs, messages and physical locations
-- **THEN** the adapter produces one finding per result with the common fields populated
-
-#### Scenario: Result without location
-- **WHEN** a result carries a rule ID and message but no physical location
-- **THEN** the adapter produces a finding with an empty file and zero line
-
-#### Scenario: Unsupported version
-- **WHEN** the document declares a SARIF version other than 2.1.0
-- **THEN** the adapter reports an explicit parse error and the gate result is incomplete
-
 ### Requirement: Configurable pattern adapter
 
 The pattern adapter SHALL normalize findings input lines against the gate's
@@ -132,16 +112,15 @@ per gate through configuration and validated before execution.
 
 ### Requirement: Adapter severity mapping
 
-Adapters whose input reports severity or level SHALL map it onto the finding
+Adapters whose input reports severity SHALL map it onto the finding
 severity: golangci-lint severity names (low, medium, high, critical) map
-directly, and SARIF levels map error to high, warning to medium and note to
-low. Unrecognized or absent values SHALL leave the severity unknown without
-failing the run; findings from adapters without severity input keep severity
-unknown.
+directly. Unrecognized or absent values SHALL leave the severity unknown
+without failing the run; findings from adapters without severity input keep
+severity unknown.
 
 #### Scenario: Recognized severities map
-- **WHEN** golangci-lint reports severity `medium` and a SARIF result reports level `warning`
-- **THEN** the findings carry medium severity
+- **WHEN** golangci-lint reports severity `medium`
+- **THEN** the finding carries medium severity
 
 #### Scenario: Unrecognized value stays unknown
 - **WHEN** an adapter reports a severity value outside the mapping

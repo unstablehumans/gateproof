@@ -5,12 +5,12 @@
 Change 04 delivered the first end-to-end assessment with exactly one production
 adapter: `text`, for Go-style diagnostic lines. The MVP's initial gate
 integrations (requirements §9) — golangci-lint, go test, go vet, gitleaks,
-custom commands, SARIF and the configurable text adapter — cannot be expressed
-with it: golangci-lint and gitleaks report JSON, SARIF producers report SARIF,
-and per-line regex formats need user-declared patterns. Until those adapters
-exist, an assessment against most real quality gates can only end in adapter
-errors or chatty zero-finding runs, so the roadmap's Phase 2 cannot deliver a
-working CLI for real toolchains.
+custom commands and the configurable text adapter — cannot be expressed with
+it: golangci-lint and gitleaks report JSON, and per-line regex formats need
+user-declared patterns. Until those adapters exist, an assessment against
+most real quality gates can only end in adapter errors or chatty zero-finding
+runs, so the roadmap's Phase 2 cannot deliver a working CLI for real
+toolchains.
 
 ## What Changes
 
@@ -24,8 +24,6 @@ working CLI for real toolchains.
 - Add the `gitleaks` adapter: normalizes gitleaks JSON reports into findings
   and never carries matched secret material (`Secret`, `Match`) into findings
   or adapter errors.
-- Add the `sarif` adapter: normalizes SARIF 2.1.0 result entries into
-  findings, including level-based severity mapping and multi-run documents.
 - Add the `pattern` adapter: a configurable text adapter driven by a
   per-gate regular expression with named capture groups, declared as a new
   `pattern` field in the gate YAML and validated at configuration load.
@@ -33,9 +31,8 @@ working CLI for real toolchains.
   (from language-module target metadata) so package-relative tool locations
   resolve without user configuration; `go-test` falls back to scope-relative
   joining when no module path is available.
-- Map adapter-reported severities (golangci-lint severity names, SARIF levels)
-  onto the finding severity field; unmapped values stay unknown and are not
-  errors.
+- Map adapter-reported severities (golangci-lint severity names) onto the
+  finding severity field; unmapped values stay unknown and are not errors.
 - Register the new adapters in the CLI composition root and add EN/RU message
   keys for the new configuration diagnostics.
 - `go vet` and custom commands keep their existing coverage: diagnostic-shaped
@@ -51,9 +48,8 @@ None.
 ### Modified Capabilities
 
 - `quality-gates`: new normalization contracts for the golangci-lint, go-test,
-  gitleaks, SARIF and pattern adapters, package-relative location resolution
-  through the target module path, secret-material exclusion, and severity
-  mapping.
+  gitleaks and pattern adapters, package-relative location resolution through
+  the target module path, secret-material exclusion, and severity mapping.
 - `configuration`: the gate schema gains the `pattern` field with load-time
   validation (compilable expression, required named capture groups, only for
   the `pattern` adapter).
@@ -95,6 +91,10 @@ and 23 (testing), and the implementation roadmap (Phase 2, change 05).
 - No dedicated `go vet`, `gosec` or custom-command adapters: diagnostic output
   is covered by `text`, and §9 already excludes gosec as a separate
   integration.
+- No SARIF adapter in this change: SARIF input support stays within the MVP
+  scope (§9 lists it among the initial integrations, §13 allows it as input)
+  and lands in a dedicated later MVP change; this change's adapter seam
+  already accommodates it without rework.
 - No SARIF export, PDF or HTML outputs: SARIF is input-only in the MVP.
 - No changes to evaluation semantics, metrics, verdicts, report model,
   evidence matching rules or the adapter registry/error contract beyond the

@@ -11,9 +11,9 @@ remaining initial integrations; the work is new `Parse` implementations plus
 one resolution seam for package-relative paths.
 
 Real output formats were captured from the pinned tools before this design
-(golangci-lint 2.16.0 JSON, gitleaks 8.30.1 JSON, `go test -json` test2json,
-SARIF 2.1.0 from golangci-lint's SARIF output) and anchor the field mappings
-and test fixtures below. Two repository facts shape the plan: the Go CI job
+(golangci-lint 2.16.0 JSON, gitleaks 8.30.1 JSON, `go test -json` test2json)
+and anchor the field mappings and test fixtures below. Two repository facts
+shape the plan: the Go CI job
 installs pinned golangci-lint (`go install tool`) but not gitleaks, and
 `docs/developer/configuration.yaml` — parsed by configuration tests — already
 advertises a `go-test` adapter example without `-json`.
@@ -22,8 +22,10 @@ advertises a `go-test` adapter example without `-json`.
 
 **Goals:**
 
-- Every §9 initial integration is expressible: golangci-lint, go test,
-  go vet, gitleaks, custom commands, SARIF, configurable text patterns.
+- Every §9 initial integration except SARIF input is expressible:
+  golangci-lint, go test, go vet, gitleaks, custom commands and configurable
+  text patterns. SARIF input stays in the MVP scope (§9, §13) and is
+  deferred to a dedicated later MVP change.
 - Package-relative go test locations resolve to workspace-relative paths
   without user configuration, keeping evidence matching honest for
   subpackages.
@@ -35,8 +37,9 @@ advertises a `go-test` adapter example without `-json`.
 
 - No change to the `Adapter` interface, the registry, the runner's execution
   or findings-input semantics, the evaluator, metrics or report model.
-- No plain-text `go test` parsing; no SARIF output; no generic per-gate
-  options map beyond the single `pattern` field.
+- No plain-text `go test` parsing; no SARIF adapter (deferred within the
+  MVP, see Goals); no generic per-gate options map beyond the single
+  `pattern` field.
 - No module-path field in YAML; no language-module imports from
   `internal/gates`.
 
@@ -44,12 +47,14 @@ advertises a `go-test` adapter example without `-json`.
 
 ### D1. Adapter set and names
 
-Five new adapters registered by the CLI composition root alongside `text`:
-`golangci-lint`, `go-test`, `gitleaks`, `sarif`, `pattern`. Names are registry
+Four new adapters registered by the CLI composition root alongside `text`:
+`golangci-lint`, `go-test`, `gitleaks`, `pattern`. Names are registry
 strings; unknown names keep today's `ErrUnknownAdapter` path. `go vet` and
 custom commands stay on `text`/`pattern` (proposal scope decision): `go vet`
 emits diagnostic lines the `text` adapter already normalizes, and fixture
-tests document that coverage.
+tests document that coverage. The SARIF input adapter is deferred to a
+dedicated later MVP change; nothing in this design's seam (registry, `Parse`
+contract, findings model) needs rework when it arrives.
 
 ### D2. Field mappings
 
@@ -58,7 +63,6 @@ tests document that coverage.
 | `golangci-lint` | `Issues[].Pos.Filename` | `Pos.Line` | `FromLinter` | `Text` | `Severity` |
 | `go-test` | failure output `file:line:` | captured line | enclosing test name | output text | absent → unknown |
 | `gitleaks` | `File` | `StartLine` | `RuleID` | `Description` | absent → unknown |
-| `sarif` | `locations[0].physicalLocation.artifactLocation.uri` | `region.startLine` | `ruleId` | `message.text` | `level` |
 | `pattern` | `file` group | `line` group | `rule` group | `message` group | absent → unknown |
 
 `Rule = FromLinter` for golangci-lint mirrors the `text` adapter, where the
@@ -120,10 +124,10 @@ correct honest outcome rather than invented plain-text parsing.
 ### D6. Severity mapping
 
 A single shared mapping: golangci-lint severity names
-(low/medium/high/critical, case-insensitive) map to the domain severities;
-SARIF levels map error→high, warning→medium, note→low, none and absent →
-unknown. Unrecognized values leave severity unknown and never fail the run —
-severity is report metadata, not an evaluation input.
+(low/medium/high/critical, case-insensitive) map to the domain severities.
+Absent values leave severity unknown; unrecognized values also stay unknown
+and never fail the run — severity is report metadata, not an evaluation
+input.
 
 ### D7. Gitleaks secret hygiene
 
@@ -139,7 +143,7 @@ recommend `--redact` as defense in depth; correctness never depends on it.
 - **Unit (always run):** table tests per adapter over fixtures in
   `internal/gates/testdata/`, each fixture carrying a provenance comment
   (tool and version it was captured from). Negative fixtures: invalid JSON,
-  non-test2json streams, unsupported SARIF versions, secret-bearing gitleaks
+  non-test2json streams, secret-bearing gitleaks
   output (assert absence of secret material in findings).
 - **Integration (skip when tool missing):** run pinned golangci-lint and
   gitleaks against tiny synthetic workspaces through the real runner and
