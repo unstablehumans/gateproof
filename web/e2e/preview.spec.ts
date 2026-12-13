@@ -1,0 +1,214 @@
+import { execFileSync } from "node:child_process";
+import { test as baseTest, expect } from "@playwright/test";
+import { checkLayout } from "./layout";
+
+const base = "http://127.0.0.1:4175/gateproof/";
+const states = {
+  home: "Scenario verdicts",
+  assessment: "No active assessment",
+  mixed: "Incomplete report",
+  complete: "Complete",
+  blocked: "No escapes listed.",
+  partial: "Completeness unknown",
+  empty: "No category entries.",
+  categories: "REL-099",
+  baseline: "Report unavailable",
+  stopped: "BASELINE_FAILED",
+  failed: "FAILED",
+  timeout: "TIMEOUT",
+  cancelled: "CANCELLED",
+  loading: "Loading report…",
+  pending: "Report pending",
+  expired: "Session unavailable",
+  missing: "Report not found",
+  failure: "Could not load report",
+};
+const test = baseTest.extend({
+  page: async ({ page }, use) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("console", (msg) => {
+      if (msg.type() === "error" || msg.text().includes("face000"))
+        errors.push(msg.text());
+    });
+    page.on("worker", (worker) => errors.push(worker.url()));
+    page.on("request", (r) => {
+      if (r.url() !== base && !r.url().startsWith(`${base}assets/`))
+        errors.push(r.url());
+    });
+    page.on("requestfailed", (r) => errors.push(r.url()));
+    page.on("response", (r) => {
+      if (!r.ok() && r.status() !== 304)
+        errors.push(`${r.status()} ${r.url()}`);
+    });
+    await page.goto(base);
+    await expect(
+      page.getByText("Synthetic data", { exact: true }),
+    ).toBeVisible();
+    await use(page);
+    expect(await page.context().cookies()).toEqual([]);
+    expect(await page.evaluate(() => Object.keys(sessionStorage))).toEqual([]);
+    expect(
+      await page.evaluate(() =>
+        Object.keys(localStorage).filter(
+          (key) => !["gateproof.theme", "gateproof.locale"].includes(key),
+        ),
+      ),
+    ).toEqual([]);
+    expect(errors).toEqual([]);
+  },
+});
+test("review every static case with no backend", async ({ page }, info) => {
+  const picker = page.getByRole("combobox");
+  expect(
+    await picker
+      .locator("option")
+      .evaluateAll((opts) => opts.map((o) => o.getAttribute("value")).sort()),
+  ).toEqual(Object.keys(states).sort());
+  const main = page.getByRole("main");
+  for (const [key, text] of Object.entries(states)) {
+    await picker.selectOption(key);
+    await expect(picker).toHaveValue(key);
+    await expect(main.getByText(text, { exact: true }).first()).toBeVisible();
+    if (key === "mixed") {
+      for (const value of ["50%", "100%", "DETECTED", "MISSED"])
+        await expect(
+          main.getByText(value, { exact: true }).first(),
+        ).toBeVisible();
+    }
+    if (key === "blocked") {
+      const section = main.getByRole("region", {
+        name: "High and critical escapes",
+      });
+      await expect(section.getByText("0%")).toBeVisible();
+      await expect(section.getByText("1")).toBeVisible();
+    }
+    if (key === "partial") {
+      await expect(main.getByText("N/A")).toHaveCount(4);
+      await expect(main.getByText("0%")).toBeVisible();
+    }
+    if (key === "empty")
+      await expect(main.getByText("No escapes listed.")).toBeVisible();
+    if (key === "categories") {
+      await expect(
+        main.getByRole("listitem").filter({ hasText: "REL-099" }),
+      ).toContainText("Details unavailable");
+      await expect(main.getByText("<em>worker</em>")).toBeVisible();
+      await expect(
+        main.getByText("Scenarios with incomplete checks"),
+      ).toBeVisible();
+    }
+    if (
+      [
+        "baseline",
+        "stopped",
+        "timeout",
+        "cancelled",
+        "failed",
+        "pending",
+        "loading",
+        "missing",
+        "expired",
+        "failure",
+      ].includes(key)
+    )
+      await expect(main.getByText("Effectiveness")).toHaveCount(0);
+    await page.screenshot({
+      path: info.outputPath(`${key}.png`),
+      fullPage: true,
+    });
+  }
+});
+test("links, history, keyboard and safe fallbacks", async ({ page }) => {
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
+  const picker = page.getByRole("combobox");
+  await page.getByRole("button", { name: "Next state" }).press("Enter");
+  await expect(picker).toHaveValue("assessment");
+  await page.getByRole("button", { name: "Previous state" }).press("Space");
+  await expect(picker).toHaveValue("home");
+  await picker.selectOption("mixed");
+  await expect(picker).toHaveValue("mixed");
+  const link = page.url();
+  await page.reload();
+  await expect(picker).toHaveValue("mixed");
+  await page.getByRole("link", { name: "Home" }).click();
+  await page.goBack();
+  await expect(page).toHaveURL(link);
+  await expect(picker).toHaveValue("mixed");
+  await page.goForward();
+  await expect(picker).toHaveValue("home");
+  await page.goto(`${link}/`);
+  await expect(page.getByText("REL-001")).toBeVisible();
+  await expect(picker).toHaveValue("mixed");
+  await page.goto(link.replace("face0001", "dead0001"));
+  await expect(page.getByText("Report not found")).toBeVisible();
+  await page.goto(`${base}#/assessment/invalid/report`);
+  await expect(picker).toHaveValue("home");
+  await page.goto(`${base}#/invalid`);
+  await expect(page.getByText("Scenario verdicts")).toBeVisible();
+});
+for (const width of [320, 1280])
+  for (const locale of ["en", "ru"])
+    for (const theme of ["dark", "light"]) {
+      test(`layout ${width} ${locale} ${theme}`, async ({ page }, info) => {
+        await page.setViewportSize({ width, height: 800 });
+        const picker = page.getByRole("combobox");
+        await picker.selectOption("mixed");
+        if (locale === "ru")
+          await page.getByRole("button", { name: /Russian/ }).click();
+        if (theme === "light")
+          await page
+            .getByRole("button", { name: /Dark theme|Тёмная тема/ })
+            .click();
+        await expect(picker).toHaveValue("mixed");
+        await expect(page.locator("html")).toHaveAttribute("lang", locale);
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        await expect(
+          page.getByText(
+            locale === "ru" ? "Синтетические данные" : "Synthetic data",
+            { exact: true },
+          ),
+        ).toBeVisible();
+        await expect(page.getByText("REL-002")).toBeVisible();
+        await checkLayout(page);
+        await page.screenshot({
+          path: info.outputPath(`${width}-${locale}-${theme}.png`),
+          fullPage: true,
+        });
+        if (width === 320) {
+          await picker.selectOption("categories");
+          await expect(page.getByText("QLT-001")).toBeVisible();
+          await checkLayout(page);
+          const clipped = await picker.evaluate((select: HTMLSelectElement) => {
+            const context = document.createElement("canvas").getContext("2d");
+            if (!context) throw Error("No canvas");
+            context.font = getComputedStyle(select).font;
+            return Array.from(select.options)
+              .filter(
+                (o) =>
+                  context.measureText(o.label).width > select.clientWidth - 34,
+              )
+              .map((o) => o.label);
+          });
+          expect(clipped).toEqual([]);
+        }
+      });
+    }
+
+baseTest(
+  "smoke check accepts only the expected working deployment",
+  async ({ page }) => {
+    const { verifySite } = await import("./verify.ts");
+    await page.goto(base);
+    const revision = execFileSync("git", ["rev-parse", "HEAD"], {
+      encoding: "utf8",
+    }).trim();
+    await verifySite(page, base, revision);
+    await expect(verifySite(page, base, "old")).rejects.toThrow(/revision/);
+    await expect(verifySite(page, `${base}absent/`, revision)).rejects.toThrow(
+      /HTTP/,
+    );
+  },
+);

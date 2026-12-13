@@ -123,3 +123,26 @@ for (const kind of ["partial", "baseline", "expired"] as const) {
     });
   });
 }
+
+test("production never grants a sample link access from storage or query parameters", async ({
+  page,
+}) => {
+  const reads: string[] = [];
+  await page.addInitScript(() =>
+    localStorage.setItem("gateproof.preview", "true"),
+  );
+  await page.route("**/api/**", (route) => {
+    reads.push(new URL(route.request().url()).pathname);
+    return route.fulfill({
+      status: 401,
+      json: { code: "SESSION_UNAVAILABLE" },
+    });
+  });
+  await page.goto(
+    "/?preview=true#/assessment/face0001-4123-4fdb-8f6e-0123456789ab/report",
+  );
+  await expect(page.getByText("Session unavailable")).toBeVisible();
+  await expect(page.getByRole("combobox")).toHaveCount(0);
+  await expect(page.getByText("REL-001")).toHaveCount(0);
+  expect(reads).toEqual(["/api/v1/session"]);
+});

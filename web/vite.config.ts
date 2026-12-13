@@ -13,10 +13,11 @@ export default defineConfig(async ({ command, mode, isPreview }) => ({
       mode === "mock" &&
       (await import("./mock/plugin.ts")).mockPlugin(),
   ],
+  worker: { plugins: () => [productionGuard] },
   server: { host: "127.0.0.1" },
   preview: { host: "127.0.0.1", strictPort: true },
   test: {
     environment: "jsdom",
-    include: ["src/**/*.test.{ts,tsx}", "mock/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}", "mock/*.test.ts", "preview/*.test.ts"],
   },
 }));

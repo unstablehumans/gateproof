@@ -1,5 +1,5 @@
 import { House, Layers, ScanLine } from "lucide-react";
-import { useLayoutEffect, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   HashRouter,
@@ -10,12 +10,13 @@ import {
   Routes,
   useLocation,
 } from "react-router";
-import { ReportRoute } from "../report/ReportRoute";
+import { ReportRoute, type ReportTransport } from "../report/ReportRoute";
 import { Panel } from "../shared/ui/Panel";
 import { Status } from "../shared/ui/Status";
 import { LanguageProvider, Preferences } from "./Preferences";
+import { paths } from "./paths";
 
-const paths = { home: "/", assessment: "/assessment" };
+type AppProps = { tools?: ReactNode; transport?: ReportTransport | undefined };
 
 function Home() {
   const { t } = useTranslation();
@@ -60,7 +61,7 @@ function Assessment() {
   );
 }
 
-function Shell() {
+function Shell({ tools, transport }: AppProps) {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const main = useRef<HTMLElement>(null);
@@ -113,6 +114,7 @@ function Shell() {
           </nav>
           <Preferences />
         </div>
+        {tools}
       </header>
       <main id="main" className="shell" ref={main} tabIndex={-1}>
         <div
@@ -126,8 +128,8 @@ function Shell() {
             <Route path={paths.home} element={<Home />} />
             <Route path={paths.assessment} element={<Assessment />} />
             <Route
-              path={`${paths.assessment}/:id/report`}
-              element={<ReportRoute />}
+              path={paths.report}
+              element={<ReportRoute transport={transport} />}
             />
             <Route path="*" element={<Navigate to={paths.home} replace />} />
           </Routes>
@@ -137,11 +139,11 @@ function Shell() {
   );
 }
 
-export function App() {
+export function App(props: AppProps) {
   return (
     <LanguageProvider>
       <HashRouter>
-        <Shell />
+        <Shell {...props} />
       </HashRouter>
     </LanguageProvider>
   );
