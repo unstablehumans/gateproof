@@ -30,7 +30,6 @@ func TestSyntheticLanguageExtendsTheSystem(t *testing.T) {
 
 	manager := &workspaceFactory{t: t}
 	runner := &singleResultRunner{
-		manager: manager,
 		results: map[string]gates.Result{
 			"lint": gates.NewResult(
 				"lint",
@@ -101,11 +100,12 @@ func TestSyntheticLanguageExtendsTheSystem(t *testing.T) {
 	}
 
 	// Mutation and validation flows: the mutated file carries the
-	// synthetic secret and validation confirmed the defect.
+	// synthetic secret and validation confirmed the defect. (Workspace
+	// layout: baseline base, baseline gate snapshot, scenario base.)
 	if cryptoRun.Validation == nil || !cryptoRun.Validation.DefectPresent {
 		t.Fatalf("crypto scenario validation = %+v, want a present defect", cryptoRun.Validation)
 	}
-	scenarioWorkspace := manager.created[1]
+	scenarioWorkspace := manager.created[2]
 	content, readErr := fs.ReadFile(scenarioWorkspace.FS(), "mutations/secret-001.tl")
 	if readErr != nil {
 		t.Fatalf("read mutated file: %v", readErr)
@@ -248,10 +248,10 @@ func (f *workspaceFactory) Release(context.Context, *language.Workspace) error {
 	return nil
 }
 
-// singleResultRunner returns configured results per gate on scenario
-// workspaces and clean results on the baseline workspace.
+// singleResultRunner returns the configured results per gate only on
+// mutated workspaces (scenario runs); baseline runs stay clean, since a
+// pre-existing finding would fail the baseline.
 type singleResultRunner struct {
-	manager *workspaceFactory
 	results map[string]gates.Result
 }
 
@@ -261,10 +261,7 @@ func (r *singleResultRunner) RunGate(
 	workspace *language.Workspace,
 ) (gates.Result, error) {
 	results := r.results
-	if r.manager != nil && len(r.manager.created) > 0 &&
-		workspace.Root() == r.manager.created[0].Root() {
-		// The baseline run stays clean: pre-existing findings would fail
-		// the baseline.
+	if mutated, _ := workspace.Exists("mutations/secret-001.tl"); !mutated {
 		results = nil
 	}
 	result, ok := results[gate.Name]

@@ -75,10 +75,11 @@ func (m *fakeWorkspaceManager) Release(_ context.Context, workspace *language.Wo
 }
 
 // fakeGateRunner records calls and returns configured results per gate,
-// separately for baseline and scenario runs.
+// separately for baseline and scenario runs. The baseline phase is
+// recognized from the event log: gates running before the first mutation
+// are baseline runs.
 type fakeGateRunner struct {
 	recorder        *recorder
-	manager         *fakeWorkspaceManager
 	baselineResults map[string]gates.Result
 	results         map[string]gates.Result
 }
@@ -91,8 +92,7 @@ func (r *fakeGateRunner) RunGate(
 	r.recorder.add("gate:" + gate.Name + "@" + workspace.Root())
 
 	results := r.results
-	if r.manager != nil && len(r.manager.created) > 0 &&
-		workspace.Root() == r.manager.created[0].Root() {
+	if r.recorder != nil && r.recorder.firstIndex("mutate:") == -1 {
 		results = r.baselineResults
 	}
 	result, ok := results[gate.Name]
@@ -196,7 +196,6 @@ func testPorts(t *testing.T) (engine.Ports, *recorder, *fakeGateRunner, *fakeMut
 	manager := &fakeWorkspaceManager{t: t, recorder: rec}
 	runner := &fakeGateRunner{
 		recorder:        rec,
-		manager:         manager,
 		baselineResults: map[string]gates.Result{},
 		results:         map[string]gates.Result{},
 	}
@@ -244,6 +243,87 @@ func TestRunExecutesBaselineGatesBeforeAnyMutation(t *testing.T) {
 	}
 }
 
+func TestRunGatesDoNotSeeEachOthersFileChanges(t *testing.T) {
+	ports, _, _, _, manager := testPorts(t)
+	runner := &isolationRunner{t: t}
+	ports.Gates = runner
+	assessment := engine.Assessment{
+		Gates:     []gates.Gate{testGate("writer"), testGate("reader")},
+		Scenarios: []catalog.Scenario{testScenario("SECRET-001")},
+	}
+
+	result := engine.Run(context.Background(), assessment, ports)
+
+	if result.State != domain.StateCompleted {
+		t.Fatalf("state = %v, want COMPLETED (err: %v)", result.State, result.Err)
+	}
+
+	if len(runner.observations) != 2 {
+		t.Fatalf("reader observed %d runs, want 2 (baseline and scenario)", len(runner.observations))
+	}
+	baseline, scenario := runner.observations[0], runner.observations[1]
+	if baseline.markerSeen {
+		t.Error("reader saw the writer's marker file on the baseline run")
+	}
+	if baseline.mutationSeen {
+		t.Error("reader saw the mutation on the baseline run")
+	}
+	if scenario.markerSeen {
+		t.Error("reader saw the writer's marker file on the scenario run")
+	}
+	if !scenario.mutationSeen {
+		t.Error("reader did not see the mutation on the scenario run")
+	}
+
+	// The writer's changes stayed inside its own workspace snapshot:
+	// neither the baseline workspace nor the scenario workspace carries
+	// the marker.
+	for _, base := range []*language.Workspace{manager.created[0], manager.created[3]} {
+		if exists, _ := base.Exists("writer-marker.txt"); exists {
+			t.Errorf("marker leaked into workspace %s", base.Root())
+		}
+	}
+}
+
+type gateObservation struct {
+	markerSeen   bool
+	mutationSeen bool
+}
+
+// isolationRunner writes a marker file from the writer gate and records
+// what the reader gate observes.
+type isolationRunner struct {
+	t            *testing.T
+	observations []gateObservation
+}
+
+func (r *isolationRunner) RunGate(
+	_ context.Context,
+	gate gates.Gate,
+	workspace *language.Workspace,
+) (gates.Result, error) {
+	switch gate.Name {
+	case "writer":
+		if err := workspace.WriteFile("writer-marker.txt", []byte("marker\n"), 0o600); err != nil {
+			r.t.Fatalf("writer gate failed: %v", err)
+		}
+	case "reader":
+		markerSeen, err := workspace.Exists("writer-marker.txt")
+		if err != nil {
+			r.t.Fatalf("reader gate failed: %v", err)
+		}
+		mutationSeen, err := workspace.Exists("mutations/secret-001.tl")
+		if err != nil {
+			r.t.Fatalf("reader gate failed: %v", err)
+		}
+		r.observations = append(r.observations, gateObservation{
+			markerSeen:   markerSeen,
+			mutationSeen: mutationSeen,
+		})
+	}
+	return gates.NewResult(gate.Name, 0, "", "", time.Second, nil), nil
+}
+
 func TestRunFailedBaselineAppliesNoMutations(t *testing.T) {
 	ports, _, runner, mutator, manager := testPorts(t)
 	runner.baselineResults = map[string]gates.Result{
@@ -284,38 +364,63 @@ func TestRunIsolatesScenarioWorkspaces(t *testing.T) {
 		t.Fatalf("state = %v, want COMPLETED (err: %v)", result.State, result.Err)
 	}
 
-	if len(manager.created) != 3 {
-		t.Fatalf("workspace manager created %d workspaces, want 3 (baseline + one per scenario)", len(manager.created))
+	// Workspace layout: baseline base, baseline gate snapshots, then per
+	// scenario a mutated base and its gate snapshots.
+	expectedCreations := 1 + len(assessment.Gates) + len(assessment.Scenarios)*(1+len(assessment.Gates))
+	if len(manager.created) != expectedCreations {
+		t.Fatalf(
+			"workspace manager created %d workspaces, want %d (baseline + per-scenario bases and gate snapshots)",
+			len(manager.created),
+			expectedCreations,
+		)
 	}
 
-	baselineRoot := manager.created[0].Root()
-	firstScenarioRoot := manager.created[1].Root()
-	secondScenarioRoot := manager.created[2].Root()
-	if baselineRoot == firstScenarioRoot || firstScenarioRoot == secondScenarioRoot {
-		t.Fatal("scenario workspaces are not distinct")
+	baselineBase := manager.created[0]
+	firstScenarioBase := manager.created[2]
+	firstScenarioSnapshot := manager.created[3]
+	secondScenarioBase := manager.created[4]
+	secondScenarioSnapshot := manager.created[5]
+
+	roots := []string{
+		baselineBase.Root(),
+		firstScenarioBase.Root(),
+		firstScenarioSnapshot.Root(),
+		secondScenarioBase.Root(),
+		secondScenarioSnapshot.Root(),
+	}
+	for i, root := range roots {
+		for j, other := range roots {
+			if i != j && root == other {
+				t.Fatalf("workspaces %d and %d share root %s", i, j, root)
+			}
+		}
 	}
 
-	// Each scenario's gates run on its own workspace.
-	for _, root := range []string{firstScenarioRoot, secondScenarioRoot} {
+	// Each scenario's gates ran on that scenario's snapshot.
+	for _, snapshot := range []*language.Workspace{firstScenarioSnapshot, secondScenarioSnapshot} {
 		found := false
 		for _, event := range rec.events {
-			if event == "gate:lint@"+root {
+			if event == "gate:lint@"+snapshot.Root() {
 				found = true
 			}
 		}
 		if !found {
-			t.Errorf("no gate run on scenario workspace %s", root)
+			t.Errorf("no gate run on scenario snapshot %s", snapshot.Root())
 		}
 	}
 
 	// The first scenario's mutation files are absent from the second
-	// scenario's workspace.
-	secondWorkspace := manager.created[2]
-	if exists, _ := secondWorkspace.Exists("mutations/secret-001.tl"); exists {
-		t.Error("first scenario's mutation file leaked into second scenario's workspace")
+	// scenario's base and snapshot; its own files are present.
+	for _, workspace := range []*language.Workspace{secondScenarioBase, secondScenarioSnapshot} {
+		if exists, _ := workspace.Exists("mutations/secret-001.tl"); exists {
+			t.Errorf("first scenario's mutation file leaked into %s", workspace.Root())
+		}
+		if exists, _ := workspace.Exists("mutations/secret-002.tl"); !exists {
+			t.Errorf("second scenario's mutation file missing from %s", workspace.Root())
+		}
 	}
-	if exists, _ := secondWorkspace.Exists("mutations/secret-002.tl"); !exists {
-		t.Error("second scenario's mutation file missing from its own workspace")
+	if exists, _ := firstScenarioBase.Exists("mutations/secret-001.tl"); !exists {
+		t.Error("first scenario's mutation file missing from its own workspace")
 	}
 }
 
@@ -530,10 +635,10 @@ func TestRunGateLocalTimeoutDoesNotStopAssessment(t *testing.T) {
 
 // cancellingRunner aborts the assessment context on a configured call.
 type cancellingRunner struct {
-	calls       int
+	calls        int
 	cancelOnCall int
-	cancel      context.CancelCauseFunc
-	cause       error
+	cancel       context.CancelCauseFunc
+	cause        error
 }
 
 func (r *cancellingRunner) RunGate(

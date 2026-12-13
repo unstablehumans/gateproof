@@ -142,8 +142,9 @@ func TestEnginePortsWithFakesRunsAssessment(t *testing.T) {
 	}
 
 	// The mutation flow ran for real: the synthetic secret was rendered
-	// into the scenario workspace.
-	scenarioWorkspace := manager.created[1]
+	// into the scenario workspace (layout: baseline base, baseline gate
+	// snapshot, scenario base, scenario gate snapshot).
+	scenarioWorkspace := manager.created[2]
 	content, err := fs.ReadFile(scenarioWorkspace.FS(), "mutations/secret-001.tl")
 	if err != nil {
 		t.Fatalf("read mutated file: %v", err)

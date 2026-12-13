@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 
 	"github.com/unstablehumans/gateproof/internal/catalog"
 	"github.com/unstablehumans/gateproof/internal/domain"
@@ -292,23 +293,36 @@ func runScenario(
 	return run
 }
 
-// runGates runs every configured gate against the workspace; a gate's
-// result never stops the remaining gates. Baseline runs are correlated by
-// gate name when provided. scenarioID is empty for the baseline run.
+// runGates runs every configured gate on its own snapshot of the base
+// workspace: file changes made by one gate never influence the remaining
+// gates, while every gate sees the run's own state (the unmodified
+// baseline or the applied mutation). A gate's result never stops the
+// remaining gates. Baseline runs are correlated by gate name when
+// provided; scenarioID is empty for the baseline run.
 func runGates(
 	ctx context.Context,
 	ports Ports,
 	gateDefs []gates.Gate,
-	workspace *language.Workspace,
+	base *language.Workspace,
 	baselineByGate map[string]evaluator.GateRun,
 	scenarioID string,
 ) []evaluator.GateRun {
 	runs := make([]evaluator.GateRun, 0, len(gateDefs))
 	for _, gate := range gateDefs {
-		result, err := ports.Gates.RunGate(ctx, gate, workspace)
-		if err != nil {
-			result.Err = err
+		result := gates.Result{Gate: gate.Name}
+		gateWorkspace, snapshotErr := snapshotWorkspace(ctx, ports, base)
+		if snapshotErr != nil {
+			result.Err = fmt.Errorf("engine: snapshot workspace for gate %q: %w", gate.Name, snapshotErr)
+		} else {
+			gateResult, runErr := ports.Gates.RunGate(ctx, gate, gateWorkspace)
+			result = gateResult
+			result.Gate = gate.Name
+			if runErr != nil {
+				result.Err = runErr
+			}
+			releaseWorkspace(ctx, ports, gateWorkspace)
 		}
+
 		gateRun := evaluator.GateRun{Gate: gate, Result: result}
 		if baseline, ok := baselineByGate[gate.Name]; ok {
 			gateRun.Baseline = baseline.Result
@@ -321,6 +335,37 @@ func runGates(
 		})
 	}
 	return runs
+}
+
+// snapshotWorkspace returns a fresh isolated workspace holding the files
+// of the source workspace, so gate runs cannot influence each other
+// through file changes. The real workspace manager of roadmap change 03
+// may provide a cheaper snapshot; this engine-level copy guarantees the
+// isolation contract regardless of the runner.
+func snapshotWorkspace(
+	ctx context.Context,
+	ports Ports,
+	source *language.Workspace,
+) (*language.Workspace, error) {
+	files := map[string][]byte{}
+	err := fs.WalkDir(source.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		data, readErr := fs.ReadFile(source.FS(), p)
+		if readErr != nil {
+			return readErr
+		}
+		files[p] = data
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ports.Workspaces.Create(ctx, files)
 }
 
 // gateRunIndex indexes gate runs by gate name.
