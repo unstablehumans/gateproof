@@ -34,10 +34,10 @@ and Preview contracts.
 
 ## Impact
 
-- [Phase 4A, Track B](../../../docs/product/implementation-roadmap.md#track-b--assessment-setup)
+- [Phase 4A, Track B](../../../../docs/product/implementation-roadmap.md#track-b--assessment-setup)
   follows archived W07a and its W02–W04 prerequisites. Track A proceeds
   independently. W07c waits for the W07b archive.
-- [MVP v1.1](../../../docs/product/gateproof-mvp-requirements.md) §§4–5,
+- [MVP v1.1](../../../../docs/product/gateproof-mvp-requirements.md) §§4–5,
   9–10, 16–18, 21, 23 and 25 govern source identity, configuration,
   policy, accessibility, privacy and verification. Phase 4A uses synthetic
   data. Server enforcement and live acceptance belong to changes 10–11.

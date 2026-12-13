@@ -82,7 +82,7 @@ Start W07a after W02 and W04 are archived. W07b follows archived W07a
 and W07c follows archived W07b.
 
 - [x] W07a. `implement-web-project-setup` — Git URL, ref, resolved revision and single target selection.
-- [ ] W07b. `implement-web-configuration-editor` — repository YAML, upload, template, editing and validation diagnostics.
+- [x] W07b. `implement-web-configuration-editor` — repository YAML, upload, template, editing and validation diagnostics.
 - [ ] W07c. `implement-web-scenario-selection` — catalog, profiles, categories, scenario selection and configuration review.
 
 #### Integration

@@ -38,8 +38,10 @@ then rerun affected checks. Use only synthetic data.
 - [x] 4.1 Run Playwright in the application and Preview across EN/RU × dark/light × 320/1280 CSS pixels. Verify keyboard operation, focus, accessible names, axe, contrast, long lines, wrapped errors, overlap and overflow.
 - [x] 4.2 Open actual Playwright screenshots throughout the matrix including editing, file and template states, pending, valid, diagnostic, stale and expired views. Resolve defects, repeat affected inspections and attach representative evidence to the implementation PR.
 - [x] 4.3 Obtain independent review by an agent who did not implement W07b. Check scope, privacy, file handling, session races, target identity, Preview isolation and compatibility with Track A. Address findings, rerun affected checks and record review outcomes.
-- [ ] 4.4 Run frozen install, `pnpm api:check`, `pnpm check`, `pnpm typecheck`, `pnpm test`, both builds and `pnpm test:e2e`. Verify the Preview artifact, strict OpenSpec validation, Gitleaks, whitespace, CI and unchanged Phase 2 and API contracts.
+- [x] 4.4 Run frozen install, `pnpm api:check`, `pnpm check`, `pnpm typecheck`, `pnpm test`, both builds and `pnpm test:e2e`. Verify the Preview artifact, strict OpenSpec validation, Gitleaks, whitespace, CI and unchanged Phase 2 and API contracts.
 
 ## 5. After implementation merge
 
 - [ ] 5.1 Confirm automatic Pages publication of the merged revision. Check the live URL in fresh Playwright, including synthetic configuration, validation, diagnostics, direct reload, report navigation and static-only requests. Inspect screenshots and record the URL, revision and outcome before requesting explicit archive approval.
+
+The user explicitly waived live GitHub Pages verification for W07b and authorized archival without it. Task 5.1 was skipped and remains unchecked.
