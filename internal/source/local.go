@@ -23,11 +23,7 @@ type Local struct {
 func (l Local) Capture(ctx context.Context) (domain.Snapshot, error) {
 	c, cancel := l.Policy.start(ctx)
 	defer cancel()
-	dir := l.Dir
-	if dir == "" {
-		dir = "."
-	}
-	root, err := os.OpenRoot(dir)
+	root, err := os.OpenRoot(l.LocalRoot())
 	if err != nil {
 		return domain.Snapshot{}, c.failure(err)
 	}
@@ -117,4 +113,12 @@ func (c *capture) readLocal(root *os.Root, name string, before os.FileInfo) erro
 		return ErrRead
 	}
 	return c.add(name, data)
+}
+
+// LocalRoot identifies the original project for working-copy overlap checks.
+func (l Local) LocalRoot() string {
+	if l.Dir == "" {
+		return "."
+	}
+	return l.Dir
 }

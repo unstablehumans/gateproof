@@ -4,15 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
+	"io"
 	"time"
 
 	"github.com/unstablehumans/gateproof/internal/catalog"
 	"github.com/unstablehumans/gateproof/internal/config"
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/evaluator"
+	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/gates"
 	"github.com/unstablehumans/gateproof/internal/language"
+	"github.com/unstablehumans/gateproof/internal/workspace"
 )
 
 // SourceProvider provides the assessed project's file content.
@@ -68,15 +70,17 @@ type Mutator interface {
 
 // Ports bundles the engine collaborators and configuration registries.
 type Ports struct {
-	Languages     *language.Registry
-	Catalog       *catalog.Catalog
-	Adapters      *gates.Registry
-	Source        SourceProvider
-	Workspaces    WorkspaceManager
-	Gates         GateRunner
-	Detector      Detector
-	Applicability ApplicabilityEvaluator
-	Mutator       Mutator
+	// ConfigureExecution applies the resolved locale and limits before any tool probe.
+	ConfigureExecution func(locale string, timeout time.Duration, outputBytes int64)
+	Languages          *language.Registry
+	Catalog            *catalog.Catalog
+	Adapters           *gates.Registry
+	Source             SourceProvider
+	Workspaces         WorkspaceManager
+	Gates              GateRunner
+	Detector           Detector
+	Applicability      ApplicabilityEvaluator
+	Mutator            Mutator
 	// Progress receives typed progress events. The zero value discards
 	// events.
 	Progress Publisher
@@ -140,28 +144,55 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 	result := Result{}
 	machine := NewStateMachine()
 
-	fail := func(err error) Result {
-		if cause := contextCause(ctx); cause != nil {
-			err = cause
+	var baselineWorkspace *language.Workspace
+	// Publish the terminal transition only after all resource owners have
+	// attempted cleanup. No deferred release can change an emitted result.
+	finish := func(state domain.AssessmentState, err error) Result {
+		cleanup, cancel := execution.CleanupContext(ctx)
+		defer cancel()
+		if baselineWorkspace != nil {
+			err = errors.Join(err, releaseWithin(cleanup, ports, baselineWorkspace))
 		}
-		state := domain.StateFailed
+		if closer, ok := ports.Workspaces.(io.Closer); ok {
+			err = errors.Join(err, execution.StartCleanup(closer.Close).Wait(cleanup))
+		}
+		cause := contextCause(ctx)
+		if cause != nil {
+			if errors.Is(err, execution.ErrCleanup) {
+				err = errors.Join(cause, err)
+			} else {
+				err = cause
+			}
+		}
 		switch {
+		case errors.Is(cause, context.DeadlineExceeded):
+			state = domain.StateTimeout
+		case cause != nil:
+			state = domain.StateCancelled
+		case errors.Is(err, execution.ErrCleanup):
+			// A cleanup deadline is independent of the assessment deadline.
+			state = domain.StateFailed
 		case errors.Is(err, context.DeadlineExceeded):
 			state = domain.StateTimeout
-		case errors.Is(err, context.Canceled) || ctx.Err() != nil:
+		case errors.Is(err, context.Canceled):
 			state = domain.StateCancelled
+		case err != nil:
+			state = domain.StateFailed
 		}
-		_ = transitionTo(machine, ports, state)
+		if transitionErr := transitionTo(machine, ports, state); transitionErr != nil {
+			err = errors.Join(err, transitionErr)
+		}
 		result.State = machine.State()
 		result.Err = err
 		return result
 	}
+	fail := func(err error) Result { return finish(domain.StateFailed, err) }
 
 	if err := transitionTo(machine, ports, domain.StatePreparing); err != nil {
 		return fail(err)
 	}
-	if err := checkContext(ctx, ports, machine, &result); err != nil {
-		return result
+	if ctx.Err() != nil {
+		return fail(ctx.Err())
 	}
 
 	snapshot, settings, err := assessment.capture(ctx, ports, started)
@@ -174,15 +205,17 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithDeadline(ctx, started.Add(settings.Limits.Timeout))
 		defer cancel()
+		if ports.ConfigureExecution != nil {
+			ports.ConfigureExecution(settings.Locale, settings.Limits.Timeout, settings.Limits.OutputBytes)
+		}
 		if err := ctx.Err(); err != nil {
 			return fail(err)
 		}
 	}
-	baselineWorkspace, err := ports.Workspaces.Create(ctx, snapshot.CopyFiles())
+	baselineWorkspace, err = ports.Workspaces.Create(ctx, snapshot.CopyFiles())
 	if err != nil {
 		return fail(fmt.Errorf("engine: create baseline workspace: %w", err))
 	}
-	defer releaseWorkspace(ctx, ports, baselineWorkspace)
 
 	if err := ctx.Err(); err != nil {
 		return fail(err)
@@ -199,23 +232,22 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 	if err := transitionTo(machine, ports, domain.StateBaseline); err != nil {
 		return fail(err)
 	}
-	if err := checkContext(ctx, ports, machine, &result); err != nil {
-		return result
+	if ctx.Err() != nil {
+		return fail(ctx.Err())
 	}
 
-	result.Baseline = runGates(ctx, ports, assessment.Gates, baselineWorkspace, nil, "")
+	result.Baseline, err = runGates(ctx, ports, assessment.Gates, baselineWorkspace, nil, "")
+	if err != nil {
+		return fail(err)
+	}
 	// Cancellation or deadline during the baseline gates maps to
 	// CANCELLED or TIMEOUT, not BASELINE_FAILED: partial baseline results
 	// are preserved.
-	if err := checkContext(ctx, ports, machine, &result); err != nil {
-		return result
+	if ctx.Err() != nil {
+		return fail(ctx.Err())
 	}
 	if !baselineSucceeded(assessment.Gates, result.Baseline) {
-		if err := transitionTo(machine, ports, domain.StateBaselineFailed); err != nil {
-			return fail(err)
-		}
-		result.State = machine.State()
-		return result
+		return finish(domain.StateBaselineFailed, nil)
 	}
 
 	if err := transitionTo(machine, ports, domain.StateRunning); err != nil {
@@ -223,8 +255,8 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 	}
 	baselineByGate := gateRunIndex(result.Baseline)
 	for _, scenario := range assessment.Scenarios {
-		if err := checkContext(ctx, ports, machine, &result); err != nil {
-			return result
+		if ctx.Err() != nil {
+			return fail(ctx.Err())
 		}
 
 		ports.Progress.Emit(ProgressEvent{
@@ -244,20 +276,15 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 			ScenarioID: scenario.ID,
 			Verdict:    run.Verdict,
 		})
-		if cause := contextCause(ctx); cause != nil {
-			_ = checkContext(ctx, ports, machine, &result)
-			return result
+		if errors.Is(run.Err, execution.ErrCleanup) || ctx.Err() != nil {
+			return fail(run.Err)
 		}
 	}
 
 	if err := transitionTo(machine, ports, domain.StateFinalizing); err != nil {
 		return fail(err)
 	}
-	if err := transitionTo(machine, ports, domain.StateCompleted); err != nil {
-		return fail(err)
-	}
-	result.State = machine.State()
-	return result
+	return finish(domain.StateCompleted, nil)
 }
 
 // transitionTo moves the state machine and emits a state-change event.
@@ -278,8 +305,8 @@ func runScenario(
 	target language.Target,
 	files map[string][]byte,
 	baselineByGate map[string]evaluator.GateRun,
-) ScenarioRun {
-	run := ScenarioRun{Scenario: scenario}
+) (run ScenarioRun) {
+	run.Scenario = scenario
 
 	if _, ok := scenario.ImplementationFor(target.Language); !ok {
 		run.Verdict = evaluator.VerdictNotApplicable
@@ -287,14 +314,24 @@ func runScenario(
 		return run
 	}
 
+	if ctx.Err() != nil {
+		return run
+	}
 	scenarioWorkspace, err := ports.Workspaces.Create(ctx, files)
 	if err != nil {
 		run.Verdict = evaluator.VerdictError
 		run.Err = fmt.Errorf("engine: create scenario workspace: %w", err)
 		return run
 	}
-	defer releaseWorkspace(ctx, ports, scenarioWorkspace)
+	defer func() {
+		if err := releaseWorkspace(ctx, ports, scenarioWorkspace); err != nil {
+			run.Err = errors.Join(run.Err, err)
+		}
+	}()
 
+	if ctx.Err() != nil {
+		return run
+	}
 	applicability, err := ports.Applicability.Applicable(ctx, scenario, target, scenarioWorkspace)
 	if err != nil {
 		run.Verdict = evaluator.VerdictError
@@ -307,6 +344,9 @@ func runScenario(
 		return run
 	}
 
+	if ctx.Err() != nil {
+		return run
+	}
 	validation, err := ports.Mutator.Mutate(ctx, scenario, target, scenarioWorkspace)
 	if err != nil {
 		run.Verdict = evaluator.VerdictError
@@ -319,7 +359,15 @@ func runScenario(
 		return run
 	}
 
-	run.GateRuns = runGates(ctx, ports, assessment.Gates, scenarioWorkspace, baselineByGate, scenario.ID)
+	run.GateRuns, run.Err = runGates(ctx, ports, assessment.Gates, scenarioWorkspace, baselineByGate, scenario.ID)
+	if run.Err != nil {
+		run.Verdict = evaluator.VerdictError
+		return run
+	}
+	if cause := contextCause(ctx); cause != nil {
+		run.Verdict = contextVerdict(cause)
+		return run
+	}
 	run.Verdict = evaluator.DetermineVerdict(scenario.Evidence, run.GateRuns)
 	return run
 }
@@ -327,8 +375,8 @@ func runScenario(
 // runGates runs every configured gate on its own snapshot of the base
 // workspace: file changes made by one gate never influence the remaining
 // gates, while every gate sees the run's own state (the unmodified
-// baseline or the applied mutation). A gate's result never stops the
-// remaining gates. Baseline runs are correlated by gate name when
+// baseline or the applied mutation). Only assessment interruption or failed
+// cleanup stops scheduling. Baseline runs are correlated by gate name when
 // provided; scenarioID is empty for the baseline run.
 func runGates(
 	ctx context.Context,
@@ -337,11 +385,23 @@ func runGates(
 	base *language.Workspace,
 	baselineByGate map[string]evaluator.GateRun,
 	scenarioID string,
-) []evaluator.GateRun {
+) ([]evaluator.GateRun, error) {
 	runs := make([]evaluator.GateRun, 0, len(gateDefs))
 	for _, gate := range gateDefs {
+		if ctx.Err() != nil {
+			break
+		}
 		result := gates.Result{Gate: gate.Name}
 		gateWorkspace, snapshotErr := snapshotWorkspace(ctx, ports, base)
+		if ctx.Err() != nil {
+			if gateWorkspace != nil {
+				return runs, releaseWorkspace(ctx, ports, gateWorkspace)
+			}
+			if errors.Is(snapshotErr, execution.ErrCleanup) {
+				return runs, snapshotErr
+			}
+			break
+		}
 		if snapshotErr != nil {
 			result.Err = fmt.Errorf("engine: snapshot workspace for gate %q: %w", gate.Name, snapshotErr)
 		} else {
@@ -349,9 +409,11 @@ func runGates(
 			result = gateResult
 			result.Gate = gate.Name
 			if runErr != nil {
-				result.Err = runErr
+				result.Err = errors.Join(result.Err, runErr)
 			}
-			releaseWorkspace(ctx, ports, gateWorkspace)
+			if err := releaseWorkspace(ctx, ports, gateWorkspace); err != nil {
+				result.Err = errors.Join(result.Err, err)
+			}
 		}
 
 		gateRun := evaluator.GateRun{Gate: gate, Result: result}
@@ -364,35 +426,17 @@ func runGates(
 			ScenarioID: scenarioID,
 			Gate:       gate.Name,
 		})
+		if errors.Is(result.Err, execution.ErrCleanup) {
+			return runs, result.Err
+		}
 	}
-	return runs
+	return runs, nil
 }
 
 // snapshotWorkspace returns a fresh isolated workspace holding the files
-// of the source workspace, so gate runs cannot influence each other
-// through file changes. The real workspace manager of roadmap change 03
-// may provide a cheaper snapshot; this engine-level copy guarantees the
-// isolation contract regardless of the runner.
-func snapshotWorkspace(
-	ctx context.Context,
-	ports Ports,
-	source *language.Workspace,
-) (*language.Workspace, error) {
-	files := map[string][]byte{}
-	err := fs.WalkDir(source.FS(), ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			return nil
-		}
-		data, readErr := fs.ReadFile(source.FS(), p)
-		if readErr != nil {
-			return readErr
-		}
-		files[p] = data
-		return nil
-	})
+// of the source workspace, so gate runs cannot influence each other.
+func snapshotWorkspace(ctx context.Context, ports Ports, source *language.Workspace) (*language.Workspace, error) {
+	files, err := workspace.Files(ctx, source)
 	if err != nil {
 		return nil, err
 	}
@@ -447,25 +491,6 @@ func selectTarget(targetID string, targets []language.Target) (language.Target, 
 	return language.Target{}, fmt.Errorf("engine: target %q not found", targetID)
 }
 
-// checkContext maps assessment-context cancellation and deadline expiry
-// to the CANCELLED and TIMEOUT terminal states, emitting the terminal
-// state event and preserving the collected partial results. It returns a
-// non-nil error when the assessment is over.
-func checkContext(ctx context.Context, ports Ports, machine *StateMachine, result *Result) error {
-	cause := contextCause(ctx)
-	if cause == nil {
-		return nil
-	}
-	if errors.Is(cause, context.DeadlineExceeded) {
-		_ = transitionTo(machine, ports, domain.StateTimeout)
-	} else {
-		_ = transitionTo(machine, ports, domain.StateCancelled)
-	}
-	result.State = machine.State()
-	result.Err = cause
-	return cause
-}
-
 // contextCause returns the effective reason the context is done: the
 // recorded cancellation cause when one exists (a deadline cause maps to
 // TIMEOUT, any other cause is a cancellation), otherwise the context
@@ -486,13 +511,13 @@ func contextVerdict(cause error) evaluator.Verdict {
 	return evaluator.VerdictCancelled
 }
 
-// releaseWorkspace releases a workspace, mapping release errors onto the
-// result is deferred to callers; a release failure is reported through
-// the result of the outer run.
-func releaseWorkspace(ctx context.Context, ports Ports, workspace *language.Workspace) {
-	if err := ports.Workspaces.Release(context.WithoutCancel(ctx), workspace); err != nil {
-		// Cleanup errors do not change the assessment outcome; the real
-		// workspace manager logs them (change 03).
-		_ = err
-	}
+// Cleanup receives an independent deadline even after interruption.
+func releaseWorkspace(ctx context.Context, ports Ports, workspace *language.Workspace) error {
+	cleanup, cancel := execution.CleanupContext(ctx)
+	defer cancel()
+	return releaseWithin(cleanup, ports, workspace)
+}
+
+func releaseWithin(ctx context.Context, ports Ports, w *language.Workspace) error {
+	return execution.StartCleanup(func() error { return ports.Workspaces.Release(ctx, w) }).Wait(ctx)
 }

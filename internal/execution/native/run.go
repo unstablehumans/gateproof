@@ -1,0 +1,156 @@
+package native
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/unstablehumans/gateproof/internal/execution"
+	"github.com/unstablehumans/gateproof/internal/workspace"
+)
+
+// capture shares a single budget across two independently drained pipes.
+type capture struct {
+	mu        sync.Mutex
+	remaining int64
+	cancel    context.CancelCauseFunc
+}
+
+type stream struct {
+	capture *capture
+	data    bytes.Buffer
+}
+
+func (s *stream) Write(p []byte) (int, error) {
+	b := s.capture
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	n := min(int64(len(p)), b.remaining)
+	s.data.Write(p[:n])
+	b.remaining -= n
+	if n < int64(len(p)) {
+		b.cancel(execution.ErrOverflow)
+	}
+	// Continue draining until supervision has stopped the process.
+	return len(p), nil
+}
+
+func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.Outcome) {
+	started := time.Now()
+	parent := ctx
+	defer func() {
+		out.Duration = time.Since(started)
+		// A caller-provided cancellation cause may contain private data.
+		if err := parent.Err(); err != nil {
+			if errors.Is(context.Cause(parent), context.DeadlineExceeded) {
+				err = context.DeadlineExceeded
+			}
+			if errors.Is(out.Err, execution.ErrCleanupTimeout) {
+				err = errors.Join(err, execution.ErrCleanupTimeout)
+			} else if errors.Is(out.Err, execution.ErrCleanup) {
+				err = errors.Join(err, execution.ErrCleanup)
+			}
+			out.Err = err
+		}
+	}()
+	out.ExitCode = -1
+	if ctx.Err() != nil {
+		out.Err = context.Cause(ctx)
+		return
+	}
+	if r.Internal {
+		r.Timeout = e.Timeout
+		r.OutputBytes = e.OutputBytes
+	}
+	if r.OutputBytes <= 0 || r.Timeout <= 0 || e.Scratch == "" {
+		out.Err = execution.ErrDenied
+		return
+	}
+	approved, err := e.authorize(r)
+	if err != nil {
+		out.Err = err
+		return
+	}
+	out.Version = approved.Version
+	ctx, stop := context.WithTimeoutCause(ctx, r.Timeout, execution.ErrTimeout)
+	defer stop()
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	var removeScratch func() error
+	var releaseCopy func(context.Context) error
+	defer func() {
+		cleanup, done := execution.CleanupContext(ctx)
+		defer done()
+		if err := cleanupInvocation(cleanup, removeScratch, releaseCopy); err != nil {
+			out.Err = errors.Join(out.Err, err)
+		}
+	}()
+	if r.Internal {
+		if e.Workspaces == nil {
+			out.Err = execution.ErrDenied
+			return
+		}
+		files, err := workspace.Files(ctx, r.Workspace)
+		if err != nil {
+			out.Err = execution.ErrStart
+			return
+		}
+		copy, err := e.Workspaces.Create(ctx, files)
+		if err != nil {
+			out.Err = execution.ErrStart
+			if errors.Is(err, execution.ErrCleanup) {
+				out.Err = errors.Join(out.Err, execution.ErrCleanup)
+			}
+			return
+		}
+		releaseCopy = func(cleanup context.Context) error { return e.Workspaces.Release(cleanup, copy) }
+		r.Workspace = copy
+	}
+	scratch, err := os.MkdirTemp(e.Scratch, "command-")
+	if err != nil {
+		out.Err = execution.ErrStart
+		return
+	}
+	removeScratch = func() error {
+		if err := os.RemoveAll(scratch); err != nil {
+			return execution.ErrCleanup
+		}
+		return nil
+	}
+	cmd, err := command(ctx, r, approved, scratch)
+	if err != nil {
+		out.Err = err
+		return
+	}
+	if e.PrepareHome != nil && e.PrepareHome(filepath.Join(scratch, "home")) != nil {
+		out.Err = execution.ErrStart
+		return
+	}
+	budget := &capture{remaining: r.OutputBytes, cancel: cancel}
+	stdout, stderr := &stream{capture: budget}, &stream{capture: budget}
+	out.ExitCode, out.Err = supervise(ctx, cmd, stdout, stderr)
+	budget.mu.Lock()
+	out.Stdout, out.Stderr = stdout.data.String(), stderr.data.String()
+	budget.mu.Unlock()
+	return
+}
+
+// Start both removals within one window, even if a filesystem operation stalls.
+func cleanupInvocation(ctx context.Context, removeScratch func() error, releaseCopy func(context.Context) error) error {
+	var scratch *execution.Cleanup
+	if removeScratch != nil {
+		scratch = execution.StartCleanup(removeScratch)
+	}
+	var err error
+	if releaseCopy != nil {
+		err = releaseCopy(ctx)
+	}
+	if scratch != nil {
+		err = errors.Join(err, scratch.Wait(ctx))
+	}
+	return err
+}

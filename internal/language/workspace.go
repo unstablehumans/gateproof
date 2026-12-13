@@ -20,6 +20,7 @@ var ErrEscapesWorkspace = errors.New("language: path escapes workspace root")
 type Workspace struct {
 	root         string
 	resolvedRoot string
+	identity     os.FileInfo
 }
 
 // OpenWorkspace opens the directory at root as a workspace. The root must
@@ -40,12 +41,27 @@ func OpenWorkspace(root string) (*Workspace, error) {
 	if !info.IsDir() {
 		return nil, fmt.Errorf("language: workspace root %q is not a directory", root)
 	}
-	return &Workspace{root: abs, resolvedRoot: resolved}, nil
+	return &Workspace{root: abs, resolvedRoot: resolved, identity: info}, nil
 }
 
 // Root returns the absolute workspace root.
 func (w *Workspace) Root() string {
 	return w.root
+}
+
+// OpenRoot pins the directory and verifies that the issued workspace
+// has not been replaced since creation. The caller owns the returned handle.
+func (w *Workspace) OpenRoot() (*os.Root, error) {
+	root, err := os.OpenRoot(w.root)
+	if err != nil {
+		return nil, err
+	}
+	current, err := root.Stat(".")
+	if err != nil || !os.SameFile(w.identity, current) {
+		_ = root.Close()
+		return nil, ErrEscapesWorkspace
+	}
+	return root, nil
 }
 
 // FS returns a read-only, containment-checked view of the workspace.

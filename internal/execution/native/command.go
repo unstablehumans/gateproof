@@ -1,0 +1,77 @@
+package native
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/unstablehumans/gateproof/internal/domain"
+	"github.com/unstablehumans/gateproof/internal/execution"
+)
+
+func workingDirectory(r execution.Request) (string, error) {
+	if r.Workspace == nil {
+		return "", execution.ErrDenied
+	}
+	root, err := r.Workspace.OpenRoot()
+	if err != nil {
+		return "", execution.ErrDenied
+	}
+	defer func() { _ = root.Close() }()
+	dir := r.Workspace.Root()
+	if r.Scope == "" || r.Scope == "." {
+		return dir, nil
+	}
+	if !domain.ValidPath(r.Scope) {
+		return "", execution.ErrDenied
+	}
+	for part := range strings.SplitSeq(r.Scope, "/") {
+		dir = filepath.Join(dir, part)
+		info, err := os.Lstat(dir)
+		if err != nil || !info.IsDir() {
+			return "", execution.ErrDenied
+		}
+	}
+	return dir, nil
+}
+
+func command(ctx context.Context, r execution.Request, c Command, scratch string) (*exec.Cmd, error) {
+	dir, err := workingDirectory(r)
+	if err != nil {
+		return nil, err
+	}
+	root, err := filepath.EvalSymlinks(r.Workspace.Root())
+	if err != nil {
+		return nil, execution.ErrDenied
+	}
+	tool, err := filepath.EvalSymlinks(c.Path)
+	if err != nil {
+		return nil, execution.ErrStart
+	}
+	rel, err := filepath.Rel(root, tool)
+	if err != nil || filepath.IsLocal(rel) || !filepath.IsAbs(tool) {
+		return nil, execution.ErrDenied
+	}
+	env := []string{"PATH=" + filepath.Dir(tool), "LANG=C", "LC_ALL=C"}
+	for key, name := range map[string]string{"HOME": "home", "TMPDIR": "tmp", "XDG_CACHE_HOME": "cache"} {
+		path := filepath.Join(scratch, name)
+		if err := os.Mkdir(path, 0700); err != nil {
+			return nil, execution.ErrStart
+		}
+		env = append(env, key+"="+path)
+	}
+	for key, value := range r.Env {
+		if !r.Internal || key == "" || strings.ContainsAny(key, "=\x00") || slices.Contains([]string{"PATH", "HOME", "TMPDIR", "XDG_CACHE_HOME", "LANG", "LC_ALL"}, key) {
+			return nil, execution.ErrDenied
+		}
+		env = append(env, key+"="+value)
+	}
+	// The caller authorized this exact argument vector and absolute host tool.
+	cmd := exec.CommandContext(ctx, tool, r.Arguments...) //nolint:gosec // G204: authorized direct invocation, no shell
+	cmd.Dir = dir
+	cmd.Env = env
+	return cmd, nil
+}

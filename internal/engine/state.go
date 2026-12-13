@@ -45,6 +45,7 @@ var transitions = map[domain.AssessmentState][]domain.AssessmentState{
 		domain.StateTimeout,
 	},
 	domain.StateFinalizing: {
+		domain.StateCancelled, domain.StateTimeout,
 		domain.StateCompleted,
 		domain.StateFailed,
 	},

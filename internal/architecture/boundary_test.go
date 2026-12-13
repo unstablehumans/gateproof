@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -19,7 +20,8 @@ import (
 const (
 	modulePath = "github.com/unstablehumans/gateproof"
 
-	appPath = modulePath + "/internal/app"
+	nativePath = modulePath + "/internal/execution/native"
+	appPath    = modulePath + "/internal/app"
 
 	golangModulePath   = modulePath + "/internal/language/golang"
 	testlangModulePath = modulePath + "/internal/language/testlang"
@@ -29,6 +31,7 @@ const (
 // needs. Deps are the non-test transitive dependencies.
 type packageInfo struct {
 	ImportPath string
+	Imports    []string
 	Deps       []string
 }
 
@@ -36,8 +39,8 @@ type packageInfo struct {
 //
 //  1. no package except the composition root (internal/app) imports a
 //     concrete language module (golang, testlang); and
-//  2. no package at all imports os/exec: process execution is confined
-//     to the execution environment of roadmap change 03.
+//  2. only the native executor imports os/exec directly. Composition
+//     may reach it transitively through the executor.
 //
 // The boundaries are enforced with go list -deps data, not convention.
 func TestImportBoundaries(t *testing.T) {
@@ -55,9 +58,8 @@ func TestImportBoundaries(t *testing.T) {
 	}
 
 	for _, pkg := range packages {
-		if concreteModules[pkg.ImportPath] {
-			// The concrete modules themselves are the periphery.
-			continue
+		if !processImportsAllowed(pkg) {
+			t.Errorf("process execution outside native boundary in %s", pkg.ImportPath)
 		}
 		for _, dep := range pkg.Deps {
 			if concreteModules[dep] && pkg.ImportPath != appPath {
@@ -67,9 +69,6 @@ func TestImportBoundaries(t *testing.T) {
 					dep,
 					appPath,
 				)
-			}
-			if dep == "os/exec" {
-				t.Errorf("package %s imports os/exec; execution belongs to the runner of change 03", pkg.ImportPath)
 			}
 		}
 	}
@@ -134,4 +133,30 @@ func listPackages(t *testing.T) []packageInfo {
 		}
 	}
 	return packages
+}
+
+func TestProcessImportBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		path            string
+		direct, allowed bool
+	}{
+		{nativePath, true, true}, {appPath, false, true}, {appPath, true, false},
+		{golangModulePath, false, false}, {testlangModulePath, true, false},
+		{modulePath + "/internal/gates", true, false}, {modulePath + "/internal/engine", false, false},
+	} {
+		p := packageInfo{ImportPath: tc.path, Deps: []string{"os/exec"}}
+		if tc.direct {
+			p.Imports = p.Deps
+		}
+		if processImportsAllowed(p) != tc.allowed {
+			t.Errorf("process imports for %s (direct=%v)", tc.path, tc.direct)
+		}
+	}
+}
+
+func processImportsAllowed(p packageInfo) bool {
+	if p.ImportPath == nativePath {
+		return true
+	}
+	return !slices.Contains(p.Imports, "os/exec") && (p.ImportPath == appPath || !slices.Contains(p.Deps, "os/exec"))
 }

@@ -22,12 +22,15 @@ Implementation roadmap: `docs/product/implementation-roadmap.md`.
 | `internal/catalog` | Scenario data model with load-time validation, the embedded catalog loader and deterministic queries. |
 | `internal/engine` | Assessment lifecycle: the state machine with an explicit transition table, the orchestration skeleton over ports, and typed progress events. Performs no process execution and no filesystem access beyond workspace helpers. |
 | `internal/evaluator` | Evidence-based judgment as pure logic: evidence matching with baseline subtraction, verdict determination, metrics. |
+| `internal/execution` | Language-neutral command requests, outcomes and failure categories. |
+| `internal/execution/native` | Trusted host execution and process supervision. |
 | `internal/gates` | Gate model with declared success and blocking criteria, the adapter contract, result and findings models, normalization. |
 | `internal/i18n` | Translator over embedded `en`/`ru` bundles with stable dotted keys; English default and fallback. |
 | `internal/language` | The language module contract, the containment-checked workspace, and the static registry. |
 | `internal/language/contract` | The exported contract test kit every language module runs from its own tests. |
 | `internal/language/golang` | Go manifest discovery, toolchain facts, applicability and mutation checks. |
 | `internal/language/testlang` | The synthetic language module used by architecture tests. |
+| `internal/workspace` | Private working copies, contained materialization and release. |
 | `internal/mutation` | Deterministic template rendering, synthetic secrets, and add-only mutation application. |
 
 ## Boundary Rules
@@ -39,9 +42,9 @@ convention:
    package may import `internal/language/golang` or
    `internal/language/testlang`. The core never branches on language
    identifiers; language-specific facts travel as generic metadata keys.
-2. **No package imports `os/exec`.** Process execution belongs to the
-   execution environment of roadmap change 03; the engine talks to a
-   gate-runner port instead.
+2. **Only `internal/execution/native` imports `os/exec` directly.**
+   The composition root can reach it transitively. Engine and module
+   code receive injected behavior through process-free contracts.
 3. **All workspace file access is containment-checked.** Reads and
    writes go through `language.Workspace` and its `fs.FS` view; paths
    escaping the workspace root fail with `language.ErrEscapesWorkspace`,
@@ -85,9 +88,9 @@ convention:
    explicit error — never silently empty findings.
 2. Register the adapter in the gates registry at composition time.
    Adapters are independent of language modules.
-3. Users reference the adapter by name in their gate definitions;
-   `gates.Normalize` attaches findings or the adapter error to gate
-   results.
+3. Users reference the adapter by name in their gate definitions.
+   The native runner provides the declared input and records either
+   normalized findings or a safe adapter error.
 
 Gate execution semantics stay in the gate model: commands run as direct
 process invocations with the exact argument list (no implicit shell),
@@ -214,6 +217,130 @@ eligible. An implicit choice requires exactly one candidate. Gate scopes
 are resolved from their owner and checked component by component before
 baseline. Missing adapters, empty gate or scenario sets and unavailable
 toolchains stop preparation. The production catalog and adapter registry
-are still empty. Change 03 supplies native toolchain checks, process
-execution and the working copy manager. To exercise both providers with
-controlled ports run `go test -race -tags integration ./...`.
+are still empty. The assessment command and production fixtures belong to
+later changes.
+
+## Native composition and lifecycle
+
+`App.RunNative` takes the source, assessment request, trusted
+`NativeOptions` and progress publisher. The caller supplies an independent
+temporary parent, an approved Go binary, the gate command policy, a
+warning sink and an adapter registry. A local provider exposes
+`LocalRoot()` for the overlap check. Each run creates a private parent
+beneath the supplied directory, a workspace manager and a fresh executor.
+The Go provider and gate runner share the executor. Preparation and
+normalization share the same adapter registry. The original application
+and the injected `EnginePorts` path remain reusable.
+
+The engine applies the resolved locale and limits before toolchain
+preparation. Go telemetry is disabled in each temporary home so a helper
+cannot recreate the directory after a short probe. The host configuration
+is left untouched. Constructing the application and requesting its version
+do not launch tools.
+
+Gate-local failures leave subsequent gates eligible. An unsuccessful
+baseline prevents mutations. On cancellation or assessment expiry the
+engine stops scheduling, records the interrupted run and retains earlier
+results. It attempts all releases, retries owned allocations and publishes
+one terminal state. Cleanup failure yields FAILED unless CANCELLED or
+TIMEOUT takes precedence. The secondary cleanup error remains observable
+through `errors.Is`.
+
+Run `go test -race -tags integration ./...` on Linux or macOS with the Go
+toolchain on PATH. The native fixtures use a test catalog, recording
+adapter, local Go module and controlled processes. They exercise independent
+gate writes, partial detection after a timeout, baseline failure, active
+cancellation, expiry, authorization failure and cleanup.
+
+## Workspace Copy Lifecycle
+
+The engine passes captured file bytes to `internal/workspace.Manager`. A
+manager is scoped to one assessment and allocates each workspace beneath a
+private parent outside the local source tree. For a remote source, the source
+path is empty. Each allocation is a distinct directory with owner-only
+permissions. Files are created exclusively and contain copied bytes, so writes
+made by preparation, mutation or a gate cannot flow back to the source or a
+sibling run. Portable relative paths are validated before creation, and
+symlinks and non-regular entries are rejected while reading snapshots.
+
+The manager owns only handles it issued. `Release` removes one allocation and
+is idempotent. `Close` retries cleanup for every allocation still owned after
+an earlier release failure. Callers must invoke `Close` during assessment
+finalization. The engine's per-gate snapshot helper delegates reads to
+`workspace.Files`, then asks the manager for a fresh workspace, preserving
+baseline, scenario and per-gate isolation.
+
+Cleanup deliberately ignores parent cancellation and gets an independent
+five-second deadline. Command scratch and the internal tool copy share
+one window. Final baseline release and manager shutdown share another.
+A blocked filesystem call can finish in the background. The caller
+receives a cleanup timeout and stops scheduling work. Another release of
+the same copy waits on the existing removal, so a retry cannot race it.
+This bounds the wait without promising that the OS has removed the last
+file by the deadline.
+
+## Native gate inputs
+
+`gates.Runner` submits the exact prepared scope, executable, arguments and
+limits to the executor. A normal nonzero exit is interpreted through
+declared success and blocking criteria. A version is recorded only when
+verified by the caller. An empty version means unknown. No extra probe runs.
+
+The adapter receives only the declared stream in its original channel,
+or both channels for `both`. A `{file: report.json}` source under
+`services/api` must be absent before launch. The runner reads the newly
+created regular file under that directory only after process cleanup,
+rejecting symlinks, hard links and special files. It supplies report bytes
+in the first parser input and leaves the second empty. The result retains
+the original stdout and stderr separately.
+
+Six bytes of console output leave four bytes for a report under a ten-byte
+limit. A five-byte report causes overflow and skips parsing. Execution and
+adapter errors leave the result incomplete, with a safe cause and no usable
+findings. The recording adapter and controlled process tests in
+`internal/gates` exercise these cases.
+
+## Trusted native execution
+
+The host caller authorizes the exact executable and argument vector for
+each operation. Gate commands and internal probes use distinct approvals.
+The executor requires a warning sink and emits the EN/RU warning once,
+before launching the first command. Both the workload and host must be
+trusted. Commands run under the host account without container isolation
+and can access resources available to that account. Use a host without
+sensitive access. Project input cannot grant execution permission.
+
+Each invocation uses a fresh home, cache and temporary directory, a fixed
+locale and a search path limited to the approved tool directory. The
+executor supplies no inherited input, credentials or extra handles.
+It runs commands directly and drains both pipes concurrently under one
+byte budget. Only bounded internal results retain tool streams. Operational
+errors exclude arguments, environment values and raw tool output.
+
+On Linux and macOS a new process group owns each command. The supervisor
+stops remaining members even on a normal leader exit, waits for the
+direct child, verifies group shutdown and closes pipes. A five-second
+cleanup window bounds the wait. Cleanup failures stop the assessment.
+Deliberately detached processes and disk or network policies are outside
+this trusted execution model. Unsupported hosts fail before launch.
+
+## Offline Go toolchain checks
+
+The Go module requests a local `go version` probe through the same executor
+as gates. The verified version must meet the manifest minimum. The
+`toolchain` suggestion remains separate. Internal requests set
+`GOTOOLCHAIN=local`, `GOWORK=off`, `GOENV=off`, `GOPROXY=off` and
+`GOSUMDB=off` and use private disposable copies and caches.
+
+Validation uses `go test -mod=readonly -c -vet=off -o /dev/null ./...`
+from the selected module. A captured vendor tree selects `-mod=vendor`.
+Test sources compile without running test bodies or vet. Supply required
+dependencies in the captured vendor tree or through contained local
+replacements. Missing dependencies and external replacements fail the
+check. The executor does not import the host module cache.
+
+Only complete, classifiable compiler diagnostics count as validation
+issues. Paths are resolved relative to the selected module and mapped
+back to project-relative files before checking mutation membership.
+Unknown failures and interrupted commands are check errors. These
+operations contribute no gate results or detection evidence.

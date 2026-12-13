@@ -1,0 +1,167 @@
+//go:build darwin || linux
+
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/unstablehumans/gateproof/internal/catalog"
+	"github.com/unstablehumans/gateproof/internal/domain"
+	"github.com/unstablehumans/gateproof/internal/engine"
+	"github.com/unstablehumans/gateproof/internal/execution"
+	"github.com/unstablehumans/gateproof/internal/execution/native"
+	"github.com/unstablehumans/gateproof/internal/gates"
+	"github.com/unstablehumans/gateproof/internal/language"
+)
+
+type fixtureSource struct {
+	doc string
+	dir string
+}
+
+func (f fixtureSource) LocalRoot() string { return f.dir }
+func (f fixtureSource) Capture(context.Context) (domain.Snapshot, error) {
+	return domain.Snapshot{Revision: "synthetic", Files: map[string][]byte{
+		".gateproof.yaml": []byte(f.doc), "go.mod": []byte("module example.org/fixture\n\ngo 1.24\n"), "lib.go": []byte("package fixture\n"),
+	}}, nil
+}
+
+type fixtureAdapter struct{ calls int }
+
+func (*fixtureAdapter) Name() string { return "controlled" }
+func (a *fixtureAdapter) Parse(_ gates.Gate, stdout, _ string) ([]gates.Finding, error) {
+	a.calls++
+	if stdout == "match" {
+		return []gates.Finding{{File: "added.go", Rule: "test"}}, nil
+	}
+	return nil, nil
+}
+
+func fixtureApp(t *testing.T) (*App, NativeOptions, *fixtureAdapter) {
+	t.Helper()
+	a, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.scenarios, err = catalog.New("1", []catalog.Scenario{{
+		ID: "CRYPTO-001", Version: "1", Category: domain.CategoryCrypto, Severity: domain.SeverityHigh,
+		Description: catalog.LocalizedText{"en": "fixture"}, Recommendations: catalog.LocalizedText{"en": "fixture"}, Tests: []string{"fixture"},
+		Implementations: []catalog.Implementation{{Language: "go", Files: []catalog.FileSpec{{Path: "added.go", Content: "package fixture\n"}}, Applicability: func(language.Facts) (bool, string) { return true, "" }}},
+		Evidence:        catalog.EvidenceSpec{Files: []string{"added.go"}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter := &fixtureAdapter{}
+	registry, err := gates.NewRegistry(adapter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	goPath, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a, NativeOptions{Parent: t.TempDir(), GoPath: goPath, Adapters: registry, Policy: native.Policy{Trusted: true, Warn: func(string) error { return nil }}}, adapter
+}
+
+func fixtureConfig(t *testing.T, opts *NativeOptions, commands ...string) fixtureSource {
+	t.Helper()
+	bin, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := "version: 1\nlocale: ru\ngates:\n"
+	for _, name := range commands {
+		args := []string{"-test.run=^TestAssessmentHelper$", "--", name}
+		opts.Policy.Commands = append(opts.Policy.Commands, native.Command{Program: "helper", Path: bin, Arguments: args})
+		doc += fmt.Sprintf("  - {name: %s, executable: helper, args: ['%s', '--', '%s'], adapter: controlled, timeout: 10s, findings: stdout, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}\n", name, args[0], name)
+	}
+	return fixtureSource{doc: doc}
+}
+
+func TestAssessmentHelper(t *testing.T) {
+	if len(os.Args) < 4 || os.Args[2] != "--" {
+		return
+	}
+	data, err := os.ReadFile("lib.go")
+	if err != nil || string(data) != "package fixture\n" {
+		os.Exit(90)
+	}
+	_, err = os.Stat("added.go")
+	mutated := err == nil
+	switch os.Args[3] {
+	case "fail":
+		os.Exit(1)
+	case "write":
+		if os.WriteFile("lib.go", []byte("private edit"), 0600) != nil {
+			os.Exit(91)
+		}
+		if mutated && os.Remove("added.go") != nil {
+			os.Exit(92)
+		}
+	case "slow":
+		if mutated {
+			time.Sleep(30 * time.Second)
+		}
+	case "detect":
+		if mutated {
+			_, _ = os.Stdout.WriteString("match")
+			os.Exit(1)
+		}
+	case "hold":
+		if os.WriteFile("ready", nil, 0600) != nil {
+			os.Exit(93)
+		}
+		time.Sleep(30 * time.Second)
+	}
+	os.Exit(0)
+}
+
+func TestNativeComposition(t *testing.T) {
+	a, o, adapter := fixtureApp(t)
+	f := fixtureConfig(t, &o, "fail")
+	var warnings []string
+	o.Policy.Warn = func(message string) error { warnings = append(warnings, message); return nil }
+	if len(warnings) != 0 || adapter.calls != 0 {
+		t.Fatal("construction executed a gate")
+	}
+	for i, locale := range []string{"", "en"} {
+		got := a.RunNative(t.Context(), engine.Assessment{Project: &engine.Project{Locale: locale}}, f, o, engine.Publisher{})
+		if got.State != domain.StateBaselineFailed || len(got.Baseline) != 1 || got.Target.Metadata["version"] == "" || adapter.calls != i+1 || len(warnings) != i+1 {
+			t.Fatalf("result %v err %v baseline %v calls %d warnings %v", got.State, got.Err, got.Baseline, adapter.calls, warnings)
+		}
+		assertEmpty(t, o.Parent)
+	}
+	if !strings.Contains(warnings[0], "доверенн") || !strings.Contains(warnings[1], "trusted") {
+		t.Fatal(warnings)
+	}
+	req := engine.Assessment{Project: &engine.Project{}}
+	req.Project.Limits.OutputBytes = 1
+	got := a.RunNative(t.Context(), req, f, o, engine.Publisher{})
+	if got.State != domain.StateFailed || !errors.Is(got.Err, execution.ErrOverflow) || adapter.calls != 2 {
+		t.Fatalf("limits: %v %v", got.State, got.Err)
+	}
+	assertEmpty(t, o.Parent)
+	f.dir = o.Parent
+	o.Parent = filepath.Join(o.Parent, "subdir")
+	got = a.RunNative(t.Context(), req, f, o, engine.Publisher{})
+	if got.State != domain.StateFailed {
+		t.Fatal("accepted overlapping source")
+	}
+	assertEmpty(t, f.dir)
+}
+
+func assertEmpty(t *testing.T, dir string) {
+	t.Helper()
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 0 {
+		t.Fatalf("cleanup: %v %v", files, err)
+	}
+}
