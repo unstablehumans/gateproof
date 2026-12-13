@@ -1,3 +1,15 @@
 cli.root.short: Evaluate quality gates through deterministic defect injection
 cli.version.short: Print GateProof engine and catalog versions
 progress.scenario.completed: 'Scenario %s completed: %s'
+config.file: Cannot read configuration
+config.size: Configuration exceeds 1 MiB
+config.syntax: Expected one valid YAML document
+config.version: Expected configuration version 1
+config.type: Unexpected YAML type
+config.unknown: Unknown field or merge key
+config.duplicate: Duplicate declaration
+config.required: Required value missing
+config.path: Expected a portable relative path
+config.value: Invalid setting
+config.language: Unsupported language
+config.reference: Unknown scenario ID

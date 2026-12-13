@@ -26,7 +26,7 @@ Implementation roadmap: `docs/product/implementation-roadmap.md`.
 | `internal/i18n` | Translator over embedded `en`/`ru` bundles with stable dotted keys; English default and fallback. |
 | `internal/language` | The language module contract, the containment-checked workspace, and the static registry. |
 | `internal/language/contract` | The exported contract test kit every language module runs from its own tests. |
-| `internal/language/golang` | The Go language module skeleton; behavior lands with roadmap change 02. |
+| `internal/language/golang` | Go manifest discovery, toolchain facts, applicability and mutation checks. |
 | `internal/language/testlang` | The synthetic language module used by architecture tests. |
 | `internal/mutation` | Deterministic template rendering, synthetic secrets, and add-only mutation application. |
 
@@ -64,7 +64,7 @@ convention:
 
    ```go
    func TestModuleSatisfiesContract(t *testing.T) {
-       contract.Run(t, Module{}, fixture)
+       contract.Run(t, Module{Tools: fixtureTools}, fixture)
    }
    ```
 
@@ -107,3 +107,103 @@ from a nonzero exit code.
 - CI runs `go test -race ./...`, `golangci-lint run` (default linters
   plus gosec) and `gitleaks detect`; tools are pinned (`go install tool`
   and `go generate ./internal/bootstrap`).
+
+## Configuration v1
+
+The [example](configuration.yaml) shows the accepted keys. The caller's
+explicit file wins in full. Without one, the captured root must contain
+`.gateproof.yaml`. Requesting the embedded template is a separate read-only
+operation. It contains no commands. `internal/config` reads one mapping up
+to 1 MiB, rejects unknown or duplicate keys, aliases and merges, and
+exposes schema locations and EN/RU error keys without echoing values.
+
+Only integer `version: 1` is mandatory at the root. Empty lists mean no
+declarations. Targets require unique IDs, registered languages and unique
+language/path pairs. Paths use forward slashes and `.` for the root.
+Repository gates run first, followed by the chosen target's gates. Within
+that set names must be unique. Each gate requires the example fields
+except `args` (defaults to an empty list) and `scope` (defaults to the
+owner directory). Arguments are literal strings. Findings accept `stdout`,
+`stderr`, `both` or `{file: relative/path}` from the working directory.
+Timeouts are positive duration strings. Both criteria use nonempty integer
+exit code lists from 0 through 255. The example adapter is illustrative.
+
+Selection starts from `standard` (default, omits optional entries) or
+`extended` (all entries). Include the union of specified categories and
+IDs if present, then subtract all exclusions. `custom` requires inclusions
+and starts from all entries. Unknown references fail, including exclusions.
+Results follow catalog ID order. Report format defaults to `terminal` and
+also accepts `json`. Explicit locale wins over configured locale and the
+English default. Assessment timeout defaults to 15m and combined output
+to 1048576 bytes per gate. Trusted caller ceilings take precedence.
+
+## Project capture
+
+`internal/source` reads the current or specified directory through a rooted
+filesystem. The trusted caller supplies a positive path selector for source
+and support files. The root `.gateproof.yaml` is eligible automatically.
+Selected regular files include modified and untracked working bytes.
+For example, selecting Go sources in a tree with `main.go`, `pkg/new.go`,
+`.gateproof.yaml`, `.env.local` and `.git/config` yields the first three.
+
+Symbolic links, multiply linked regular files and special files are skipped. The shared policy excludes VCS data,
+environment files, credentials, key files and known secret stores at every
+level. Recognized secret content aborts capture. These checks cannot identify
+every embedded secret. Only select files suitable for assessment. Case
+collisions and unsafe names fail capture. Default budgets are 60 seconds,
+10,000 entries, 64 MiB transfer and 128 MiB expanded content. Local identity
+is SHA-256 over sorted slash paths and their bytes, each prefixed by an
+eight-byte big-endian length. Timestamps and absolute paths are excluded.
+
+## Remote Git
+
+The source provider uses smart HTTPS on port 443 and a SHA-1 Git object
+database. Supply the clone URL directly, for example
+`https://code.example/repo.git`. A missing ref selects HEAD. Branches
+and tags accept short or qualified names, such as `refs/heads/main`.
+Ambiguous short names fail. Full commit IDs require server support for
+fetching the selected object. Annotated tags resolve to the commit.
+The recorded revision is the verified commit ID, even if a ref moves.
+
+The trusted caller can restrict exact hostnames. Each connection checks
+all addresses before dialing a validated public IP with hostname TLS
+verification. URL credentials, redirects, local transports, ambient proxies
+and credential helpers are excluded. The provider requests a shallow pack
+where supported, verifies the pack checksum and resolves the captured tree
+in memory. Transfer and expansion budgets apply independently. No checkout,
+hook, external filter or submodule fetch occurs. Private access is outside
+this provider.
+
+## Go projects
+
+The Go module discovers root and nested `go.mod` files in stable path order,
+skipping vendored modules, VCS directories and links. The root candidate
+has ID `go:.` and an empty internal path. A nested candidate uses its
+repository-relative path, for example `go:services/api`. Metadata keys
+`module`, `go`, `toolchain` and `dependency:<module>` describe the manifest.
+Only the injected toolchain provider can supply verified `version` and
+diagnostics. Contract tests use controlled responses. Without a provider,
+required checks return an availability error. No command or dependency
+resolution runs during discovery.
+
+## Assessment preparation
+
+A non-nil `engine.Assessment.Project` selects configuration-driven
+preparation. `internal/app` supplies the registries through the same engine
+ports as detection. Explicit configuration is validated before capture.
+Caller ceilings and explicit timeouts apply during acquisition.
+Default configuration comes from the resulting snapshot. Its assessment
+timeout counts the time already spent acquiring that snapshot. The engine
+retains the revision, effective settings and detected target facts.
+Settings contain literal arguments and must stay out of public reports
+until a redacted report model is available.
+
+A declaration matches by language and relative path and assigns the target
+its configured ID. Without declarations every detected candidate is
+eligible. An implicit choice requires exactly one candidate. Gate scopes
+are resolved from their owner and checked component by component before
+baseline. Missing adapters, empty gate or scenario sets and unavailable
+toolchains stop preparation. The production catalog and adapter registry
+are still empty. Change 03 supplies native toolchain checks, process
+execution and the working copy manager. To exercise both providers with
+controlled ports run `go test -race -tags integration ./...`.

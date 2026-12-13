@@ -3,48 +3,139 @@ package golang_test
 import (
 	"context"
 	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+	"testing/fstest"
 
-	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/language"
+	"github.com/unstablehumans/gateproof/internal/language/contract"
 	"github.com/unstablehumans/gateproof/internal/language/golang"
 )
 
-func TestLanguageReturnsGo(t *testing.T) {
-	module := golang.Module{}
+type tools struct {
+	issues []language.ValidationIssue
+	err    error
+}
 
-	if got := module.Language(); got != domain.LanguageID("go") {
-		t.Errorf("Language() = %q, want %q", string(got), "go")
+func (s tools) Version(context.Context, *language.Workspace, language.Target) (string, error) {
+	return "go1.26.0", s.err
+}
+
+func (s tools) Check(context.Context, *language.Workspace, language.Target) ([]language.ValidationIssue, error) {
+	return s.issues, s.err
+}
+
+const manifest = "module example.org/service\n\ngo 1.24\ntoolchain go1.25.0\nrequire example.org/lib v1.0.0\n"
+
+func workspace(t *testing.T, files map[string]string) *language.Workspace {
+	t.Helper()
+	w, err := language.OpenWorkspace(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for f, s := range files {
+		if err := w.WriteFile(f, []byte(s), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return w
+}
+
+func TestGoContract(t *testing.T) {
+	contract.Run(t, golang.Module{Tools: tools{}}, fstest.MapFS{"go.mod": {Data: []byte(manifest)}})
+}
+
+func TestDetectProjects(t *testing.T) {
+	w := workspace(t, map[string]string{"go.mod": manifest, "service/go.mod": manifest, "vendor/lib/go.mod": "bad", ".git/go.mod": "bad"})
+	if err := os.Symlink(t.TempDir(), filepath.Join(w.Root(), "link")); err != nil {
+		t.Fatal(err)
+	}
+	m := golang.Module{}
+	got, err := m.DetectProjects(t.Context(), w)
+	if err != nil ||
+		len(got) != 2 ||
+		got[0].ID != "go:." ||
+		got[0].Path != "" ||
+		got[1].ID != "go:service" ||
+		got[1].Path != "service" {
+		t.Fatal(got, err)
+	}
+	if got[0].Metadata["module"] != "example.org/service" ||
+		got[0].Metadata["go"] != "1.24" ||
+		got[0].Metadata["toolchain"] != "go1.25.0" {
+		t.Fatal(got[0])
+	}
+	if empty, err := m.DetectProjects(t.Context(), workspace(t, nil)); err != nil || len(empty) != 0 {
+		t.Fatal(empty, err)
+	}
+	for _, data := range []string{"go 1.24\n", "something gp-synthetic"} {
+		_, err = m.DetectProjects(t.Context(), workspace(t, map[string]string{"nested/go.mod": data}))
+		if err == nil || !strings.Contains(err.Error(), "nested/go.mod") || strings.Contains(err.Error(), "gp-synthetic") {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err = m.DetectProjects(ctx, w); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
 	}
 }
 
-func TestOperationsReturnNotImplemented(t *testing.T) {
-	module := golang.Module{}
-	ctx := context.Background()
-
-	workspace, err := language.OpenWorkspace(t.TempDir())
-	if err != nil {
-		t.Fatalf("open workspace: %v", err)
+func TestGoFacts(t *testing.T) {
+	w := workspace(t, map[string]string{"go.mod": manifest})
+	m := golang.Module{}
+	targets, err := m.DetectProjects(t.Context(), w)
+	if err != nil || len(targets) != 1 {
+		t.Fatal(err)
 	}
-	target := language.Target{ID: "target", Language: domain.LanguageID("go")}
-
-	_, err = module.DetectProjects(ctx, workspace)
-	if !errors.Is(err, golang.ErrNotImplemented) {
-		t.Errorf("DetectProjects error = %v, want ErrNotImplemented", err)
+	target := targets[0]
+	if _, err = m.PrepareToolchain(t.Context(), w, target); !errors.Is(err, golang.ErrUnavailable) {
+		t.Fatal(err)
 	}
-
-	_, err = module.PrepareToolchain(ctx, workspace, target)
-	if !errors.Is(err, golang.ErrNotImplemented) {
-		t.Errorf("PrepareToolchain error = %v, want ErrNotImplemented", err)
+	m.Tools = tools{}
+	tc, err := m.PrepareToolchain(t.Context(), w, target)
+	if err != nil || tc.Metadata["version"] != "go1.26.0" {
+		t.Fatal(tc, err)
 	}
-
-	_, err = module.EvaluateApplicability(ctx, workspace, target, nil)
-	if !errors.Is(err, golang.ErrNotImplemented) {
-		t.Errorf("EvaluateApplicability error = %v, want ErrNotImplemented", err)
+	condition := func(f language.Facts) (bool, string) {
+		if f.Metadata["version"] != "go1.26.0" ||
+			f.Metadata["dependency:example.org/lib"] != "v1.0.0" ||
+			f.Metadata["toolchain"] != "go1.25.0" {
+			t.Fatal(f.Metadata)
+		}
+		if _, err := fs.ReadFile(f.Files, "go.mod"); err != nil {
+			t.Fatal(err)
+		}
+		return false, "dependency-missing"
 	}
+	result, err := m.EvaluateApplicability(t.Context(), w, target, condition)
+	if err != nil || result.Applicable || result.Reason != "dependency-missing" {
+		t.Fatal(result, err)
+	}
+	m.Tools = tools{err: context.Canceled}
+	if _, err := m.PrepareToolchain(t.Context(), w, target); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}
 
-	_, err = module.ValidateMutation(ctx, workspace, target, language.Mutation{})
-	if !errors.Is(err, golang.ErrNotImplemented) {
-		t.Errorf("ValidateMutation error = %v, want ErrNotImplemented", err)
+func TestGoMutation(t *testing.T) {
+	w := workspace(t, map[string]string{"go.mod": manifest, "file.go": "package test", "added.go": "package test"})
+	m := golang.Module{Tools: tools{issues: []language.ValidationIssue{{File: "added.go"}, {File: "file.go", InMutationFiles: true}, {Message: "unknown"}}}}
+	mut := language.Mutation{Files: []string{"added.go"}, DefectCheck: func(fs.FS) error { return nil }}
+	target := language.Target{Language: "go"}
+	r, err := m.ValidateMutation(t.Context(), w, target, mut)
+	if err != nil || !r.DefectPresent || len(r.UnrelatedIssues()) != 2 || !r.Issues[0].InMutationFiles {
+		t.Fatal(r, err)
+	}
+	m.Tools = tools{issues: []language.ValidationIssue{{File: "../bad"}}}
+	if _, err = m.ValidateMutation(t.Context(), w, target, mut); !errors.Is(err, language.ErrEscapesWorkspace) {
+		t.Fatal(err)
+	}
+	m.Tools = tools{err: context.Canceled}
+	if _, err = m.ValidateMutation(t.Context(), w, target, mut); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
 	}
 }

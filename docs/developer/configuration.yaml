@@ -1,0 +1,23 @@
+version: 1
+locale: en
+targets:
+  - id: api
+    language: go
+    path: services/api
+    gates:
+      - name: unit
+        executable: go
+        args: [test, "./..."]
+        scope: "."
+        adapter: go-test
+        findings: stdout
+        timeout: 2m
+        success: {exit_codes: [0]}
+        blocking: {exit_codes: [1]}
+gates: []
+selection:
+  profile: standard
+  include: {categories: [], ids: []}
+  exclude: {categories: [], ids: []}
+limits: {timeout: 15m, output_bytes: 1048576}
+report: {format: terminal}

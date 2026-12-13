@@ -217,8 +217,8 @@ type staticSource struct {
 	files map[string][]byte
 }
 
-func (s staticSource) Files(context.Context) (map[string][]byte, error) {
-	return s.files, nil
+func (s staticSource) Capture(context.Context) (domain.Snapshot, error) {
+	return domain.Snapshot{Revision: "fixture", Files: s.files}, nil
 }
 
 // workspaceFactory creates real isolated workspaces.

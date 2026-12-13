@@ -11,6 +11,9 @@ import (
 	"time"
 )
 
+// FindingsSource identifies the stream or scope-relative file to parse.
+type FindingsSource struct{ Stream, File string }
+
 // Gate is one user-configured quality gate. Commands run as direct
 // process invocations of Executable with the exact Arguments list: no
 // implicit shell is introduced and arguments are never combined into a
@@ -27,7 +30,10 @@ type Gate struct {
 	Scope string
 	// Adapter is the name of the adapter that normalizes the tool output
 	// into findings.
-	Adapter string
+	Adapter  string
+	Findings FindingsSource
+	// OutputBytes bounds combined output for this gate.
+	OutputBytes int64
 	// Timeout bounds a single gate run; a run exceeding it is marked as
 	// timed out.
 	Timeout time.Duration

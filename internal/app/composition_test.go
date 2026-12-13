@@ -24,8 +24,8 @@ type fakeSource struct {
 	files map[string][]byte
 }
 
-func (s fakeSource) Files(context.Context) (map[string][]byte, error) {
-	return s.files, nil
+func (s fakeSource) Capture(context.Context) (domain.Snapshot, error) {
+	return domain.Snapshot{Revision: "fixture", Files: s.files}, nil
 }
 
 // fakeWorkspaceManager creates real isolated workspaces.

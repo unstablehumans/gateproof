@@ -204,3 +204,21 @@ func (f containedFS) Open(name string) (fs.File, error) {
 	}
 	return file, nil
 }
+
+// Lstat inspects a contained path without following its final symlink.
+// The read-only FS view implements Open only, so fs.Lstat on that view
+// would follow the link just like fs.Stat.
+func (w *Workspace) Lstat(name string) (fs.FileInfo, error) {
+	if name == "." {
+		return fs.Stat(w.FS(), ".")
+	}
+	resolved, err := w.Resolve(name)
+	if err != nil {
+		return nil, err
+	}
+	info, err := os.Lstat(resolved)
+	if err != nil {
+		return nil, wrapPathError("lstat", name, err)
+	}
+	return info, nil
+}

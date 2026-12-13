@@ -1,0 +1,10 @@
+version: 1
+locale: en
+targets: []
+gates: []
+selection:
+  profile: standard
+  include: {categories: [], ids: []}
+  exclude: {categories: [], ids: []}
+limits: {timeout: 15m, output_bytes: 1048576}
+report: {format: terminal}
