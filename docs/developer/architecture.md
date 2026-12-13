@@ -125,9 +125,17 @@ from a nonzero exit code.
   them. CI guards the default suite with a 30s package timeout: shared
   runners vary in speed, and a tighter kill switch flakes on runner
   slowness rather than real hangs.
-- CI runs `go test -race -timeout 30s ./...`, `golangci-lint run`
-  (default linters plus gosec) and `gitleaks detect`; tools are pinned
-  (`go install tool` and `go generate ./internal/bootstrap`).
+- On pull requests and pushes to `main`, [Go CI](../../.github/workflows/ci.yml)
+  runs `go test -race -timeout 30s ./...` and `golangci-lint run` (default
+  linters plus gosec, pinned via `go install tool`). Its paths include
+  package data, this overview and the configuration example read by tests.
+  Update the filter when tests start reading other repository files.
+- [Web CI](../../.github/workflows/web-ci.yml) covers `web/` and `api/`.
+  Each workflow also runs on edits to its own file. Mixed changes run both.
+- [Gitleaks](../../.github/workflows/gitleaks.yml) runs independently on
+  every pull request and push to `main`, including planning and archive
+  changes. It installs the pinned scanner with `go generate ./internal/bootstrap`
+  and runs `gitleaks detect --redact` with full Git history.
 
 ## Configuration v1
 
