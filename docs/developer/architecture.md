@@ -23,6 +23,7 @@ Implementation roadmap: `docs/product/implementation-roadmap.md`.
 | `internal/engine` | Assessment lifecycle: the state machine with an explicit transition table, the orchestration skeleton over ports, and typed progress events. Performs no process execution and no filesystem access beyond workspace helpers. |
 | `internal/evaluator` | Evidence-based judgment as pure logic: evidence matching with baseline subtraction, verdict determination, metrics. |
 | `internal/execution` | Language-neutral command requests, outcomes and failure categories. |
+| `internal/execution/native` | Trusted host execution and process supervision. |
 | `internal/gates` | Gate model with declared success and blocking criteria, the adapter contract, result and findings models, normalization. |
 | `internal/i18n` | Translator over embedded `en`/`ru` bundles with stable dotted keys; English default and fallback. |
 | `internal/language` | The language module contract, the containment-checked workspace, and the static registry. |
@@ -40,9 +41,9 @@ convention:
    package may import `internal/language/golang` or
    `internal/language/testlang`. The core never branches on language
    identifiers; language-specific facts travel as generic metadata keys.
-2. **No package imports `os/exec`.** Process execution belongs to the
-   execution environment of roadmap change 03; the engine talks to a
-   gate-runner port instead.
+2. **Only `internal/execution/native` imports `os/exec` directly.**
+   The composition root can reach it transitively. Engine and module
+   code receive injected behavior through process-free contracts.
 3. **All workspace file access is containment-checked.** Reads and
    writes go through `language.Workspace` and its `fs.FS` view; paths
    escaping the workspace root fail with `language.ErrEscapesWorkspace`,
