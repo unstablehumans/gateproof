@@ -17,6 +17,7 @@ All product functionality must be implemented through OpenSpec changes.
 - Plan first, implement later: every change starts with its OpenSpec planning artifacts (proposal, design, spec deltas, tasks).
 - Open a pull request containing only the planning artifacts and send it for review. Do not write implementation code while the planning PR is open.
 - Implement only after the planning PR is approved and merged, as a separate pull request for the same change. Never mix planning artifacts and implementation in one pull request.
+- Exception — design amendments discovered during implementation: `design.md` may be updated inside the implementation PR when the specification deltas stay unchanged and every amendment is explicitly listed in the pull request description for review. Proposal, spec deltas and tasks still require a planning PR.
 - Work on one approved change at a time.
 - Read the active change artifacts before implementation.
 - Do not implement future roadmap items.
