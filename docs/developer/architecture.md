@@ -14,8 +14,8 @@ Implementation roadmap: `docs/product/implementation-roadmap.md`.
 
 | Package | Responsibility |
 | --- | --- |
-| `cmd/gateproof` | Thin CLI entrypoint; the `version` command is the only command in the bootstrap change. |
-| `internal/app` | Composition root: the only package importing concrete language modules; assembles the registry, catalog, translator and engine ports. |
+| `cmd/gateproof` | Thin CLI entrypoint: `version` and the `scan` command — flags, localized diagnostics, progress on stderr, report on stdout, exit codes and signal handling. |
+| `internal/app` | Composition root: the only package importing concrete language modules; assembles the registry, catalog, adapter registry, translator and engine ports, authorizes gate commands and runs native assessments. |
 | `internal/architecture` | Repository-level enforcement tests: import boundaries and the synthetic-language extensibility test. |
 | `internal/bootstrap` | Pins external development tools installed outside `go.mod` (gitleaks) via `go generate`. |
 | `internal/domain` | Shared kernel: language identifiers, assessment states, severities, categories, versions. Deliberately tiny; scenario types live in catalog, gate types in gates, verdicts in evaluator. |
@@ -32,6 +32,7 @@ Implementation roadmap: `docs/product/implementation-roadmap.md`.
 | `internal/language/testlang` | The synthetic language module used by architecture tests. |
 | `internal/workspace` | Private working copies, contained materialization and release. |
 | `internal/mutation` | Deterministic template rendering, synthetic secrets, and add-only mutation application. |
+| `internal/report` | The versioned assessment report model built from engine results, with terminal and JSON renderings. Gate arguments never enter the report. |
 
 ## Boundary Rules
 
@@ -43,18 +44,27 @@ convention:
    `internal/language/testlang`. The core never branches on language
    identifiers; language-specific facts travel as generic metadata keys.
 2. **Only `internal/execution/native` imports `os/exec` directly.**
-   The composition root can reach it transitively. Engine and module
-   code receive injected behavior through process-free contracts.
+   Composition may reach it transitively: `internal/app` freely, and the
+   `cmd/gateproof` entrypoint as its consumer — the binary never imports
+   `os/exec` or a concrete language module directly, and every core
+   package is refused even transitive access.
 3. **All workspace file access is containment-checked.** Reads and
    writes go through `language.Workspace` and its `fs.FS` view; paths
    escaping the workspace root fail with `language.ErrEscapesWorkspace`,
    including symlink escapes.
 4. **Scenario data is data-only.** Adding a scenario to the catalog
    requires no core package change; implementations are templates plus
-   narrow hooks.
+   narrow hooks. Scenario file paths and evidence predicates are
+   declared relative to the selected target's root and anchored at
+   assessment time.
 5. **Contract values are never localized.** Identifiers, statuses,
    verdicts and YAML/JSON values stay stable across locales; only
    human-facing messages come from `internal/i18n`.
+6. **The composition authorizes host commands.** Every gate command is
+   approved by exact program, absolute path and argument vector before
+   the assessment starts; the composition also supplies the Go toolchain
+   directory on gate PATHs from its own host knowledge, never from the
+   ambient environment or the project.
 
 ## How to Add a Language Module
 
@@ -167,6 +177,31 @@ collisions and unsafe names fail capture. Default budgets are 60 seconds,
 10,000 entries, 64 MiB transfer and 128 MiB expanded content. Local identity
 is SHA-256 over sorted slash paths and their bytes, each prefixed by an
 eight-byte big-endian length. Timestamps and absolute paths are excluded.
+
+The `scan` command's selection rule: every regular file of the assessed
+directory is eligible except what capture itself prunes (the sensitive
+stores and files above) under the default budgets. `cmd/gateproof`
+assembles this policy and hands the provider to the composition root, so
+the project cannot widen its own selection.
+
+## Scan command
+
+`gateproof scan [path]` assesses one local directory. Flags: `--config`
+(explicit configuration file, wins in full), `--target` (target
+identifier), `--locale`, `--format terminal|json`, `--timeout` (caller
+ceiling) and `--min-prevention-rate` (percent). The command reads and
+validates the configuration first (exit 2 on failure), approves the
+declared gate commands by exact program, host path and argument vector
+(exit 4 when an executable is missing), delivers the localized
+native-execution warning once, then runs the assessment. Progress goes to
+stderr in the active locale while the report goes to stdout — JSON output
+is never mixed with progress.
+
+Exit codes follow §14: 0 completed (misses alone are not an error), 1
+threshold not confirmed, 2 invalid configuration or invocation, 3 failed
+baseline, 4 execution error, timeout or a completed assessment whose
+applicable scenarios produced no credible verdicts, 130 cancellation. A
+threshold confirms only when every applicable scenario received a verdict.
 
 ## Remote Git
 

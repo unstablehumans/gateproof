@@ -7,6 +7,9 @@ package catalog
 import (
 	"fmt"
 	"io/fs"
+	"maps"
+	"path"
+	"slices"
 
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/language"
@@ -153,6 +156,9 @@ func (s Scenario) validate() error {
 	if !s.Evidence.hasPredicate() {
 		return fmt.Errorf("catalog: scenario %q missing field %q", s.ID, "Evidence")
 	}
+	if err := s.validateEvidence(); err != nil {
+		return err
+	}
 	if err := validateLocalizedText(s.ID, "Recommendations", s.Recommendations); err != nil {
 		return err
 	}
@@ -177,8 +183,60 @@ func validateLocalizedText(scenarioID, field string, text LocalizedText) error {
 	return nil
 }
 
+// AnchoredEvidence returns the evidence specification with file predicates
+// anchored at the selected target's root. Implementation and evidence paths
+// are declared target-relative; an empty target root returns the
+// specification unchanged.
+func (s Scenario) AnchoredEvidence(targetPath string) EvidenceSpec {
+	return anchorEvidence(s.Evidence, targetPath)
+}
+
+// anchorEvidence joins one specification's file predicates with the target
+// root, recursing into per-gate overrides. Identity predicates are copied
+// unchanged.
+func anchorEvidence(spec EvidenceSpec, targetPath string) EvidenceSpec {
+	anchored := EvidenceSpec{
+		Files:    make([]string, len(spec.Files)),
+		Rules:    spec.Rules,
+		Messages: spec.Messages,
+	}
+	for i, file := range spec.Files {
+		anchored.Files[i] = path.Join(targetPath, file)
+	}
+	if len(spec.PerGate) > 0 {
+		anchored.PerGate = make(map[string]EvidenceSpec, len(spec.PerGate))
+		for gate, override := range spec.PerGate {
+			anchored.PerGate[gate] = anchorEvidence(override, targetPath)
+		}
+	}
+	return anchored
+}
+
 func (e EvidenceSpec) hasPredicate() bool {
 	return len(e.Files) > 0 || len(e.Rules) > 0 || len(e.Messages) > 0 || len(e.PerGate) > 0
+}
+
+// validateEvidence rejects evidence file predicates that are not valid
+// target-relative paths, in the top-level specification first and then in
+// per-gate overrides in gate-name order.
+func (s Scenario) validateEvidence() error {
+	specs := []EvidenceSpec{s.Evidence}
+	for _, gate := range slices.Sorted(maps.Keys(s.Evidence.PerGate)) {
+		specs = append(specs, s.Evidence.PerGate[gate])
+	}
+	for _, spec := range specs {
+		for _, file := range spec.Files {
+			if !fs.ValidPath(file) {
+				return fmt.Errorf(
+					"catalog: scenario %q field %q has an invalid path %q",
+					s.ID,
+					"evidence",
+					file,
+				)
+			}
+		}
+	}
+	return nil
 }
 
 func (s Scenario) validateImplementations() error {

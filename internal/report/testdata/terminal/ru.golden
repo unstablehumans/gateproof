@@ -1,0 +1,26 @@
+Отчет оценки GateProof
+Оценка: assessment-1
+Состояние: COMPLETED
+Длительность: 1m0s
+Ревизия: snapshot-123
+Цель: go:project (go, project)
+  go: 1.24
+  module: example.org/app
+  version: 1.25.1
+
+Базовая линия
+  lint: exit 0, findings 0
+
+Сценарии
+  CRYPTO-001 [high] BLOCKED
+    Подтверждение: project/internal/gateproof/crypto001/weak_hash.go:6 gosec
+
+Метрики
+  evaluated: 1; blocked: 1; detected: 0; missed: 0
+  not applicable: 0; invalid: 0; inconclusive: 0; error: 0; timeout: 0; cancelled: 0
+  Незавершенные: 0
+  Доля обнаружения: 100% (1/1)
+  Доля блокирования: 100% (1/1)
+  Доля пропусков: 0% (0/1)
+  Доля утечек: 0% (0/1)
+  Покрытие сценариями: 100% (1/1)

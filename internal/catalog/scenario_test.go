@@ -1,6 +1,7 @@
 package catalog_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -137,6 +138,77 @@ func TestValidateRejectsMissingRequiredFields(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), tt.wantField) {
 				t.Errorf("error %q does not name field %q", err.Error(), tt.wantField)
+			}
+		})
+	}
+}
+
+func TestAnchoredEvidenceJoinsTargetRoot(t *testing.T) {
+	scenario := validScenario()
+	scenario.Evidence = catalog.EvidenceSpec{
+		Files:    []string{"crypto/weak_hash.go"},
+		Rules:    []string{"G401"},
+		Messages: []string{"weak"},
+		PerGate:  map[string]catalog.EvidenceSpec{"lint": {Files: []string{"crypto/other.go"}, Rules: []string{"other"}}},
+	}
+
+	anchored := scenario.AnchoredEvidence("services/api")
+	if !slices.Equal(anchored.Files, []string{"services/api/crypto/weak_hash.go"}) {
+		t.Errorf("anchored files = %v, want the target root joined", anchored.Files)
+	}
+	if !slices.Equal(anchored.Rules, scenario.Evidence.Rules) || !slices.Equal(anchored.Messages, scenario.Evidence.Messages) {
+		t.Errorf("anchored identity predicates changed: %v %v", anchored.Rules, anchored.Messages)
+	}
+	override := anchored.PerGate["lint"]
+	if !slices.Equal(override.Files, []string{"services/api/crypto/other.go"}) || !slices.Equal(override.Rules, []string{"other"}) {
+		t.Errorf("per-gate override = %+v, want anchored files with unchanged identity", override)
+	}
+
+	root := scenario.AnchoredEvidence("")
+	if !slices.Equal(root.Files, scenario.Evidence.Files) || len(root.PerGate) != 1 {
+		t.Errorf("root anchoring changed the specification: %+v", root)
+	}
+}
+
+func TestValidateRejectsInvalidEvidencePaths(t *testing.T) {
+	tests := []struct {
+		name       string
+		files      []string
+		perGate    map[string]catalog.EvidenceSpec
+		wantString string
+	}{
+		{
+			name:       "parent traversal",
+			files:      []string{"../escape.go"},
+			wantString: "evidence",
+		},
+		{
+			name:       "absolute path",
+			files:      []string{"/etc/passwd"},
+			wantString: "evidence",
+		},
+		{
+			name:  "per-gate override traversal",
+			files: []string{"crypto/weak_hash.go"},
+			perGate: map[string]catalog.EvidenceSpec{
+				"lint": {Files: []string{"../escape.go"}},
+			},
+			wantString: "evidence",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			scenario := validScenario()
+			scenario.Evidence = catalog.EvidenceSpec{Files: tt.files, Rules: []string{"G401"}, PerGate: tt.perGate}
+
+			err := catalog.Validate([]catalog.Scenario{scenario})
+			if err == nil {
+				t.Fatal("Validate accepted an invalid evidence path, want error")
+			}
+			for _, fragment := range []string{"CRYPTO-001", tt.wantString} {
+				if !strings.Contains(err.Error(), fragment) {
+					t.Errorf("error %q does not mention %q", err.Error(), fragment)
+				}
 			}
 		})
 	}

@@ -1,0 +1,26 @@
+GateProof assessment report
+Assessment: assessment-1
+State: COMPLETED
+Duration: 1m0s
+Revision: snapshot-123
+Target: go:project (go, project)
+  go: 1.24
+  module: example.org/app
+  version: 1.25.1
+
+Baseline
+  lint: exit 0, findings 0
+
+Scenarios
+  CRYPTO-001 [high] BLOCKED
+    Evidence: project/internal/gateproof/crypto001/weak_hash.go:6 gosec
+
+Metrics
+  evaluated: 1; blocked: 1; detected: 0; missed: 0
+  not applicable: 0; invalid: 0; inconclusive: 0; error: 0; timeout: 0; cancelled: 0
+  Incomplete: 0
+  Detection Rate: 100% (1/1)
+  Prevention Rate: 100% (1/1)
+  Miss Rate: 0% (0/1)
+  Escape Rate: 0% (0/1)
+  Scenario Coverage: 100% (1/1)

@@ -10,17 +10,17 @@ import (
 type Finding struct {
 	// File is the finding location relative to the workspace root; empty
 	// when the tool does not report a file.
-	File string
+	File string `json:"file"`
 	// Line is the 1-based line number; 0 when unknown.
-	Line int
+	Line int `json:"line"`
 	// Rule is the tool's rule identifier; empty when the tool has none.
-	Rule string
+	Rule string `json:"rule"`
 	// Message is the finding message.
-	Message string
+	Message string `json:"message"`
 	// Severity classifies the finding.
-	Severity domain.Severity
+	Severity domain.Severity `json:"severity"`
 	// Source is the name of the tool or adapter that produced the finding.
-	Source string
+	Source string `json:"source"`
 }
 
 // Result captures the outcome of one gate run: exit code, standard

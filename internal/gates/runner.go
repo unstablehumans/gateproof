@@ -7,9 +7,8 @@ import (
 	"io"
 	"io/fs"
 	"math"
-
 	"path/filepath"
-
+	"slices"
 	"strings"
 
 	"github.com/unstablehumans/gateproof/internal/domain"
@@ -19,10 +18,14 @@ import (
 )
 
 // Runner executes a configured gate through the shared supervised executor
-// and normalizes only the findings input declared by that gate.
+// and normalizes only the findings input declared by that gate. ToolPath
+// lists host tool directories the composition exposes on every gate's
+// PATH, e.g. the Go toolchain directory, so gates that shell out to
+// declared language tools find them.
 type Runner struct {
 	Executor execution.Executor
 	Adapters *Registry
+	ToolPath []string
 }
 
 // RunGate runs one gate. Execution and normalization failures are stored in
@@ -66,7 +69,7 @@ func (r Runner) RunGate(ctx context.Context, gate Gate, workspace *language.Work
 	outcome := r.Executor.Run(ctx, execution.Request{
 		Program: gate.Executable, Arguments: append([]string(nil), gate.Arguments...),
 		Scope: gate.Scope, Workspace: workspace, Timeout: gate.Timeout,
-		OutputBytes: gate.OutputBytes,
+		OutputBytes: gate.OutputBytes, ToolPath: slices.Clone(r.ToolPath),
 	})
 	result.ExitCode, result.Stdout, result.Stderr = outcome.ExitCode, outcome.Stdout, outcome.Stderr
 	result.Duration, result.Version = outcome.Duration, outcome.Version
@@ -128,8 +131,31 @@ func (r Runner) RunGate(ctx context.Context, gate Gate, workspace *language.Work
 		result.TerminationReason = "adapter"
 		return result, nil
 	}
-	result.Findings = findings
+	result.Findings = relativizeFindings(workspace, findings)
 	return result, nil
+}
+
+// relativizeFindings makes absolute finding locations inside the workspace
+// workspace-relative so evidence matching can compare them with scenario
+// paths. Locations outside the workspace are preserved unchanged.
+func relativizeFindings(workspace *language.Workspace, findings []Finding) []Finding {
+	if len(findings) == 0 {
+		return findings
+	}
+	root := workspace.Root()
+	relativized := make([]Finding, len(findings))
+	for i, finding := range findings {
+		relativized[i] = finding
+		if !filepath.IsAbs(finding.File) {
+			continue
+		}
+		rel, err := filepath.Rel(root, finding.File)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			continue
+		}
+		relativized[i].File = filepath.ToSlash(rel)
+	}
+	return relativized
 }
 
 func terminationReason(err error) string {

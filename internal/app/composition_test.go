@@ -66,6 +66,25 @@ func (fakeGateRunner) RunGate(
 	return gates.NewResult(gate.Name, 0, "", "", time.Second, nil), nil
 }
 
+// mutatedGateRunner reports blocking evidence on the mutated workspace and
+// passes clean runs, emulating a gate that detects the injected defect.
+type mutatedGateRunner struct {
+	file string
+}
+
+func (r mutatedGateRunner) RunGate(
+	_ context.Context,
+	gate gates.Gate,
+	workspace *language.Workspace,
+) (gates.Result, error) {
+	if _, err := workspace.Lstat(r.file); err == nil {
+		return gates.NewResult(gate.Name, 1, "", "", time.Second, []gates.Finding{{
+			File: r.file, Line: 1, Rule: "test", Message: "injected defect",
+		}}), nil
+	}
+	return gates.NewResult(gate.Name, 0, "", "", time.Second, nil), nil
+}
+
 func TestNewAssemblesProductionStack(t *testing.T) {
 	application, err := app.New()
 	if err != nil {
@@ -88,8 +107,8 @@ func TestNewAssemblesProductionStack(t *testing.T) {
 	if got := embedded.Version(); got != domain.CatalogVersion {
 		t.Errorf("catalog version = %q, want %q", got, domain.CatalogVersion)
 	}
-	if scenarios := embedded.All(); len(scenarios) != 0 {
-		t.Errorf("embedded catalog is not empty: %d scenarios", len(scenarios))
+	if scenarios := embedded.All(); len(scenarios) == 0 {
+		t.Error("embedded catalog ships no scenarios")
 	}
 
 	translator := application.Translator()
@@ -142,10 +161,11 @@ func TestEnginePortsWithFakesRunsAssessment(t *testing.T) {
 	}
 
 	// The mutation flow ran for real: the synthetic secret was rendered
-	// into the scenario workspace (layout: baseline base, baseline gate
-	// snapshot, scenario base, scenario gate snapshot).
+	// into the scenario workspace, anchored at the detected target root
+	// (layout: baseline base, baseline gate snapshot, scenario base,
+	// scenario gate snapshot).
 	scenarioWorkspace := manager.created[2]
-	content, err := fs.ReadFile(scenarioWorkspace.FS(), "mutations/secret-001.tl")
+	content, err := fs.ReadFile(scenarioWorkspace.FS(), "project/mutations/secret-001.tl")
 	if err != nil {
 		t.Fatalf("read mutated file: %v", err)
 	}
@@ -154,6 +174,91 @@ func TestEnginePortsWithFakesRunsAssessment(t *testing.T) {
 			t.Fatal("mutated file is empty")
 		}
 		t.Errorf("mutated file %q does not contain the synthetic secret", content)
+	}
+}
+
+func TestMutatorAnchorsImplementationPathsAtTargetRoot(t *testing.T) {
+	application, err := app.NewWithModules(testlang.Module{})
+	if err != nil {
+		t.Fatalf("NewWithModules failed: %v", err)
+	}
+
+	manager := &fakeWorkspaceManager{t: t}
+	ports := application.EnginePorts(
+		fakeSource{files: map[string][]byte{"services/api/testlang.project": []byte("demo\n")}},
+		manager,
+		fakeGateRunner{},
+		engine.Publisher{},
+	)
+	assessment := engine.Assessment{
+		Gates: []gates.Gate{{
+			Name:       "lint",
+			Executable: "tool-lint",
+			Adapter:    "text",
+			Timeout:    time.Minute,
+			Success:    gates.Criteria{ExitCodes: []int{0}},
+			Blocking:   gates.Criteria{ExitCodes: []int{1}},
+		}},
+		Scenarios: []catalog.Scenario{testlangScenario()},
+	}
+
+	result := engine.Run(context.Background(), assessment, ports)
+
+	if result.State != domain.StateCompleted {
+		t.Fatalf("state = %v, want COMPLETED (err: %v)", result.State, result.Err)
+	}
+	if result.Target.Path != "services/api" {
+		t.Fatalf("target path = %q, want services/api", result.Target.Path)
+	}
+	// Layout: baseline base, baseline gate snapshot, scenario base, scenario
+	// gate snapshot.
+	scenarioWorkspace := manager.created[2]
+	if _, err := fs.ReadFile(scenarioWorkspace.FS(), "services/api/mutations/secret-001.tl"); err != nil {
+		t.Fatalf("anchored mutation file missing: %v", err)
+	}
+	if _, err := fs.ReadFile(scenarioWorkspace.FS(), "mutations/secret-001.tl"); err == nil {
+		t.Fatal("mutation file was not anchored at the target root")
+	}
+	run := result.Scenarios[0]
+	if run.Validation == nil || !run.Validation.DefectPresent {
+		t.Fatalf("mutation did not validate: %+v", run.Validation)
+	}
+}
+
+func TestEvidenceAnchorsAtTargetRoot(t *testing.T) {
+	application, err := app.NewWithModules(testlang.Module{})
+	if err != nil {
+		t.Fatalf("NewWithModules failed: %v", err)
+	}
+
+	manager := &fakeWorkspaceManager{t: t}
+	runner := mutatedGateRunner{file: "services/api/mutations/secret-001.tl"}
+	ports := application.EnginePorts(
+		fakeSource{files: map[string][]byte{"services/api/testlang.project": []byte("demo\n")}},
+		manager,
+		runner,
+		engine.Publisher{},
+	)
+	assessment := engine.Assessment{
+		Gates: []gates.Gate{{
+			Name:       "lint",
+			Executable: "tool-lint",
+			Adapter:    "text",
+			Timeout:    time.Minute,
+			Success:    gates.Criteria{ExitCodes: []int{0}},
+			Blocking:   gates.Criteria{ExitCodes: []int{1}},
+		}},
+		Scenarios: []catalog.Scenario{testlangScenario()},
+	}
+
+	result := engine.Run(context.Background(), assessment, ports)
+
+	if result.State != domain.StateCompleted {
+		t.Fatalf("state = %v, want COMPLETED (err: %v)", result.State, result.Err)
+	}
+	run := result.Scenarios[0]
+	if run.Verdict != evaluator.VerdictBlocked {
+		t.Fatalf("verdict = %v with gate runs %+v, want BLOCKED through anchored evidence", run.Verdict, run.GateRuns)
 	}
 }
 

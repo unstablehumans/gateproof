@@ -1,6 +1,9 @@
 package domain
 
-import "fmt"
+import (
+	"encoding/json"
+	"fmt"
+)
 
 // AssessmentState is the lifecycle state of an assessment. State names are
 // stable contract values and are never localized.
@@ -48,6 +51,25 @@ func (s AssessmentState) String() string {
 	default:
 		return "UNKNOWN"
 	}
+}
+
+// MarshalJSON renders the canonical contract name.
+func (s AssessmentState) MarshalJSON() ([]byte, error) {
+	return json.Marshal(s.String())
+}
+
+// UnmarshalJSON accepts the canonical contract name.
+func (s *AssessmentState) UnmarshalJSON(data []byte) error {
+	var name string
+	if err := json.Unmarshal(data, &name); err != nil {
+		return err
+	}
+	parsed, err := ParseAssessmentState(name)
+	if err != nil {
+		return fmt.Errorf("domain: %w", err)
+	}
+	*s = parsed
+	return nil
 }
 
 // ParseAssessmentState converts a contract name into an AssessmentState.

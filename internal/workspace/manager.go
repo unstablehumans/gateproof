@@ -285,7 +285,7 @@ func removeAllocation(path string, identity os.FileInfo) error {
 	if identity == nil || !os.SameFile(identity, current) {
 		return cleanupFailure(errors.New("workspace: allocation identity changed"), path)
 	}
-	if err := os.RemoveAll(path); err != nil {
+	if err := execution.RemoveTree(path); err != nil {
 		return cleanupFailure(fmt.Errorf("workspace: remove allocation: %w", err), path)
 	}
 	return nil

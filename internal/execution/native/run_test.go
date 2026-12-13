@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -35,6 +36,32 @@ func TestCaptureHelper(t *testing.T) {
 		}
 	case "sleep":
 		time.Sleep(30 * time.Second)
+	case "readonly":
+		// Emulate the Go module cache layout: directories become
+		// read-only once modules are extracted into them.
+		home := os.Getenv("HOME")
+		cache := filepath.Join(home, "go", "pkg", "mod", "cache", "download", "example.io", "x", "@v")
+		dirs := []string{
+			filepath.Join(home, "go", "pkg", "mod"),
+			filepath.Join(home, "go", "pkg", "mod", "cache"),
+			filepath.Join(home, "go", "pkg", "mod", "cache", "download"),
+			filepath.Join(home, "go", "pkg", "mod", "cache", "download", "example.io"),
+			cache,
+		}
+		for _, dir := range dirs {
+			if err := os.MkdirAll(dir, 0o700); err != nil { //nolint:gosec // G703: test-controlled fixture path
+				os.Exit(91)
+			}
+		}
+		for _, dir := range dirs {
+			if err := os.Chmod(dir, 0o555); err != nil { //nolint:gosec // G302: the module cache layout is read-only
+				os.Exit(92)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(cache, "x.zip"), []byte("payload"), 0o444); err != nil { //nolint:gosec // G306: module cache files are read-only
+			os.Exit(93)
+		}
+		os.Exit(0)
 	}
 }
 
@@ -68,6 +95,18 @@ func TestCombinedCapture(t *testing.T) {
 		t.Fatal("scratch leaked")
 	}
 }
+func TestRunRemovesReadOnlyModuleCache(t *testing.T) {
+	e, r := captureFixture(t, "readonly")
+	got := e.Run(t.Context(), r)
+	if errors.Is(got.Err, execution.ErrCleanup) {
+		t.Fatalf("run reported a cleanup failure: %v", got.Err)
+	}
+	files, err := os.ReadDir(e.Scratch)
+	if err != nil || len(files) != 0 {
+		t.Fatal("scratch leaked after removing a read-only module cache tree")
+	}
+}
+
 func TestInvocationLimits(t *testing.T) {
 	e, r := captureFixture(t, "sleep")
 	r.Timeout = 100 * time.Millisecond

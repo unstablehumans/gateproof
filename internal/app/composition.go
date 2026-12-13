@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"path"
 	"regexp"
 
 	"github.com/unstablehumans/gateproof/internal/catalog"
@@ -19,11 +20,13 @@ import (
 )
 
 // App is the assembled GateProof engine stack: the language registry, the
-// embedded scenario catalog and the message translator.
+// embedded scenario catalog, the production gate adapter registry and the
+// message translator.
 type App struct {
 	languages  *language.Registry
 	scenarios  *catalog.Catalog
 	translator *i18n.Translator
+	adapters   *gates.Registry
 }
 
 // New assembles the stack with the production language set.
@@ -47,7 +50,16 @@ func NewWithModules(modules ...language.Module) (*App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("app: load locales: %w", err)
 	}
-	return &App{languages: languages, scenarios: scenarios, translator: translator}, nil
+	adapters, err := gates.NewRegistry(gates.TextAdapter{})
+	if err != nil {
+		return nil, fmt.Errorf("app: register adapters: %w", err)
+	}
+	return &App{
+		languages:  languages,
+		scenarios:  scenarios,
+		translator: translator,
+		adapters:   adapters,
+	}, nil
 }
 
 // Languages returns the language registry.
@@ -78,7 +90,7 @@ func (a *App) EnginePorts(
 	return engine.Ports{
 		Languages:     a.languages,
 		Catalog:       a.scenarios,
-		Adapters:      &gates.Registry{},
+		Adapters:      a.adapters,
 		Source:        source,
 		Workspaces:    workspaces,
 		Gates:         gateRunner,
@@ -180,6 +192,11 @@ func (m registryMutator) Mutate(
 	operations, err := mutation.Render(implementation.Files, data)
 	if err != nil {
 		return language.ValidationResult{}, fmt.Errorf("app: render scenario %q: %w", scenario.ID, err)
+	}
+	// Scenario paths are declared relative to the selected target's root;
+	// anchor them so the mutation lands inside the assessed module.
+	for i := range operations {
+		operations[i].Path = path.Join(target.Path, operations[i].Path)
 	}
 	if err := mutation.Apply(workspace, operations); err != nil {
 		return language.ValidationResult{}, fmt.Errorf("app: apply scenario %q: %w", scenario.ID, err)

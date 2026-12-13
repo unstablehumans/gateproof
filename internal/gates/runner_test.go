@@ -126,6 +126,35 @@ func TestRunnerKeepsUnknownVersionAndDoesNotInferEvidenceFromExit(t *testing.T) 
 	}
 }
 
+func TestRunnerRelativizesAbsoluteFindingPaths(t *testing.T) {
+	workspace := testWorkspace(t)
+	root := workspace.Root()
+	adapter := &recordingAdapter{findings: []gates.Finding{
+		{File: filepath.Join(root, "defect.go"), Line: 1, Message: "inside"},
+		{File: filepath.Join(filepath.Dir(root), "elsewhere.go"), Line: 2, Message: "outside"},
+		{File: "relative.go", Line: 3, Message: "relative"},
+	}}
+	registry, err := gates.NewRegistry(adapter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	executor := &recordingExecutor{outcome: execution.Outcome{ExitCode: 1, Stdout: "finding"}}
+	runner := gates.Runner{Executor: executor, Adapters: registry}
+	result, err := runner.RunGate(context.Background(), testGate(""), workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantFiles := []string{"defect.go", filepath.Join(filepath.Dir(root), "elsewhere.go"), "relative.go"}
+	if len(result.Findings) != len(wantFiles) {
+		t.Fatalf("findings = %+v, want %d entries", result.Findings, len(wantFiles))
+	}
+	for i, want := range wantFiles {
+		if result.Findings[i].File != want {
+			t.Errorf("finding[%d].File = %q, want %q", i, result.Findings[i].File, want)
+		}
+	}
+}
+
 func TestRunnerDoesNotNormalizeIncompleteExecution(t *testing.T) {
 	parseErr := errors.New("must not parse")
 	adapter := &recordingAdapter{err: parseErr}

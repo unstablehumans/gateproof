@@ -126,7 +126,7 @@ func TestPreparationFailure(t *testing.T) {
 					{ID: id, Language: "testlang", Path: "other"},
 				}}
 			case "empty catalog":
-				p.Catalog, _ = catalog.Embedded()
+				p.Catalog, _ = catalog.New("0", nil)
 			case "toolchain":
 				p.Languages, _ = language.NewRegistry(failingModule{})
 			}
