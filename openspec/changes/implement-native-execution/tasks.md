@@ -41,7 +41,7 @@ For each behavior below, start with a failing test, implement the smallest chang
 - [x] 5.2 Propagate release and supervision failures through one terminal transition. Test cleanup of remaining resources, combined cancellation and cleanup errors and failure after successful gates.
 - [x] 5.3 Wire native composition per assessment with one registry, effective settings and localized warning delivery. Verify separate runs have separate state and non-executing consumers launch no commands.
 - [x] 5.4 Exercise the real manager and runner with a test catalog, recording adapter and controlled processes under the integration tag. Verify independent writes, baseline failure, gate-local timeout, partial detection and cleanup on every terminal path.
-- [ ] 5.5 Update the composition and lifecycle sections of the architecture notes. Verify the documented integration command runs the new fixtures without adding production gates, scenarios or CLI commands.
+- [x] 5.5 Update the composition and lifecycle sections of the architecture notes. Verify the documented integration command runs the new fixtures without adding production gates, scenarios or CLI commands.
 
 ## 6. Cross-package verification
 

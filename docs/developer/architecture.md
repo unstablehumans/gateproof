@@ -88,9 +88,9 @@ convention:
    explicit error — never silently empty findings.
 2. Register the adapter in the gates registry at composition time.
    Adapters are independent of language modules.
-3. Users reference the adapter by name in their gate definitions;
-   `gates.Normalize` attaches findings or the adapter error to gate
-   results.
+3. Users reference the adapter by name in their gate definitions.
+   The native runner provides the declared input and records either
+   normalized findings or a safe adapter error.
 
 Gate execution semantics stay in the gate model: commands run as direct
 process invocations with the exact argument list (no implicit shell),
@@ -217,9 +217,40 @@ eligible. An implicit choice requires exactly one candidate. Gate scopes
 are resolved from their owner and checked component by component before
 baseline. Missing adapters, empty gate or scenario sets and unavailable
 toolchains stop preparation. The production catalog and adapter registry
-are still empty. Change 03 supplies native toolchain checks, process
-execution and the working copy manager. To exercise both providers with
-controlled ports run `go test -race -tags integration ./...`.
+are still empty. The assessment command and production fixtures belong to
+later changes.
+
+## Native composition and lifecycle
+
+`App.RunNative` takes the source, assessment request, trusted
+`NativeOptions` and progress publisher. The caller supplies an independent
+temporary parent, an approved Go binary, the gate command policy, a
+warning sink and an adapter registry. A local provider exposes
+`LocalRoot()` for the overlap check. Each run creates a private parent
+beneath the supplied directory, a workspace manager and a fresh executor.
+The Go provider and gate runner share the executor. Preparation and
+normalization share the same adapter registry. The original application
+and the injected `EnginePorts` path remain reusable.
+
+The engine applies the resolved locale and limits before toolchain
+preparation. Go telemetry is disabled in each temporary home so a helper
+cannot recreate the directory after a short probe. The host configuration
+is left untouched. Constructing the application and requesting its version
+do not launch tools.
+
+Gate-local failures leave subsequent gates eligible. An unsuccessful
+baseline prevents mutations. On cancellation or assessment expiry the
+engine stops scheduling, records the interrupted run and retains earlier
+results. It attempts all releases, retries owned allocations and publishes
+one terminal state. Cleanup failure yields FAILED unless CANCELLED or
+TIMEOUT takes precedence. The secondary cleanup error remains observable
+through `errors.Is`.
+
+Run `go test -race -tags integration ./...` on Linux or macOS with the Go
+toolchain on PATH. The native fixtures use a test catalog, recording
+adapter, local Go module and controlled processes. They exercise independent
+gate writes, partial detection after a timeout, baseline failure, active
+cancellation, expiry, authorization failure and cleanup.
 
 ## Workspace Copy Lifecycle
 
