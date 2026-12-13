@@ -21,7 +21,7 @@ Scope note (requirements v1.1): container-isolated execution, the entire Develop
 ## Phase 2 — Working CLI
 
 - [x] 04. `implement-first-assessment`
-- [ ] 05. `expand-quality-gate-adapters`
+- [x] 05. `expand-quality-gate-adapters`
 - [ ] 06. `complete-scenario-catalog`
 - [ ] 07. `complete-cli-and-reporting`
 
