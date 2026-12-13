@@ -181,10 +181,18 @@ type containedFS struct {
 }
 
 // Open opens the named file. Names must be valid io/fs paths and must
-// resolve inside the workspace root.
+// resolve inside the workspace root; "." opens the workspace root
+// directory itself.
 func (f containedFS) Open(name string) (fs.File, error) {
 	if !fs.ValidPath(name) {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrInvalid}
+	}
+	if name == "." {
+		file, err := os.Open(f.workspace.root) //nolint:gosec // G304: opens the workspace root directory itself
+		if err != nil {
+			return nil, wrapPathError("open", name, err)
+		}
+		return file, nil
 	}
 	path, err := f.workspace.resolveInside(name)
 	if err != nil {

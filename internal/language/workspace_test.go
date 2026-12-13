@@ -217,6 +217,35 @@ func TestWorkspaceRejectsSymlinkEscape(t *testing.T) {
 	}
 }
 
+func TestWorkspaceFSOpensRootDirectory(t *testing.T) {
+	workspace, _ := newTestWorkspace(t)
+	if err := workspace.WriteFile("file.txt", []byte("data"), 0o600); err != nil {
+		t.Fatalf("WriteFile failed: %v", err)
+	}
+
+	dir, err := workspace.FS().Open(".")
+	if err != nil {
+		t.Fatalf("FS.Open(\".\") failed: %v", err)
+	}
+	defer func() {
+		if closeErr := dir.Close(); closeErr != nil {
+			t.Errorf("close root: %v", closeErr)
+		}
+	}()
+
+	readDir, ok := dir.(fs.ReadDirFile)
+	if !ok {
+		t.Fatalf("FS.Open(\".\") returned %T, want fs.ReadDirFile", dir)
+	}
+	entries, err := readDir.ReadDir(-1)
+	if err != nil {
+		t.Fatalf("ReadDir failed: %v", err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "file.txt" {
+		t.Errorf("root entries = %v, want [file.txt]", entries)
+	}
+}
+
 func TestWorkspaceFSRejectsEscape(t *testing.T) {
 	workspace, outside := newTestWorkspace(t)
 
