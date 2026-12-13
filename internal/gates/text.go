@@ -2,8 +2,6 @@ package gates
 
 import (
 	"fmt"
-	"path"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -68,8 +66,5 @@ func (a TextAdapter) Parse(gate Gate, stdout, stderr string) ([]Finding, error) 
 // gate's working scope so findings stay workspace-relative; an absolute
 // location passes through unchanged for runner-level relativization.
 func (TextAdapter) path(gate Gate, reported string) string {
-	if filepath.IsAbs(reported) {
-		return reported
-	}
-	return path.Join(gate.Scope, reported)
+	return resolveReportedPath(gate, reported)
 }

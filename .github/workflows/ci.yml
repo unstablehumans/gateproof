@@ -45,8 +45,14 @@ jobs:
       - name: Install pinned golangci-lint
         run: go install tool
 
+      - name: Install pinned gitleaks
+        run: go generate ./internal/bootstrap
+
       - name: Test
         run: go test -race -timeout 30s ./...
+
+      - name: Adapter integration tests
+        run: go test -race -timeout 5m -tags integration -run TestAdapterIntegration ./internal/app/
 
       - name: Lint
         run: golangci-lint run

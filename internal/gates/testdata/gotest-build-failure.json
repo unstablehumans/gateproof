@@ -1,0 +1,6 @@
+{"ImportPath":"example.com/mod/broken","Action":"build-output","Output":"# example.com/mod/broken\n"}
+{"ImportPath":"example.com/mod/broken","Action":"build-output","Output":"broken/broken.go:4:9: undefined: undefinedSymbol\n"}
+{"ImportPath":"example.com/mod/broken","Action":"build-fail"}
+{"Time":"2026-12-14T01:47:05.267239633+03:00","Action":"start","Package":"example.com/mod/broken"}
+{"Time":"2026-12-14T01:47:05.267295076+03:00","Action":"output","Package":"example.com/mod/broken","Output":"FAIL\texample.com/mod/broken [build failed]\n"}
+{"Time":"2026-12-14T01:47:05.267299568+03:00","Action":"fail","Package":"example.com/mod/broken","Elapsed":0,"FailedBuild":"example.com/mod/broken"}

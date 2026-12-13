@@ -1,0 +1,17 @@
+{"Time":"2026-12-14T01:47:00.885350537+03:00","Action":"start","Package":"example.com/mod/crypto"}
+{"Time":"2026-12-14T01:47:00.885509945+03:00","Action":"start","Package":"example.com/mod/cleanpkg"}
+{"Time":"2026-12-14T01:47:00.885532023+03:00","Action":"run","Package":"example.com/mod/cleanpkg","Test":"TestAdd"}
+{"Time":"2026-12-14T01:47:00.88553445+03:00","Action":"output","Package":"example.com/mod/cleanpkg","Test":"TestAdd","Output":"=== RUN   TestAdd\n"}
+{"Time":"2026-12-14T01:47:00.885562501+03:00","Action":"output","Package":"example.com/mod/cleanpkg","Test":"TestAdd","Output":"--- PASS: TestAdd (0.00s)\n"}
+{"Time":"2026-12-14T01:47:00.885565411+03:00","Action":"pass","Package":"example.com/mod/cleanpkg","Test":"TestAdd","Elapsed":0}
+{"Time":"2026-12-14T01:47:00.885568578+03:00","Action":"output","Package":"example.com/mod/cleanpkg","Output":"PASS\n"}
+{"Time":"2026-12-14T01:47:00.885570413+03:00","Action":"output","Package":"example.com/mod/cleanpkg","Output":"ok  \texample.com/mod/cleanpkg\t(cached)\n"}
+{"Time":"2026-12-14T01:47:00.88557273+03:00","Action":"pass","Package":"example.com/mod/cleanpkg","Elapsed":0}
+{"Time":"2026-12-14T01:47:00.886605827+03:00","Action":"run","Package":"example.com/mod/crypto","Test":"TestWeak"}
+{"Time":"2026-12-14T01:47:00.886615167+03:00","Action":"output","Package":"example.com/mod/crypto","Test":"TestWeak","Output":"=== RUN   TestWeak\n"}
+{"Time":"2026-12-14T01:47:00.886630219+03:00","Action":"output","Package":"example.com/mod/crypto","Test":"TestWeak","Output":"    weak_test.go:7: expected a 16 byte digest, got 17 bytes\n"}
+{"Time":"2026-12-14T01:47:00.88663434+03:00","Action":"output","Package":"example.com/mod/crypto","Test":"TestWeak","Output":"--- FAIL: TestWeak (0.00s)\n"}
+{"Time":"2026-12-14T01:47:00.886636312+03:00","Action":"fail","Package":"example.com/mod/crypto","Test":"TestWeak","Elapsed":0}
+{"Time":"2026-12-14T01:47:00.88663865+03:00","Action":"output","Package":"example.com/mod/crypto","Output":"FAIL\n"}
+{"Time":"2026-12-14T01:47:00.886793857+03:00","Action":"output","Package":"example.com/mod/crypto","Output":"FAIL\texample.com/mod/crypto\t0.001s\n"}
+{"Time":"2026-12-14T01:47:00.88680222+03:00","Action":"fail","Package":"example.com/mod/crypto","Elapsed":0.001}
