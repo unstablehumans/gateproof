@@ -22,8 +22,8 @@ context: |
 
   Architecture principles:
     - Language-agnostic Core Engine.
-    - Go as the first supported language.
-    - JavaScript and TypeScript after MVP.
+    - Go is the only assessed language in MVP.
+    - JavaScript and TypeScript assessment follows MVP. Web UI tooling is independent.
     - Independent language modules.
     - Independent quality gate adapters.
     - Shared engine for CLI, TUI and Web.
@@ -32,9 +32,13 @@ context: |
     - No LLM dependency in MVP.
 
   Development principles:
-    - Implement one approved change at a time.
-    - Do not implement future roadmap items.
-    - Do not modify approved product requirements.
+    - Independent roadmap tracks may run in parallel with one active change per track.
+    - Start dependent changes only after prerequisites are archived.
+    - Each change requires an approved and merged planning PR before implementation in a separate PR.
+    - Coordinate changes to another track's code, specifications or contracts with its owner.
+    - Phase 2 owns the shared report model. Phase 4A uses a mock API without blocking Phase 2.
+    - Keep post-MVP work out of MVP changes.
+    - Do not modify approved product requirements without explicit permission.
     - Avoid speculative abstractions.
     - Include automated tests.
     - Preserve existing behavior.
@@ -49,7 +53,7 @@ rules:
     - Reference relevant product requirements.
     - Define explicit scope and non-goals.
     - Identify affected capabilities.
-    - Identify dependencies on previous changes.
+    - Identify the roadmap track, prerequisite changes and owners of shared contracts.
 
   design:
     - Document architectural decisions.

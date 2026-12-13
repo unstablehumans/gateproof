@@ -27,23 +27,82 @@ Scope note (requirements v1.1): container-isolated execution, the entire Develop
 
 ## Phase 4 — Web Platform
 
-- [ ] 10. `implement-secure-assessment-backend`
-- [ ] 11. `implement-web-assessment`
-- [ ] 12. `implement-web-reporting`
+### Development tracks
+
+Phase 2 and Phase 4A can start independently after 03. Phase 2 keeps its
+existing sequence and has no Web prerequisites. Independent tracks may run
+in parallel with one active change per track. Each change needs its own
+planning PR, approval and merge before a separate implementation PR.
+Archive prerequisites with explicit user approval before starting dependent
+changes. An open planning PR in one track does not block another track.
+
+Phase 2 owns the shared versioned report model introduced in 04 and extended
+in 07. Phase 4A uses the available reporting specification and synthetic
+fixtures. Mark unresolved fields as provisional. The Web track adapts its
+client and fixtures to the shared model as it evolves. The engine remains
+responsible for evidence evaluation, verdicts and metrics.
+
+### Phase 4A — Web Frontend
+
+Develop the SPA in `web/` against a mock API. Phase 4A owns `api/` until
+Phase 4B starts. From then on Frontend and Backend coordinate contract changes.
+Use separate Web CI and `web-*` OpenSpec capabilities. Keep Go code,
+dependencies, Core specifications and Go CI unchanged. Building and testing
+the CLI must remain independent of Node.js, pnpm and built Web assets.
+
+W01 starts after 03. The list gives the planned order within Phase 4A.
+W02 and W03 each depend on W01. W04 follows W03. Once W02 and W04 are
+complete, build reporting and Home (W05a → W05b → W05c → W06) and
+assessment setup (W07a → W07b → W07c). W08 needs W05c and W07c.
+
+- [ ] W01. `bootstrap-web-frontend` — SPA build, tests and independent Web CI.
+- [ ] W02. `implement-web-design-system` — responsive layout, accessible components, light and dark themes, EN/RU.
+- [ ] W03. `define-web-api-contracts` — OpenAPI, REST and SSE schemas, session and error semantics, typed client and contract examples.
+- [ ] W04. `implement-web-mock-api` — deterministic fixtures checked against the contracts, simulated progress, failures, cancellation and expiry. Exclude mocks from production.
+- [ ] W05a. `implement-web-report-overview` — revision, target, baseline, metrics, categories, completeness and high/critical escapes.
+- [ ] W05b. `implement-web-report-analysis` — Scenario × Gate matrix, scenario table and filters.
+- [ ] W05c. `implement-web-evidence-details` — gate results, evidence, recommendations and JSON download.
+- [ ] W06. `implement-web-home` — purpose, methodology, clearly labeled demo using the report views and entry to Online Assessment.
+- [ ] W07a. `implement-web-project-setup` — Git URL, ref, resolved revision and single target selection.
+- [ ] W07b. `implement-web-configuration-editor` — repository YAML, upload, template, editing and validation diagnostics.
+- [ ] W07c. `implement-web-scenario-selection` — catalog, profiles, categories, scenario selection and configuration review.
+- [ ] W08. `implement-web-assessment-execution` — native execution warning, launch, baseline, progress, masked logs, cancellation, reconnect, refresh, session expiry and transition to Report.
+
+### Phase 4B — Assessment Backend
+
+Start after 07 and W03. Backend work can proceed alongside the remaining
+Phase 4A changes. Reconcile the Web contracts with the shared report model.
+
+- [ ] 10. `implement-secure-assessment-backend` — versioned API, authorized Git sources, command policy, queue, separate native runner, session isolation and cleanup.
+
+### Phase 4C — Web Integration
+
+Start 11 after Phase 4A (W06 and W08) and 10. Start 12 after 11.
+Verify both changes against the real backend in a trusted environment.
+Mock results alone cannot satisfy the Web acceptance criteria in MVP
+§§16–19, 23 and 25.
+
+- [ ] 11. `implement-web-assessment` — integrate the SPA with the Go server, verify real assessments of public and approved private repositories, progress, cancellation, session recovery and cleanup.
+- [ ] 12. `implement-web-reporting` — verify the shared report, evidence, JSON export, session-bound access and expiry end to end in both locales and themes.
 
 ## Milestones
 
 - Change 04: First working end-to-end assessment.
 - Change 07: Fully functional CLI.
+- W01 and W02 establish the Web build and design system respectively.
+- W04 enables independent development against the mock API.
+- W05c completes the reporting preview.
+- W06 makes Home and the demo report available for review.
+- W07c completes the assessment setup preview.
+- W08 completes the frontend flow against the mock API.
 - Change 12: MVP scope complete — CLI and Web with native execution, delivered from source.
 
 ## Development Constraints
 
-- Do not implement future changes prematurely.
+- Respect track dependencies and coordinate cross-track changes with their owners.
 - Do not implement post-MVP roadmap items within MVP changes.
 - Preserve the language-agnostic architecture.
-- Go is the only supported language in MVP.
-- JavaScript and TypeScript are the next supported languages.
+- Go is the only assessed language in MVP. JavaScript and TypeScript assessment follows MVP. This restriction does not apply to Web UI development.
 - Security requirements apply from the beginning; gates execute natively on the host in MVP, so MVP deployments are trusted-only.
 - Every change must include automated tests.
 - Product requirements must not be modified without explicit approval.

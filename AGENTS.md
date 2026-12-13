@@ -14,12 +14,13 @@ Before making changes, read:
 
 All product functionality must be implemented through OpenSpec changes.
 
-- Plan first, implement later: every change starts with its OpenSpec planning artifacts (proposal, design, spec deltas, tasks).
-- Open a pull request containing only the planning artifacts and send it for review. Do not write implementation code while the planning PR is open.
+- Follow the development tracks and dependencies in the implementation roadmap. Independent tracks may proceed in parallel, with one active change per track.
+- Start each change with its OpenSpec planning artifacts (proposal, design, spec deltas, tasks). Identify the track, prerequisites and owners of shared contracts.
+- Open a pull request containing only the planning artifacts and send it for review. Do not write implementation code for that change while its planning PR is open.
 - Implement only after the planning PR is approved and merged, as a separate pull request for the same change. Never mix planning artifacts and implementation in one pull request.
-- Work on one approved change at a time.
 - Read the active change artifacts before implementation.
-- Do not implement future roadmap items.
+- Start a dependent change only after its prerequisites are archived. Keep post-MVP work out of MVP changes.
+- Coordinate with the owning track before modifying its code, specifications or shared contracts.
 - Do not expand the approved scope.
 - Do not modify approved product requirements without explicit permission.
 - Ask for clarification when requirements conflict.
