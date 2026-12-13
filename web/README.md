@@ -28,37 +28,20 @@ On Linux machines that also need browser system libraries, use
 browser step. Installing system packages may require administrator access.
 Initial setup needs network access. The entry page uses only local assets.
 
-## UI Preview
+## Manual review
 
-Open the [GitHub Pages preview](https://unstablehumans.github.io/gateproof/)
-and choose **Screen and state** or use the arrows
-under the header. Each selection has a shareable hash link. Try
-[the incomplete report](https://unstablehumans.github.io/gateproof/#/assessment/face0001-4123-4fdb-8f6e-0123456789ab/report)
-and switch language and theme without losing the selection. See the
-[desktop](docs/preview.png) and [mobile](docs/preview-mobile.png) examples.
+Run `pnpm dev:mock` from `web/` and open the printed loopback address in
+a dedicated browser profile. Use synthetic data only. Start with Home and
+the demo, try [project setup](#project-setup) and [configuration](#configuration),
+then follow the [local mock API walkthrough](#local-mock-api) for a
+session-bound report and JSON download. Stop the server with Ctrl+C.
 
-Для просмотра [интерфейса](https://unstablehumans.github.io/gateproof/)
-выберите **Экран и состояние** или используйте стрелки под шапкой.
-Ссылку на выбранный экран можно скопировать из адресной строки.
-Все данные синтетические. Проверки не запускаются.
-
-Build from a Git checkout with the setup above. No backend, Go, session
-or development mock is needed.
-
-```sh
-pnpm build:preview
-pnpm serve:preview
-```
-
-Open http://127.0.0.1:4175/gateproof/ and stop the server before running
-Playwright. Only `dist-preview/` goes to Pages. The ordinary `pnpm build`
-and `pnpm preview` use `dist/` and retain session checks. The production
-guard checks both module graphs including workers and output files.
-Preview-only code, translations, styles and data stay under `preview/`.
-The build reads selected W04 cases locally. Browser reads use memory
-through the W03 client. No API is served. Reload restarts the simulation.
-The synthetic access deadline is one day from opening a case. Loading
-waits until you navigate away. The expired case always denies access.
+Для ручной проверки установите указанные выше версии Node.js и pnpm.
+В каталоге `web/` выполните `pnpm install --frozen-lockfile`, затем
+`pnpm dev:mock`. Откройте показанный локальный адрес в отдельном профиле
+браузера. Используйте только синтетические данные. Начните с главной
+страницы и демо-отчёта, проверьте проект и YAML. Для отчёта со скачиванием
+JSON выполните [пример в консоли](#local-mock-api). Ctrl+C остановит сервер.
 
 ### Explore Home and the Demo Report
 
@@ -66,9 +49,8 @@ On [Home](docs/home.png), choose **Set up an assessment** to reach the
 empty Online Assessment entry. **Set up project** opens the Git form.
 Navigation alone starts no session or project inspection.
 
-Return to Home and choose **View demo report**, or open the
-[Demo Report](https://unstablehumans.github.io/gateproof/#/assessment/demo)
-directly. The same fictional example ships in the application and Preview.
+Return to Home and choose **View demo report**, or open
+`#/assessment/demo` directly. This fictional example ships in the application.
 No assessment ran. The demo has no access deadline or JSON download.
 Actual reports require the owning session, including for download.
 
@@ -94,109 +76,22 @@ JSON нет. Реальный отчёт можно просматривать �
 чтобы прочитать перевод рекомендации. Выберите категорию `QLT` для
 пустой выборки и нажмите **Сбросить фильтры**, чтобы вернуть обе строки.
 
-### Review scenario analysis
-
-In **Incomplete report**, scroll to **Scenario analysis**. Set **Status**
-to `DETECTED` and **Gate** to `unit`. REL-001 remains in both tables,
-with an incomplete detection and a gate timeout. Switch to **Multiple
-categories** and choose `DETECTED` and `QLT` for zero matches. **Reset
-filters** restores REL-001 and QLT-001. Changing language or theme keeps
-filters. Switching cases or reloading a link clears them.
-
-В **Неполном отчёте** найдите **Анализ сценариев**. Выберите статус
-`DETECTED` и проверку `unit`. В обеих таблицах останется REL-001.
-Сценарий обнаружен, а проверка `unit` завершилась с вердиктом
-`TIMEOUT`. Перейдите к примеру **Несколько категорий** и выберите
-`DETECTED` и `QLT`. Совпадений нет. Нажмите **Сбросить фильтры**,
-чтобы увидеть REL-001 и QLT-001. При смене языка или темы фильтры
-сохраняются, при смене примера или перезагрузке страницы сбрасываются.
-
-### Add a preview case
-
-The [case list](preview/cases.ts) covers Home, Demo Report, Online Assessment entry and setup,
-complete and incomplete results, no escapes, partial cancellation, empty
-summaries, multiple categories, baseline failure with and without a
-document, failure, timeout, cancellation, loading, pending, expired,
-missing and read failure. The multi-category case intentionally includes
-an unresolved escape and a literal markup-like label. **Sparse gates**
-distinguishes duplicate names, missing runs and missing verdicts.
-**Many gates** exercises long names and wrapping. **No gate runs**
-retains a cancelled row with the gate control disabled. **No scenarios**
-omits filtering entirely. **Empty summaries** still has a scenario.
-
-1. For a new screen, register its path in [paths.ts](src/app/paths.ts)
-   and use the real route in the shell. Keep both primary destinations.
-2. First add the expected key and visible result in
-   [preview.spec.ts](e2e/preview.spec.ts). Build both artifacts and run
-   `pnpm exec playwright test e2e/preview.spec.ts` to see the missing case.
-3. Add a row in `preview/cases.ts`. For another report use a fresh stable
-   number, a unique key, EN/RU labels and a synthetic W03 report or
-   snapshot. Preserve published IDs. For example, a timeout variant with
-   no gates could use `entry(26, "early-timeout", "Early timeout", "Ранний таймаут", { state: "TIMEOUT" })`.
-   Supply facts directly and avoid computing verdicts or rates. Never
-   pass through unknown operations to the network.
-4. Rebuild and run all checks below. Inspect mobile and desktop screenshots
-   in `test-results/`. No workflow edit is needed for additional cases.
-
-### Publication and recovery
-
-Set the repository Pages source to GitHub Actions and allow only the
-`main` branch in the `github-pages` environment. The
-[Pages workflow](../.github/workflows/pages.yml) queues every push to
-main, including documentation edits. It calls Web CI, which tests both
-outputs and checks the preview file inventory and Git revision before
-upload. PRs run Web CI without uploading or deploying. Only the deployment
-job has Pages write and OIDC permissions. It checks ancestry before
-publishing. The final job opens the returned URL in Chromium, allowing
-bounded retries for propagation. Reproduce a live check from the matching
-checkout with the URL reported by Actions.
-
-```sh
-PAGE_URL=https://unstablehumans.github.io/gateproof/ GITHUB_SHA="$(git rev-parse HEAD)" node e2e/verify.ts
-```
-
-A failed build leaves the last site intact. If a deployment or live check
-fails, inspect the URL, expected revision, environment policy and workflow
-logs. Retry a transient failure on the current revision. For broken
-content, revert through a reviewed PR and verify the resulting deployment.
-Unpublish immediately if sensitive content is exposed. Synthetic checks
-cannot verify real assessments or production session security.
-
 ## Project setup
 
-In [UI Preview](https://unstablehumans.github.io/gateproof/#/assessment?case=project),
-choose **Project targets** and press **Inspect project**. Select `api`,
-then use the arrow keys to select `worker`. Only one target can be
-selected. In **Ambiguous targets**, both `api` entries share an ID and
-`external` has an unsupported language. Only `worker` is available.
-Try **No configuration** and **No targets** to compare independent cases.
-See [desktop](docs/project-setup.png) and [mobile](docs/project-setup-mobile.png).
+In **Online Assessment** choose **Set up project** and enter
+`https://git.example.test/team/sample.git`. Leave the ref empty or try
+`main`, `v1.0` or the displayed commit SHA. **Inspect project** creates
+or resumes a session and requests language capabilities and inspection.
+Select `api`, then use the arrow keys to select `worker`. Only one target
+can be selected. Compare [desktop](docs/project-setup.png) and
+[mobile](docs/project-setup-mobile.png). Editing either field clears the
+result. Leaving setup or losing access clears the draft.
 
-The Preview uses read-only synthetic examples. Select another case and
-press **Inspect project** to try an invalid URL, held loading, a rejected
-source, policy denial, unsupported language, lost access, unavailable
-service or inspection failure. Reload to restore the example. Only a
-fixed case key goes in the hash. No repository or service is contacted.
-
-For editable fields, run `pnpm dev:mock` locally. In **Online Assessment**
-choose **Set up project** and enter `https://git.example.test/team/sample.git`.
-Leave the ref empty or try `main`, `v1.0` or the displayed commit SHA.
-**Inspect project** creates or resumes a session and requests language
-capabilities and inspection. Editing either field clears the result.
-Leaving setup or losing access clears the draft. Continue to
-[configuration](#configuration) to check the selected target.
-
-В [превью](https://unstablehumans.github.io/gateproof/#/assessment?case=project)
-выберите **Объекты оценки** и нажмите **Проверить проект**. Выберите
-`api`, затем стрелкой переключитесь на `worker`. В примере **Повтор ID**
-доступен только `worker`. Для проверки других состояний выберите пример
-и снова нажмите **Проверить проект**. Чтобы восстановить исходные данные,
-обновите страницу. Превью работает с готовыми примерами без обращения к Git.
-
-Для ввода адреса запустите `pnpm dev:mock`. В разделе **Онлайн-оценка**
-нажмите **Настроить проект**, укажите `https://git.example.test/team/sample.git`
-и ветку `main`. Нажмите **Проверить проект** и выберите объект. Измените
-ветку на `v1.0`. Предыдущий выбор сбросится. Проверка не запускает оценку.
+В разделе **Онлайн-оценка** нажмите **Настроить проект**, укажите
+`https://git.example.test/team/sample.git` и ветку `main`. Нажмите
+**Проверить проект** и выберите `api`. Стрелкой переключитесь на `worker`.
+Изменение адреса или ветки сбрасывает результат. При выходе из раздела
+или потере доступа черновик удаляется. Проверка не запускает оценку.
 
 ## Configuration
 
@@ -206,13 +101,16 @@ private. To replace it, select **Use my YAML** and type text, choose
 **Load template** or **Load file**. Without a repository configuration
 the explicit editor opens empty. Validation never starts an assessment.
 
-Use synthetic data only. With `pnpm dev:mock`, select `worker` for the
-sample project, load [explicit.yaml](mock/explicit.yaml) including its
-final newline and validate. Use **Clear target** and validate again to
-discover `api`. No target is selected automatically. Replace the text with
-`version: synthetic-private-value` without a final newline to see the
-error at line 1, column 10. The mock supports [fixed inputs](#inputs).
-See [a valid template](docs/configuration.png).
+1. With `worker` selected, validate the repository file. Switch to
+   **Use my YAML** and load [explicit.yaml](mock/explicit.yaml) including
+   its final newline. Validate again. The file defines only `api`.
+2. Choose **Clear target** and validate again to discover `api`.
+   No target is selected automatically.
+3. Replace the text with `version: synthetic-private-value` without a final
+   newline and validate. Expect a diagnostic at line 1, column 10.
+4. Choose **Load template**, confirm replacement and validate the
+   [corrected document](docs/configuration.png). The mock accepts
+   [fixed inputs](#inputs) only.
 
 The file stays local until validation sends the full explicit document.
 Keep it free of secrets. UTF-8 documents can be up to 1 MiB. The mock
@@ -222,29 +120,17 @@ their original line endings. Editing uses browser LF line endings.
 Changing the document or target clears validation. An obsolete revision
 requires a new inspection.
 
-In [YAML diagnostics](https://unstablehumans.github.io/gateproof/#/assessment?case=config-diagnostics),
-choose **Inspect project**, **Use my YAML**, **Load file** and
-**Validate configuration**. Try **Apply sample edit** and validate again.
-Preview uses fixed local examples without opening real files. Follow
-the steps beside the case selector to explore other outcomes.
+Выберите `worker` и нажмите **Проверить конфигурацию**. Файл
+`.gateproof.yaml` остаётся на сервере. Выберите **Свой YAML**, нажмите
+**Загрузить файл** и откройте [пример](mock/explicit.yaml) с завершающим
+переносом строки. Проверьте конфигурацию. В файле есть только `api`.
+Нажмите **Снять выбор** и повторите проверку, чтобы увидеть `api`.
 
-После проверки проекта нажмите **Проверить конфигурацию**. Файл
-`.gateproof.yaml` остаётся на сервере. Чтобы полностью заменить его,
-выберите **Свой YAML**. В режиме `pnpm dev:mock` можно ввести текст,
-загрузить файл UTF-8 до 1 МиБ или выбрать **Загрузить шаблон**.
-Мок ограничивает и весь JSON-запрос одним МиБ. Используйте только
-синтетические данные без секретов.
-
-Выберите `worker`, загрузите [пример](mock/explicit.yaml) с завершающим
-переносом строки и проверьте конфигурацию. Нажмите **Снять выбор**
-и повторите проверку, чтобы увидеть `api`. Оценка не запускается.
-
-В [примере с ошибками](https://unstablehumans.github.io/gateproof/#/assessment?case=config-diagnostics)
-нажмите **Проверить проект**, **Свой YAML**, **Загрузить файл** и
-**Проверить конфигурацию**. Сравните результат со
-[снимком мобильной версии](docs/configuration-mobile.png). Нажмите
-**Изменить пример** и повторите проверку. Превью работает с готовыми
-примерами и не запрашивает доступ к файлам.
+Замените текст на `version: synthetic-private-value` без переноса строки
+в конце и повторите проверку. Сравните [диагностику](docs/configuration-mobile.png)
+в строке 1, столбце 10. Нажмите **Загрузить шаблон**, подтвердите замену
+и проверьте документ ещё раз. Оценка не запускается. Используйте файлы
+UTF-8 до 1 МиБ без секретов. Весь JSON-запрос тоже ограничен одним МиБ.
 
 ## Web contract
 
@@ -287,6 +173,13 @@ bootstrap. It accepts 32 sessions, 64 reviews ready for launch per session
 and eight simultaneous subscribers per run. Restart to reset all state.
 Use synthetic inputs only. No source is contacted and no command runs.
 The mock cannot establish backend safety or live assessment behavior.
+
+Откройте консоль разработчика на странице локального приложения.
+Выполните блок ниже и дождитесь финального статуса `COMPLETED` в консоли
+при запуске с настройками по умолчанию.
+До реализации запуска в W08 этот пример использует клиент приложения.
+Мок хранит данные в памяти 15 минут. Он не обращается к репозиторию
+и не выполняет команды. Для проверки реального сервера нужен этап 4C.
 
 Home and opening the project form make no API calls. Try this
 in the browser developer console on the mock origin. All calls use the
@@ -357,7 +250,7 @@ before ending access with `await api.endSession()`.
 
 Select a case at startup, for example
 `GATEPROOF_MOCK_CASE=baseline pnpm dev:mock`. Unknown names fail startup.
-Ordinary development, production builds and preview have no mock API.
+Ordinary development, production builds and `pnpm preview` have no mock API.
 
 | Case                   | Expected result                                                                                                                                      |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -385,6 +278,9 @@ Complete the [mock walkthrough](#local-mock-api) in a dedicated local browser
 profile. Once the final status appears in the console, open the report in
 the same tab with the ID from the walkthrough.
 
+В той же вкладке выполните следующую строку в консоли. Отчёт доступен
+только в сессии владельца. Одного идентификатора для доступа недостаточно.
+
 ```js
 location.hash = `/assessment/${assessment_id}/report`;
 ```
@@ -401,7 +297,7 @@ on the next protected read.
 - In the default case expect REL-001 (DETECTED, incomplete) and REL-002
   (MISSED), 50% detection and 100% scenario coverage. Switch theme or
   language without reloading. See the [default run](docs/report.png) and
-  [single-scenario example in Russian](docs/report-mobile.png).
+  [default case in Russian on mobile](docs/report-mobile.png).
 - Repeat with the [cancellation case](#repeatable-cases) to compare N/A
   effectiveness rates with 0% coverage. Start the server with
   `GATEPROOF_MOCK_CASE=baseline pnpm dev:mock` and repeat the walkthrough
@@ -416,10 +312,16 @@ on the next protected read.
 
 In the default mock, REL-001 has `vet` DETECTED and `unit` TIMEOUT.
 REL-002 has MISSED for both. Compare the [desktop](docs/analysis.png)
-and [mobile](docs/analysis-mobile.png) layouts. Use the same
-[filter steps](#review-scenario-analysis) as in the incomplete preview
-case. Add category `REL` and severity `high`. Only REL-001 remains.
-The overview still covers both scenarios. Reset to compare both gates.
+and [mobile](docs/analysis-mobile.png) layouts. Set **Status** to
+`DETECTED` and **Gate** to `unit`. Add category `REL` and severity `high`.
+Only REL-001 remains. The overview still covers both scenarios. Changing
+language or theme keeps filters. Opening another report or reloading
+clears them. **Reset filters** restores both rows.
+
+Выберите статус `DETECTED` и проверку `unit`, категорию `REL` и
+серьёзность `high`. Останется REL-001. В сводке по-прежнему учтены
+оба сценария. Смена языка или темы сохраняет фильтры. Для сравнения
+обоих сценариев нажмите **Сбросить фильтры**.
 
 Status matches the scenario verdict. All four filters apply together.
 Gate matches an exact run name and limits the matrix to that column.
@@ -435,9 +337,8 @@ result, exit code, timeout flag or finding count.
 
 ### Inspect evidence and download the report
 
-In the default mock or **Incomplete report** in Preview, keep the
-`DETECTED` and `unit` filters. Focus **Details** on row #1 REL-001 and
-press Enter. The [expanded row](docs/evidence.png) still includes both
+Keep the `DETECTED` and `unit` filters in the default mock. Focus
+**Details** on row #1 REL-001 and press Enter. The [expanded row](docs/evidence.png) still includes both
 runs. The finding on line 4 of `sample.go` belongs to `vet` (run #1).
 `unit` timed out. Switch language to read the translated recommendation
 and press Space to collapse the row.
@@ -449,18 +350,11 @@ against the displayed document. End the mock session with
 `await api.endSession()` and try again. Access loss clears the report
 and prevents download. The original UTC deadline still applies.
 
-In Preview, **Unresolved evidence** shows duplicate `vet` runs, an
-unspecified gate and an unmatched `Vet`. Only one exact match within
-the scenario can identify a run. **Partial cancellation** retains
-details and a downloadable report. **Baseline report** allows download
-without scenarios. **Failed baseline** has no document to save.
+Only one exact gate name match within the scenario can identify a run.
+If the report changes or access ends, the results disappear and no file
+is saved. After a temporary failure, retry the download explicitly.
 
-Try **Download JSON** in the four Preview cases labelled **JSON**.
-In **waiting**, switch cases to cancel the read. **Changed** and
-**access lost** clear the results without saving. In **retry**, click
-again to download after the first failure.
-
-В примере **Неполный отчёт** оставьте фильтры `DETECTED` и `unit`.
+В отчёте из примера в консоли оставьте фильтры `DETECTED` и `unit`.
 Перейдите к кнопке **Подробности** в строке #1 REL-001 и нажмите Enter.
 В [раскрытой строке](docs/evidence-mobile.png) видны оба запуска.
 Проблему в строке 4 файла `sample.go` нашла проверка `vet` (запуск #1).
@@ -468,23 +362,16 @@ again to download after the first failure.
 перевод рекомендации. Пробел сворачивает строку. **Скачать JSON**
 сохраняет весь отчёт с обоими сценариями и переводами.
 
-В примере **Неясный источник** два запуска `vet`, одна проблема без
-указания проверки и одна со ссылкой на `Vet`. Для привязки нужно одно
-точное совпадение в сценарии. В примере **Частичный отчёт** доступны
-подробности и JSON. **Отчёт о сбое** можно скачать без сценариев.
-В примере **Сбой базовой проверки** документа нет.
-
-Нажмите **Скачать JSON** в каждом из четырёх примеров **JSON**.
-В режиме **ожидание** смените пример, чтобы прервать запрос. В режимах
-**изменён** и **нет доступа** результаты исчезнут без сохранения файла.
-В режиме **повтор** нажмите кнопку ещё раз после ошибки. Чтобы проверить
-истечение сессии, выберите **Сессия истекла**.
+Сравните файл с результатом `await api.report(assessment_id)`.
+Завершите сессию командой `await api.endSession()` и повторите попытку
+скачивания. После потери доступа результаты исчезнут, файл не сохранится.
 
 ## Development
 
-Run `pnpm dev` and open the loopback address that Vite prints. Home (`#/`)
-shows the scenario verdict key. Online Assessment (`#/assessment`) opens
-[project setup](#project-setup). Both sections open on a static host. Stop the server with Ctrl+C.
+Use `pnpm dev` for ordinary development without the mock API. Open the
+loopback address printed by Vite. Home (`#/`), the Demo Report
+(`#/assessment/demo`) and Online Assessment (`#/assessment`) open from
+static assets. Inspection and protected reports need an API.
 
 Use the header buttons to switch language or theme. The first Tab reveals
 the skip link. Enter moves focus to the main landmark. Changing section
@@ -495,9 +382,9 @@ If local storage is unavailable, the choices work in memory.
 
 ## Design system
 
-The [dark English](docs/dark.png), [light Russian](docs/light.png) and
-[narrow Russian](docs/mobile.png) previews show the same verdict key.
-The [setup example](docs/project-setup.png) shows the second section.
+Compare the verdict key on [Home in English](docs/home.png) with
+[narrow Home in Russian](docs/home-mobile.png). The
+[setup example](docs/project-setup.png) shows the second section.
 
 Use the Tailwind tokens in `src/main.css` for both themes. Use `canvas` and
 `panel` for surfaces, `selected` for hover and selection, `primary` and
@@ -541,7 +428,6 @@ pnpm check
 pnpm typecheck
 pnpm test
 pnpm build
-pnpm build:preview
 pnpm test:e2e
 ```
 
@@ -550,15 +436,23 @@ checks the application, tests and tool configuration. Vitest runs component
 tests once. Vite builds `dist/index.html` and `dist/assets/` for a static
 server rooted at `dist/`.
 
-Playwright starts its own preview on `127.0.0.1:4173` and a separate mock
-development server on `127.0.0.1:4174`, plus UI Preview on `127.0.0.1:4175/gateproof/`. It checks native SSE, session
-isolation and reload against the mock. The preview suite checks
-the built page on first load and reload, including asset failures and
-unexpected requests. It exercises keyboard navigation, history, contrast
-and both sections in both languages and themes at 320 and 1280 CSS pixels.
-Each layout gets an axe-core scan. Rebuild after edits. To inspect the build manually,
-run `pnpm preview` and stop it before running the browser test. The test
-fails if any of these ports is occupied.
+Playwright serves the production build on `127.0.0.1:4173` with
+`pnpm preview` and starts `pnpm dev:mock` on `127.0.0.1:4174`.
+Keep both ports free. Rebuild after edits. The suites check static
+assets, native SSE, session isolation, history, reload, keyboard focus,
+contrast, layout and axe-core accessibility.
+
+Open actual screenshots under `test-results/` for the affected flows in
+EN/RU and both themes at 320 and 1280 CSS pixels. Include representative
+screenshots in the implementation PR. Obtain independent review from an
+agent who did not implement the change. Fix findings and recheck them.
+
+Откройте снимки Playwright в `test-results/`. Проверьте изменённые
+экраны на английском и русском, в обеих темах при ширине 320 и 1280
+пикселей. Проверьте клавиатурную навигацию, фокус, контраст и вёрстку.
+Приложите примеры к PR и передайте изменения на независимое ревью
+агенту, который не участвовал в реализации. Исправьте замечания и
+повторите проверку.
 
 The Go workflow remains independent. Web dependencies, browser reports and
 generated assets stay out of version control.

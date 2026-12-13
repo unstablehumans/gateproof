@@ -208,21 +208,33 @@ test("partial report keeps cancellation, zero and unavailable separate", async (
   ).toBeTruthy();
 });
 
-test.each([0, 2])(
+test.each([0, 1, 2])(
   "explicit empty summaries, evaluated %i",
   async (evaluated) => {
-    const r = example();
-    r.incomplete = false;
+    const r = example(evaluated === 0 ? 1 : 0);
     r.categories = [];
-    r.scenarios = [];
+    if (evaluated === 2) {
+      r.incomplete = false;
+      r.scenarios = [];
+    } else if (evaluated === 1) {
+      const row = r.scenarios[0];
+      if (!row) throw Error("Missing scenario");
+      row.verdict = "BLOCKED";
+    }
     r.high_critical = {
       evaluated,
       scenario_ids: [],
       escape_rate: { value: 0, available: evaluated > 0 },
     };
     await show(r);
-    expect(screen.getByText("Complete")).toBeTruthy();
     expect(screen.getByText("No category entries.")).toBeTruthy();
+    if (evaluated === 2) expect(screen.getByText("Complete")).toBeTruthy();
+    else
+      expect(
+        table("Scenario results").getByText(
+          evaluated ? "BLOCKED" : "CANCELLED",
+        ),
+      ).toBeTruthy();
     const high = region("High and critical escapes");
     expect(high.getByText("No escapes listed.")).toBeTruthy();
     expect(value("Escape", high)).toBe(evaluated ? "0%" : "N/A");
@@ -320,13 +332,14 @@ test.each([true, false])(
   },
 );
 
-test.each(["pending", "unavailable"])(
-  "snapshot %s prevents report reads",
-  async (report) => {
+test.each(["RUNNING", "TIMEOUT", "FAILED", "CANCELLED"] as const)(
+  "a %s snapshot without a document prevents report reads",
+  async (state) => {
+    const report = state === "RUNNING" ? "pending" : "unavailable";
     const requests = open(session, {
       ...snapshot,
       report,
-      state: report === "pending" ? "RUNNING" : "TIMEOUT",
+      state,
     });
     expect(screen.getByRole("status").textContent).toContain("Loading");
     await screen.findByText(
@@ -334,6 +347,8 @@ test.each(["pending", "unavailable"])(
     );
     expect(screen.queryByRole("button", { name: "Download JSON" })).toBeNull();
     expect(requests).toHaveLength(2);
+    if (report === "unavailable") expect(screen.getByText(state)).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
     expect(screen.queryByText("Effectiveness")).toBeNull();
     expect(screen.queryByText("Scenario analysis")).toBeNull();
     expect(screen.queryByRole("button", { name: /Details #/ })).toBeNull();

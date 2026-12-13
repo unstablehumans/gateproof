@@ -63,6 +63,13 @@ Run tools via `go tool <name>` (for example, `go tool golangci-lint run`) or dir
 - Do not mark incomplete tasks as completed.
 - Report unresolved issues and deviations from specifications.
 
+### Web verification
+
+- For manual review, run `pnpm dev:mock` from `web/` with synthetic inputs on loopback. Follow the [Web walkthrough](web/README.md#local-mock-api). Keep the mock out of production.
+- Test new states and recovery paths in the product suites. Run the [Web CI checks](web/README.md#verification), including Playwright against the production build and the mock API.
+- Verify EN/RU, both themes, layouts from 320 CSS pixels, keyboard focus, contrast and accessibility. Open the actual screenshots and include representative evidence in the implementation PR.
+- Obtain independent review from an agent who did not implement the change. Fix findings and recheck them before completion. Web review requires no deployment.
+
 ## Completion
 
 A change is complete only when:

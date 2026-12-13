@@ -2,21 +2,15 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiFailure } from "../shared/api/client";
 import type { Wire } from "../shared/api/validate";
 import { problem, readDocument } from "./document";
-import {
-  type InspectedProject,
-  type ProjectInput,
-  setupApi,
-} from "./useInspection";
+import { type InspectedProject, setupApi } from "./useInspection";
 
 type Target = Wire["Target"];
 export type ConfigurationProps = {
   project: InspectedProject;
   url: string;
-  input: ProjectInput;
   expire: () => void;
   stale: () => void;
 };
-type Operation = "file" | "template" | "validate";
 const pending = {
   file: "configReading",
   template: "configLoading",
@@ -59,7 +53,6 @@ function eligible(
 export function useConfiguration({
   project,
   url,
-  input,
   expire,
   stale,
 }: ConfigurationProps) {
@@ -106,13 +99,15 @@ export function useConfiguration({
     setStatus("configOK");
   }
 
-  async function run(operation: Operation, file?: File) {
+  async function run(
+    ...[operation, file]: ["file", File] | ["template"] | ["validate"]
+  ) {
     if (task.current || !active()) return;
     const controller = new AbortController();
     task.current = controller;
     const { signal } = controller;
     const current = () => !signal.aborted && active();
-    const client = setupApi(input.transport, signal);
+    const client = setupApi(signal);
     setStatus(pending[operation]);
     setDiagnostics([]);
     try {
@@ -132,14 +127,10 @@ export function useConfiguration({
         });
         if (current()) accept(result);
       } else {
-        if (operation === "file" && !file) {
-          file = await input.documentInput?.read(signal);
-          if (!current()) return;
-          if (!file) throw Error("Missing file");
-        }
-        const result = file
-          ? await readDocument(file, signal)
-          : await client.template();
+        const result =
+          operation === "file"
+            ? await readDocument(file, signal)
+            : await client.template();
         if (!current()) return;
         if ("error" in result) {
           setStatus(result.error);

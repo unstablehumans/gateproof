@@ -1,7 +1,18 @@
 import { readFileSync } from "node:fs";
-import { expect, type Page, type TestInfo } from "@playwright/test";
-import { matches } from "../src/shared/api/validate";
+import { expect, type Page, type Route, type TestInfo } from "@playwright/test";
+import { matches, type Wire } from "../src/shared/api/validate";
 import { checkContrast, checkLayout } from "./layout";
+
+export function reply<K extends "Report" | "Session" | "Snapshot" | "ApiError">(
+  route: Route,
+  schema: K,
+  json: Wire[K],
+  status = 200,
+) {
+  expect(route.request().method()).toBe("GET");
+  expect(matches(schema, json), schema).toBe(true);
+  return route.fulfill({ status, json });
+}
 
 export async function inspectDetails(page: Page, info: TestInfo) {
   const trigger = page.getByRole("button", {

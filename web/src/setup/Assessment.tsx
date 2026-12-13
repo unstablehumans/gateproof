@@ -5,17 +5,17 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../shared/ui/Button";
 import { Panel } from "../shared/ui/Panel";
 import { Configuration } from "./Configuration";
-import { type ProjectInput, useInspection } from "./useInspection";
+import { useInspection } from "./useInspection";
 
 const action =
   "gap-2 border border-accent bg-selected px-4 text-accent! hover:underline";
 const field =
   "w-full min-w-0 rounded-md border border-control bg-canvas px-3 py-2 font-mono text-xs placeholder:text-secondary aria-invalid:border-missed";
 
-function ProjectForm(props: ProjectInput) {
+function ProjectForm() {
   const { t } = useTranslation();
   const urlInput = useRef<HTMLTextAreaElement>(null);
-  const { url, ref, view, submit, edit, expire, stale } = useInspection(props);
+  const { url, ref, view, submit, edit, expire, stale } = useInspection();
   const invalid = view === "setupInvalid";
   const busy = view === "setupPending";
   useLayoutEffect(() => {
@@ -60,7 +60,6 @@ function ProjectForm(props: ProjectInput) {
                   event.currentTarget.form?.requestSubmit();
                 }
               }}
-              readOnly={!!props.source}
               ref={urlInput}
               value={url}
               required
@@ -88,7 +87,6 @@ function ProjectForm(props: ProjectInput) {
             </label>
             <input
               id="source-ref"
-              readOnly={!!props.source}
               value={ref}
               spellCheck={false}
               className={field}
@@ -123,24 +121,15 @@ function ProjectForm(props: ProjectInput) {
         </div>
       </Panel>
       {view && typeof view === "object" && (
-        <Configuration
-          project={view}
-          input={props}
-          url={url}
-          expire={expire}
-          stale={stale}
-        />
+        <Configuration project={view} url={url} expire={expire} stale={stale} />
       )}
     </div>
   );
 }
 
-export function Assessment({
-  initialOpen = false,
-  ...props
-}: ProjectInput & { initialOpen?: boolean }) {
+export function Assessment() {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(initialOpen);
+  const [open, setOpen] = useState(false);
   useLayoutEffect(() => {
     function hide() {
       flushSync(() => setOpen(false));
@@ -157,7 +146,7 @@ export function Assessment({
     <>
       <h1>{t("assessment")}</h1>
       {open ? (
-        <ProjectForm {...props} />
+        <ProjectForm />
       ) : (
         <Panel>
           <div className="grid justify-items-center gap-3 py-10 text-secondary">

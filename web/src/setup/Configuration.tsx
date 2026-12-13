@@ -68,33 +68,28 @@ export function Configuration(props: ConfigurationProps) {
         {explicit ? (
           <div className="mt-4 grid min-w-0 gap-2">
             <p id="yaml-hint" className="text-secondary">
-              {props.input.documentInput?.hint ?? t("configHint")}
+              {t("configHint")}
             </p>
             <div className="flex flex-wrap items-center gap-2 max-sm:*:w-full">
               <label htmlFor="yaml" className="mr-auto font-medium">
                 {t("configYAML")}
               </label>
-              {props.input.documentInput?.actions((text) => change(true, text))}
-              {!props.input.documentInput && (
-                <input
-                  type="file"
-                  ref={picker}
-                  hidden
-                  accept=".yaml,.yml"
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    event.target.value = "";
-                    if (file && replace()) void run("file", file);
-                  }}
-                />
-              )}
+              <input
+                type="file"
+                ref={picker}
+                hidden
+                accept=".yaml,.yml"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (file && replace()) void run("file", file);
+                }}
+              />
               <Button
                 className="gap-1 border border-control"
                 aria-disabled={busy}
                 onClick={() => {
-                  if (busy) return;
-                  if (!props.input.documentInput) picker.current?.click();
-                  else if (replace()) void run("file");
+                  if (!busy) picker.current?.click();
                 }}
               >
                 <FileUp size={14} aria-hidden />
@@ -114,7 +109,6 @@ export function Configuration(props: ConfigurationProps) {
             <textarea
               id="yaml"
               ref={editor}
-              readOnly={!!props.input.documentInput}
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
@@ -124,10 +118,7 @@ export function Configuration(props: ConfigurationProps) {
               rows={6}
               className="min-w-0 w-full resize-y rounded-md border border-control bg-canvas px-3 py-2 font-mono text-xs wrap-anywhere aria-invalid:border-missed"
               value={yaml}
-              onChange={(event) => {
-                if (!props.input.documentInput)
-                  change(true, event.target.value);
-              }}
+              onChange={(event) => change(true, event.target.value)}
             />
           </div>
         ) : (

@@ -9,11 +9,6 @@ export default defineConfig({
   use: { browserName: "chromium", baseURL },
   webServer: [
     {
-      command: "pnpm serve:preview",
-      url: "http://127.0.0.1:4175/gateproof/",
-      reuseExistingServer: false,
-    },
-    {
       command: `pnpm preview --port ${port}`,
       url: baseURL,
       reuseExistingServer: false,

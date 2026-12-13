@@ -144,6 +144,7 @@ test("a chosen file replaces text only after confirmation and preserves exact by
   expect(confirm).toHaveBeenCalled();
   upload(picked);
   await waitFor(() => expect(text().value).toBe(raw.replaceAll("\r", "")));
+  expect(screen.getByText("Document loaded.")).toBeTruthy();
   expect(input.value).toBe("");
   expect(document.body.textContent).not.toContain("private-file-name");
   expect(calls).toHaveLength(3);
@@ -232,6 +233,7 @@ test("template loading is explicit, guarded and non-destructive on failure", asy
   expect(text().value).toBe("my text");
   await run(template, replies, { yaml: templateText });
   expect(text().value).toBe(templateText);
+  expect(screen.getByText("Document loaded.")).toBeTruthy();
   expect(calls).toHaveLength(6);
   edit(`${templateText}limits:\n  timeout: 1h\n`);
   await run(validate, replies, review);
@@ -483,6 +485,7 @@ test.each(["source", "target", "text"])(
       .spyOn(FileReader.prototype, "readAsArrayBuffer")
       .mockImplementation(() => {});
     upload(file("late"));
+    expect(screen.getByText("Reading file…")).toBeTruthy();
     const reader = read.mock.instances[0] as unknown as FileReader;
     expect(button(validate).getAttribute("aria-disabled")).toBe("true");
     if (mode === "target") fireEvent.click(radio(/^api/));
