@@ -81,9 +81,19 @@ const api = createApi();
 await api.bootstrap();
 const url = "https://git.example.test/team/sample.git";
 const { revision } = await api.inspect({ url, ref: "main" });
-const setup = { url, revision, target_id: "api", config: { source: "repository" } };
+const setup = {
+  url,
+  revision,
+  target_id: "api",
+  config: { source: "repository" },
+};
 const { assessment_id, catalog_version } = await api.validate(setup);
-const launch = { assessment_id, setup, catalog_version, native_acknowledged: true };
+const launch = {
+  assessment_id,
+  setup,
+  catalog_version,
+  native_acknowledged: true,
+};
 const initial = await api.launch(launch);
 let cursor = initial.sequence;
 const events = new EventSource(streamUrl(assessment_id, cursor));
@@ -130,15 +140,16 @@ Select a case at startup, for example
 `GATEPROOF_MOCK_CASE=baseline pnpm dev:mock`. Unknown names fail startup.
 Ordinary development, production builds and preview have no mock API.
 
-| Case | Expected result |
-| --- | --- |
-| `success` (default) | Completed report. REL-001 has confirmed detection with incomplete coverage and a gate timeout. REL-002 is missed. |
-| `baseline` | Separate baseline failure, no scenarios. |
-| `failure`, `timeout` | Failure after baseline or timeout after one scenario. These and failed baseline have unavailable reports. |
-| `queue`, `unavailable`, `stale` | Launch fails with 429, 503 or 409 before acceptance. |
-| `lost` | The first launch disconnects after acceptance. Read status by the reviewed ID and explicitly retry the same launch to recover the existing run. |
-| `logs` | 110 additional masked logs. Reopen after 0 once sequence exceeds 32 for reset. Read status for the current cursor and truncated tail after 100 logs. |
-| `expiry` | Access ends after two seconds, including active streams. Protected calls return 401. |
+| Case                   | Expected result                                                                                                                                      |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `success` (default)    | Completed report. REL-001 has confirmed detection with incomplete coverage and a gate timeout. REL-002 is missed.                                    |
+| `baseline`             | Separate baseline failure, no scenarios.                                                                                                             |
+| `failure`, `timeout`   | Failure after baseline or timeout after one scenario. These and failed baseline have unavailable reports.                                            |
+| `queue`, `unavailable` | Launch fails with 429 or 503 before acceptance.                                                                                                      |
+| `stale`                | Launch lowers the timeout cap to 60 seconds. Review again after a 409. The explicit 10.5-second setup remains valid.                                 |
+| `lost`                 | The first launch disconnects after acceptance. Read status by the reviewed ID and explicitly retry the same launch to recover the existing run.      |
+| `logs`                 | 110 additional masked logs. Reopen after 0 once sequence exceeds 32 for reset. Read status for the current cursor and truncated tail after 100 logs. |
+| `expiry`               | Access ends after two seconds, including active streams. Protected calls return 401.                                                                 |
 
 For a partial report, call `await api.cancel(assessment_id)` while REL-001
 is running its first gate (steps 7–8 of the default run). Other active

@@ -1,11 +1,15 @@
 // @vitest-environment node
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build, createServer } from "vite";
 import { afterEach, expect, test, vi } from "vitest";
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 test("case selection is explicit and invalid names fail closed", async () => {
   vi.stubEnv("GATEPROOF_MOCK_CASE", "unknown");
   const server = await createServer({
@@ -84,6 +88,21 @@ test("only trusted local mutations can start a session, with no CORS or forwardi
     const origin = new URL(server.resolvedUrls?.local[0] ?? "").origin;
     const url = `${origin}/api/v1/session`;
     const headers = { Origin: origin, "X-GateProof-Request": "1" };
+    const wrongHost = await new Promise<number | undefined>(
+      (resolve, reject) => {
+        request(
+          url,
+          { method: "POST", headers: { ...headers, Host: "localhost" } },
+          (response) => {
+            response.resume();
+            resolve(response.statusCode);
+          },
+        )
+          .on("error", reject)
+          .end();
+      },
+    );
+    expect(wrongHost).toBe(403);
     for (const h of [
       { Origin: origin },
       { "X-GateProof-Request": "1" },
@@ -106,6 +125,28 @@ test("only trusted local mutations can start a session, with no CORS or forwardi
     );
     expect(start.headers.get("cache-control")).toBe("no-store");
     const api = { ...headers, Cookie: cookie.split(";")[0] ?? "" };
+    const logs = [
+      vi.spyOn(console, "log"),
+      vi.spyOn(console, "error"),
+      vi.spyOn(console, "warn"),
+      vi.spyOn(server.config.logger, "error"),
+      vi.spyOn(server.config.logger, "warn"),
+      vi.spyOn(server.config.logger, "info"),
+    ];
+    const denied = await fetch(`${origin}/api/v1/config/validate`, {
+      method: "POST",
+      headers: api,
+      body: JSON.stringify({
+        url: "https://git.example.test/team/sample.git",
+        revision: "a1b2c3d4".repeat(5),
+        config: { source: "explicit", yaml: "gates: synthetic-private-value" },
+      }),
+    });
+    expect(await denied.json()).toEqual({ code: "POLICY_DENIED" });
+    for (const log of logs)
+      expect(log.mock.calls.flat().join(" ")).not.toContain(
+        "synthetic-private-value",
+      );
     const response = await fetch(`${origin}/api/v1/unknown`, { headers: api });
     expect(response.status).toBe(404);
     expect(response.redirected).toBe(false);
@@ -119,6 +160,29 @@ test("only trusted local mutations can start a session, with no CORS or forwardi
     expect(end.status).toBe(204);
     expect(await end.text()).toBe("");
     expect((await fetch(url, { headers: api })).status).toBe(401);
+  } finally {
+    await server.close();
+  }
+});
+test("bootstrap refuses unexpected content and does not issue a cookie", async () => {
+  const server = await createServer({
+    mode: "mock",
+    server: { port: 0 },
+    logLevel: "silent",
+  });
+  try {
+    await server.listen();
+    const origin = new URL(server.resolvedUrls?.local[0] ?? "").origin;
+    for (const body of ["{", "{}", '{"args":"synthetic-private-value"}']) {
+      const response = await fetch(`${origin}/api/v1/session`, {
+        method: "POST",
+        headers: { Origin: origin, "X-GateProof-Request": "1" },
+        body,
+      });
+      expect(response.status).toBe(400);
+      expect(response.headers.has("set-cookie")).toBe(false);
+      expect(await response.json()).toEqual({ code: "BAD_REQUEST" });
+    }
   } finally {
     await server.close();
   }

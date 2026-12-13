@@ -124,10 +124,11 @@ async function start(name = "success") {
       path: string,
       body?: unknown,
       headers: Record<string, string> = {},
+      method = body === undefined ? "GET" : "POST",
     ) =>
       transport(
         new Request(`${origin}/api/v1/${path}`, {
-          method: body === undefined ? "GET" : "POST",
+          method,
           headers: {
             origin,
             "X-GateProof-Request": "1",
@@ -141,7 +142,7 @@ async function start(name = "success") {
   }
   const api = client();
   await api.bootstrap();
-  return { api, client, clock, dispose: mock.dispose };
+  return { api, client, clock, server, dispose: mock.dispose };
 }
 test("fixed bootstrap and idle expiry release capacity", async () => {
   const { api, clock, client } = await start();
@@ -283,12 +284,29 @@ function checkReport(
   expect(report.assessment_id).toBe(status.assessment_id);
   expect(report.state).toBe(status.state);
   expect(report.baseline).toEqual(status.baseline);
-  expect(report.target.id).toBe(review.target_id);
-  expect(report.catalog_version).toBe(review.catalog_version);
-  expect(report.selection.timeout).toBe(review.limits.timeout_ns);
-  expect(report.scenarios.map((s) => s.id)).toEqual(
-    review.scenario_ids.slice(0, report.scenarios.length),
+  expect(status.assessment_id).toBe(review.assessment_id);
+  expect(report.project.revision).toBe(revision);
+  expect(report.target).toEqual(
+    review.targets.find((t) => t.id === review.target_id),
   );
+  expect(report.catalog_version).toBe(review.catalog_version);
+  expect(report.selection).toMatchObject({
+    profile: review.selection.profile,
+    timeout: review.limits.timeout_ns,
+    output_bytes: review.limits.output_bytes,
+    scenarios: review.scenario_ids.length,
+  });
+  expect(status.total).toBe(review.scenario_ids.length);
+  expect(report.baseline.map((g) => g.name)).toEqual(review.gate_names);
+  const cancelled = report.state === "CANCELLED";
+  expect(status.completed).toBe(cancelled ? 0 : status.total);
+  expect(report.scenarios.map((s) => s.id)).toEqual(
+    cancelled ? ["REL-001"] : review.scenario_ids,
+  );
+  for (const scenario of report.scenarios)
+    expect(scenario.gates.map((g) => g.name)).toEqual(
+      cancelled ? ["vet"] : review.gate_names,
+    );
 }
 test("time drives progress even without subscriptions and reports stay consistent", async () => {
   const a = await run();
@@ -324,6 +342,13 @@ test("time drives progress even without subscriptions and reports stay consisten
   expect(() =>
     checkReport({ ...a.review, scenario_ids: ["wrong"] }, status, report),
   ).toThrow();
+  for (const bad of [
+    { ...report, scenarios: report.scenarios.slice(0, 1) },
+    { ...report, project: { revision: "b".repeat(40) } },
+  ]) {
+    expect(matches("Report", bad)).toBe(true);
+    expect(() => checkReport(a.review, status, bad)).toThrow();
+  }
   expect(report).toEqual(await a.api.report(id));
   expect(report).toEqual(await b.api.report(id));
   expect(report.scenarios[0]).toMatchObject({
@@ -357,10 +382,15 @@ test.each([
   expect(await api.cancel(id)).toEqual(status);
 });
 test("active cancellation is confirmed later with partial results", async () => {
-  const { api, clock } = await run();
+  const { api, clock, review } = await run();
   clock.advance(3500);
   for (let i = 0; i < 2; i++) {
-    const response = await api.raw(`assessments/${id}/cancel`, {});
+    const response = await api.raw(
+      `assessments/${id}/cancel`,
+      undefined,
+      {},
+      "POST",
+    );
     expect(response.status).toBe(202);
     expect((await response.json()).state).toBe("RUNNING");
   }
@@ -368,6 +398,7 @@ test("active cancellation is confirmed later with partial results", async () => 
   const snapshot = await api.status(id);
   expect(snapshot.state).toBe("CANCELLED");
   const report = await api.report(id);
+  checkReport(review, snapshot, report);
   expect(report.state).toBe("CANCELLED");
   expect(report.metrics.detection_rate.available).toBe(false);
   expect(report.metrics.coverage_rate).toEqual({ available: true, value: 0 });
@@ -578,14 +609,23 @@ test("missing repository configuration has no fabricated YAML location", async (
   });
 });
 test("bounded bindings and replay subscriptions", async () => {
-  const { api, clock } = await run();
+  const { api, clock, server } = await run();
   for (let n = 1; n < 64; n++) await api.validate(setup);
   await expect(api.validate(setup)).rejects.toMatchObject({ status: 503 });
+  const closed = new Promise<void>((resolve) =>
+    server.once("request", (_req, res) => res.once("close", () => resolve())),
+  );
+  const first = await api.raw(events());
   const readers = await Promise.all(
-    Array.from({ length: 8 }, () => api.raw(events())),
+    Array.from({ length: 7 }, () => api.raw(events())),
   );
   expect(readers.every((r) => r.ok)).toBe(true);
   expect((await api.raw(events())).status).toBe(503);
+  await first.body?.cancel();
+  await closed;
+  const replacement = await api.raw(events());
+  expect(replacement.status).toBe(200);
+  readers.push(replacement);
   await api.endSession();
   expect(clock.timers.size).toBe(0);
   for (const reader of readers) await reader.text();
@@ -599,4 +639,71 @@ test("restoring a session after deletion grants no access to retained reports or
   await api.bootstrap();
   await expect(api.launch(launch)).rejects.toMatchObject({ status: 404 });
   await expect(api.report(id)).rejects.toMatchObject({ status: 404 });
+});
+test("an explicit setup with different fields cannot bypass reviewed policy or binding", async () => {
+  const { api } = await start();
+  await api.validate(setup);
+  const { native_acknowledged: _, ...unacknowledged } = launch;
+  const invalid = await api.raw("assessments", unacknowledged);
+  expect(await invalid.json()).toEqual({ code: "ACK_REQUIRED" });
+  await expect(
+    api.launch({
+      ...launch,
+      setup: {
+        ...launch.setup,
+        revision: "b".repeat(40),
+        config: { source: "explicit", yaml: "gates: synthetic-private-value" },
+      },
+    }),
+  ).rejects.toMatchObject({ code: "POLICY_DENIED" });
+  const ordered = await api.launch({
+    ...launch,
+    setup: {
+      target_id: "api",
+      config: { source: "repository" },
+      revision,
+      url,
+    },
+  });
+  expect(ordered.state).toBe("QUEUED");
+});
+test("unexpected request bodies cannot cancel an active run", async () => {
+  const { api, clock } = await run();
+  const response = await api.raw(`assessments/${id}/cancel`, {
+    command: "synthetic-private-value",
+  });
+  expect(response.status).toBe(400);
+  clock.advance(30000);
+  expect((await api.status(id)).state).toBe("COMPLETED");
+});
+test("changed server ceiling leaves a reviewed setup below both limits launchable", async () => {
+  const { api } = await start("stale");
+  const config = {
+    source: "explicit" as const,
+    yaml: readFileSync("mock/explicit.yaml", "utf8"),
+  };
+  const review = await api.validate({ ...setup, config });
+  expect(review.limits).toEqual({
+    timeout_ns: 10500000000,
+    output_bytes: 4096,
+  });
+  const queued = await api.launch({
+    ...launch,
+    setup: { ...launch.setup, config },
+  });
+  expect(queued.state).toBe("QUEUED");
+});
+test("a stale review can be repeated under the new ceiling", async () => {
+  const { api } = await start("stale");
+  await api.validate(setup);
+  await expect(api.launch(launch)).rejects.toMatchObject({
+    code: "STALE_SETUP",
+  });
+  const review = await api.validate(setup);
+  expect(review.limits.timeout_ns).toBe(60000000000);
+  expect(review.limits).toEqual((await api.capabilities()).limits);
+  expect(
+    (await api.launch({ ...launch, assessment_id: review.assessment_id ?? "" }))
+      .state,
+  ).toBe("QUEUED");
 });

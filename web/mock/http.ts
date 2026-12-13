@@ -26,6 +26,7 @@ const realtime: Clock = {
 type Session = {
   bindings: Map<string, { digest: string; review: Wire["Review"]; run?: Run }>;
   expires: number;
+  limits: Wire["Limits"];
   stop: () => void;
 };
 function send(res: ServerResponse, status: number, body?: unknown) {
@@ -136,6 +137,8 @@ export function createMock(
     } catch {
       return reject(res, 400, "BAD_REQUEST");
     }
+    if (body !== undefined && (path === "/session" || path.endsWith("/cancel")))
+      return reject(res, 400, "BAD_REQUEST");
     const now = clock.now();
     const existing = sessions.get(token);
     if (existing && existing.expires <= now) remove(token);
@@ -147,6 +150,7 @@ export function createMock(
       const expires = now + ttl;
       sessions.set(id, {
         bindings: new Map(),
+        limits: capabilities.limits,
         expires,
         stop: clock.schedule(ttl, () => remove(id)),
       });
@@ -164,7 +168,8 @@ export function createMock(
       remove(token);
       return send(res, 204);
     }
-    if (route === "GET /capabilities") return send(res, 200, capabilities);
+    if (route === "GET /capabilities")
+      return send(res, 200, { ...capabilities, limits: session.limits });
     if (route === "GET /scenarios") return send(res, 200, catalog);
     if (route === "GET /config/template") return send(res, 200, template);
     if (route === "POST /projects/inspect") {
@@ -181,7 +186,7 @@ export function createMock(
     }
     if (route === "POST /config/validate") {
       if (!matches("Setup", body)) return reject(res, 400, "BAD_REQUEST");
-      const result = review(body);
+      const result = review(body, session.limits);
       if (typeof result === "string") {
         if (result === "INVALID_CONFIG")
           return reject(res, 422, result, {
@@ -238,7 +243,15 @@ export function createMock(
       )
         return reject(res, 409, "STALE_SETUP");
       if (binding.run) return send(res, 200, binding.run.snapshot);
-      if (name === "stale") return reject(res, 409, "STALE_SETUP");
+      // This case lowers policy once, between review and first acceptance.
+      if (name === "stale")
+        session.limits = { ...session.limits, timeout_ns: 60000000000 };
+      const current = review(body.setup, session.limits);
+      if (
+        typeof current === "string" ||
+        fingerprint(current) !== fingerprint(binding.review)
+      )
+        return reject(res, 409, "STALE_SETUP");
       if (name === "queue") return reject(res, 429, "QUEUE_FULL");
       if (name === "unavailable")
         return reject(res, 503, "SERVICE_UNAVAILABLE");

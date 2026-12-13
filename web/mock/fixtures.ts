@@ -49,6 +49,7 @@ export function forbidden(input: Wire["Setup"]) {
 
 export function review(
   input: Wire["Setup"],
+  ceiling: Wire["Limits"],
 ): Wire["Review"] | Wire["ApiError"]["code"] {
   const source = inspect(input.url);
   if (!source || forbidden(input)) return "POLICY_DENIED";
@@ -100,8 +101,11 @@ export function review(
     gate_names:
       config.source === "repository" || customFile ? ["vet", "unit"] : [],
     limits: customFile
-      ? { timeout_ns: 10500000000, output_bytes: 4096 }
-      : capabilities.limits,
+      ? {
+          timeout_ns: Math.min(10500000000, ceiling.timeout_ns),
+          output_bytes: Math.min(4096, ceiling.output_bytes),
+        }
+      : ceiling,
     catalog_version: catalog.catalog_version,
   };
 }
