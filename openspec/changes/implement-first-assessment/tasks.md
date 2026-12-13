@@ -44,15 +44,15 @@ controlled fixtures and synthetic credentials.
 
 ## 7. Scan command
 
-- [ ] 7.1 Implement the cobra command with the positional path, `--config`, `--target`, `--locale`, `--format`, `--timeout` and `--min-prevention-rate` flags, non-interactive execution, and report rendering to stdout. Test default and specified directories, explicit configuration precedence, locale precedence, and failure before capture for a missing path.
-- [ ] 7.2 Implement signal handling: SIGINT and SIGTERM cancel the assessment with an explicit cause. Test the assessment ends CANCELLED with cleanup and the command exits 130.
+- [x] 7.1 Implement the cobra command with the positional path, `--config`, `--target`, `--locale`, `--format`, `--timeout` and `--min-prevention-rate` flags, non-interactive execution, and report rendering to stdout. Test default and specified directories, explicit configuration precedence, locale precedence, and failure before capture for a missing path.
+- [x] 7.2 Implement signal handling: SIGINT and SIGTERM cancel the assessment with an explicit cause. Test the assessment ends CANCELLED with cleanup and the command exits 130.
 - [ ] 7.3 Implement the exit-code classification as a pure function over the report. Table-test all mappings: completed 0, invalid configuration 2, baseline failed 3, execution failure and timeout 4, no credible results 4, cancellation 130, threshold not reached 1, misses without a threshold 0.
 - [ ] 7.4 Implement threshold confirmation. Test that a complete assessment confirms at or above the minimum, that any incomplete scenario blocks confirmation (exit 1), and that zero evaluated scenarios cannot confirm.
 
 ## 8. End-to-end verification
 
 - [x] 8.1 Add the engine integration test with the text adapter and a real `go vet` gate on a fixture module: clean baseline, QLT-001 BLOCKED with evidence, CRYPTO-001 MISSED, and independent per-gate copies.
-- [ ] 8.2 Add the command-level end-to-end test running scan against a fixture directory with `.gateproof.yaml`: stdout report in both formats, progress only on stderr, exit codes 0 and 1 (threshold), and the original project untouched.
+- [x] 8.2 Add the command-level end-to-end test running scan against a fixture directory with `.gateproof.yaml`: stdout report in both formats, progress only on stderr, exit codes 0 and 1 (threshold), and the original project untouched.
 - [ ] 8.3 Add the optional golangci-lint integration test resolving the pinned binary, skipping when absent: a gosec-enabled fixture detects CRYPTO-001 with evidence, and a default-configuration fixture reports an honest MISS.
 
 ## 9. Cross-package verification
