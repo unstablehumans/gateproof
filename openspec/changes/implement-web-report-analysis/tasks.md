@@ -33,9 +33,9 @@ change and rerun affected checks. Use synthetic data only.
 ## 4. Required before completing implementation
 
 - [x] 4.1 Run Playwright on the application and preview in EN/RU × dark/light × 320/1280 CSS pixels. Check axe, focus, keyboard use, rendered contrast, associations, overflow and overlap with long labels and many gates.
-- [ ] 4.2 Visually inspect actual Playwright screenshots across that matrix. Inspect mixed, partial, sparse, filtered, no-match, empty, failed baseline and access-loss states. Fix defects, repeat affected inspections and attach representative evidence to the implementation PR.
-- [ ] 4.3 Obtain an independent review by another agent of the implementation diff and tests against both deltas, W03 semantics, W05a access and preview isolation. Resolve findings, repeat affected checks and visual inspection after UI changes, and record review results and limitations in the implementation PR.
-- [ ] 4.4 Run frozen Web install, `pnpm api:check`, `pnpm check`, `pnpm typecheck`, `pnpm test`, both builds and `pnpm test:e2e`. Check the preview artifact against the commit, strict OpenSpec validation, Gitleaks, whitespace, CI and unchanged shared contracts and Phase 2 scope.
+- [x] 4.2 Visually inspect actual Playwright screenshots across that matrix. Inspect mixed, partial, sparse, filtered, no-match, empty, failed baseline and access-loss states. Fix defects, repeat affected inspections and attach representative evidence to the implementation PR.
+- [x] 4.3 Obtain an independent review by another agent of the implementation diff and tests against both deltas, W03 semantics, W05a access and preview isolation. Resolve findings, repeat affected checks and visual inspection after UI changes, and record review results and limitations in the implementation PR.
+- [x] 4.4 Run frozen Web install, `pnpm api:check`, `pnpm check`, `pnpm typecheck`, `pnpm test`, both builds and `pnpm test:e2e`. Check the preview artifact against the commit, strict OpenSpec validation, Gitleaks, whitespace, CI and unchanged shared contracts and Phase 2 scope.
 
 ## 5. After implementation merge
 
