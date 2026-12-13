@@ -2,16 +2,16 @@
 
 ## Context
 
-The [W03 examples](../../../api/README.md) are independent exchanges.
+The [W03 examples](../../../../api/README.md) are independent exchanges.
 For example, the completed and cancelled reports use the same ID, while
-the [replay example](../../../api/examples/replay.json) follows another
+the [replay example](../../../../api/examples/replay.json) follows another
 run. Serving files by URL alone would let a cancelled run later succeed.
 W04 needs one consistent history per accepted ID.
 
 ## Goals / Non-Goals
 
-Exercise the [existing client](../../../web/src/shared/api/client.ts)
-and [event decoder](../../../web/src/shared/api/events.ts) over the
+Exercise the [existing client](../../../../web/src/shared/api/client.ts)
+and [event decoder](../../../../web/src/shared/api/events.ts) over the
 same paths a backend will serve. Provide controls for tests without adding
 public endpoints, mock fields or UI. W08 owns the browser's subscription,
 retry and refresh logic. Server enforcement and cleanup remain with 10.
@@ -28,7 +28,7 @@ Select a named case at startup using a server-only setting. Reject unknown
 case names. Restart to reset the local instance. Ordinary development,
 build and preview never mount it, including builds in a mode named mock.
 
-[W01](../archive/2026-12-13-bootstrap-web-frontend/design.md) anticipated
+[W01](../2026-12-13-bootstrap-web-frontend/design.md) anticipated
 MSW for W04. Use the existing Vite server here. Keeping state outside the
 page lets reloads retain progress, the browser manage HttpOnly cookies and
 native EventSource consume a real HTTP stream. This avoids shipping a
@@ -66,7 +66,7 @@ or persistent history is involved.
 ### D3. Use a finite set of reviewed setups
 
 Use W03 types and runtime schemas. Reuse compatible synthetic values from
-[the examples](../../../api/examples/) and keep additional cases local
+[the examples](../../../../api/examples/) and keep additional cases local
 to Web. Match documented inputs to prepared responses. This limits free-form
 editing in the mock but avoids implementing a second configuration parser,
 policy evaluator or scenario engine. Document supported inputs and safe
@@ -134,7 +134,7 @@ distinct. Include a completed case with attributable evidence, mixed gate
 outcomes and supplied category and high/critical summaries. Include a
 partial case without provisional fields and with unavailable and zero rates.
 
-Follow the [v1 compatibility notes](../../../api/README.md#report-compatibility).
+Follow the [v1 compatibility notes](../../../../api/README.md#report-compatibility).
 Keep provisional gate verdicts, attribution, incompleteness and summaries
 optional. Check links between setup, events, snapshots and reports in tests.
 Never derive missing fields, score rows or turn gate failures into evidence.
@@ -143,7 +143,7 @@ Coordinate future reconciliation with Phase 2 and 10 outside W04.
 ## Risks / Trade-offs
 
 - **Contract drift.** Exercise every operation through the adapter. Reuse
-  [W03 checks](../../../web/scripts/contract.mjs), generated validators
+  [W03 checks](../../../../web/scripts/contract.mjs), generated validators
   and operation-specific error lists. Check emitted status, headers, JSON,
   empty 204 bodies, SSE framing and cross-exchange consistency. Keep tests
   of deliberately invalid input separate from valid exchange checks.
