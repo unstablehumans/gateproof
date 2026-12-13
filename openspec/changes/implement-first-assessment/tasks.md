@@ -57,6 +57,6 @@ controlled fixtures and synthetic credentials.
 
 ## 9. Cross-package verification
 
-- [ ] 9.1 Run `go test -race ./...` and the integration-tagged suites. Verify child and pipe cleanup on Linux and record any unverified platform.
-- [ ] 9.2 Run `go tool golangci-lint run`, the pinned `gitleaks detect`, `git diff --check` and `openspec validate --all --strict`. Review the diff against the four specification deltas and report deviations.
-- [ ] 9.3 Update the architecture notes: package map entries for `internal/report` and the scan command, the text adapter recipe example, and the scan source-selection rules. Verify the documented examples against the shipped tests.
+- [x] 9.1 Run `go test -race ./...` and the integration-tagged suites. Verify child and pipe cleanup on Linux and record any unverified platform.
+- [x] 9.2 Run `go tool golangci-lint run`, the pinned `gitleaks detect`, `git diff --check` and `openspec validate --all --strict`. Review the diff against the four specification deltas and report deviations.
+- [x] 9.3 Update the architecture notes: package map entries for `internal/report` and the scan command, the text adapter recipe example, and the scan source-selection rules. Verify the documented examples against the shipped tests.

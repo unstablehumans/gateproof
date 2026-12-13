@@ -100,12 +100,31 @@ an unapproved one.
 
 ### D3. Source selection for scan
 
-The CLI supplies `source.Policy{Include: all regular files}`: every file
-eligible except what the policy itself prunes (repository administration data,
-recognized sensitive names, files and content) and the default entry, byte and
-time limits. This is the documented §5 selection rule for scan; the
-architecture notes state it in one paragraph. No project input can relax the
-boundaries.
+The CLI assembles the documented selection and hands the provider to the
+composition root: `scanSource(dir)` supplies
+`source.Policy{Include: all regular files}` — every file eligible except
+what the capture policy itself prunes (repository administration data,
+recognized sensitive names, files and content) and the default entry, byte
+and time limits. This is the documented §5 selection rule for scan; the
+architecture notes state it in one paragraph. No project input can relax
+the boundaries.
+
+The construction lives in the CLI, not `internal/app`: the source
+package's contract is "policy supplied by the trusted caller", the CLI is
+that caller, and keeping the edge out of `internal/app` prevents a test
+import cycle with the source package's integration tests.
+
+### D3a. Gate commands see the Go toolchain directory
+
+The executor builds each command's environment from the approved tool's
+directory plus private home, temp and cache paths — golangci-lint and
+similar gates that shell out to language tools would not find `go`. The
+composition root therefore exposes `filepath.Dir(options.GoPath)` on every
+gate's PATH through `execution.Request.ToolPath`. The directory comes from
+the composition's own host knowledge (the resolved `go` executable),
+never from the ambient environment or the project, so the controlled
+invocation boundary holds: entries must be absolute and are denied
+otherwise.
 
 ### D4. Scenario paths are declared relative to the target root
 
@@ -231,7 +250,7 @@ small pure function over the report:
 
 | Condition | Exit |
 | --- | --- |
-| configuration read or validation failed | 2 |
+| configuration read or validation failed, or invalid invocation input (missing path, unsupported flag values) | 2 |
 | state BASELINE_FAILED | 3 |
 | state CANCELLED | 130 |
 | state FAILED or TIMEOUT | 4 |
