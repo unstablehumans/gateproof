@@ -1,0 +1,2 @@
+cli.root.short: Evaluate quality gates through deterministic defect injection
+cli.version.short: Print GateProof engine and catalog versions
