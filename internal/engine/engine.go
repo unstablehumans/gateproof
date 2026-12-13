@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"time"
 
 	"github.com/unstablehumans/gateproof/internal/catalog"
+	"github.com/unstablehumans/gateproof/internal/config"
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/evaluator"
 	"github.com/unstablehumans/gateproof/internal/gates"
@@ -15,8 +17,8 @@ import (
 
 // SourceProvider provides the assessed project's file content.
 type SourceProvider interface {
-	// Files returns the project files as relative paths with contents.
-	Files(ctx context.Context) (map[string][]byte, error)
+	// Capture obtains one revision for the entire assessment.
+	Capture(ctx context.Context) (domain.Snapshot, error)
 }
 
 // WorkspaceManager creates and releases isolated workspaces.
@@ -64,10 +66,11 @@ type Mutator interface {
 	) (language.ValidationResult, error)
 }
 
-// Ports bundles the engine's collaborators. Real implementations land
-// with roadmap changes 02 (sources, configuration) and 03 (execution);
-// this change runs the engine over in-memory fakes.
+// Ports bundles the engine collaborators and configuration registries.
 type Ports struct {
+	Languages     *language.Registry
+	Catalog       *catalog.Catalog
+	Adapters      *gates.Registry
 	Source        SourceProvider
 	Workspaces    WorkspaceManager
 	Gates         GateRunner
@@ -81,6 +84,8 @@ type Ports struct {
 
 // Assessment is the input for one assessment run.
 type Assessment struct {
+	// Project selects YAML preparation. When set, it supplies Gates and Scenarios.
+	Project *Project
 	// TargetID optionally selects the assessed target; empty selects the
 	// only detected target and fails when several are detected.
 	TargetID string
@@ -109,6 +114,9 @@ type ScenarioRun struct {
 
 // Result is the outcome of an assessment.
 type Result struct {
+	// Settings are internal and may contain arguments. Exclude them from serialization.
+	Settings *config.Config `json:"-"`
+	Revision string
 	// State is the final lifecycle state.
 	State domain.AssessmentState
 	// Target is the assessed target.
@@ -128,11 +136,22 @@ type Result struct {
 // the assessment before any mutation; cancellation and timeouts stop the
 // run and release resources.
 func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
+	started := time.Now()
 	result := Result{}
 	machine := NewStateMachine()
 
 	fail := func(err error) Result {
-		_ = transitionTo(machine, ports, domain.StateFailed)
+		if cause := contextCause(ctx); cause != nil {
+			err = cause
+		}
+		state := domain.StateFailed
+		switch {
+		case errors.Is(err, context.DeadlineExceeded):
+			state = domain.StateTimeout
+		case errors.Is(err, context.Canceled) || ctx.Err() != nil:
+			state = domain.StateCancelled
+		}
+		_ = transitionTo(machine, ports, state)
 		result.State = machine.State()
 		result.Err = err
 		return result
@@ -145,22 +164,34 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 		return result
 	}
 
-	files, err := ports.Source.Files(ctx)
+	snapshot, settings, err := assessment.capture(ctx, ports, started)
 	if err != nil {
-		return fail(fmt.Errorf("engine: provide source: %w", err))
+		return fail(err)
 	}
-	baselineWorkspace, err := ports.Workspaces.Create(ctx, files)
+	result.Revision = snapshot.Revision
+	result.Settings = settings
+	if settings != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, started.Add(settings.Limits.Timeout))
+		defer cancel()
+		if err := ctx.Err(); err != nil {
+			return fail(err)
+		}
+	}
+	baselineWorkspace, err := ports.Workspaces.Create(ctx, snapshot.CopyFiles())
 	if err != nil {
 		return fail(fmt.Errorf("engine: create baseline workspace: %w", err))
 	}
 	defer releaseWorkspace(ctx, ports, baselineWorkspace)
 
-	targets, err := ports.Detector.Detect(ctx, baselineWorkspace)
-	if err != nil {
-		return fail(fmt.Errorf("engine: detect targets: %w", err))
+	if err := ctx.Err(); err != nil {
+		return fail(err)
 	}
-	target, err := selectTarget(assessment.TargetID, targets)
+	target, err := assessment.prepare(ctx, ports, baselineWorkspace, settings)
 	if err != nil {
+		return fail(err)
+	}
+	if err := ctx.Err(); err != nil {
 		return fail(err)
 	}
 	result.Target = target
@@ -200,7 +231,7 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 			Kind:       ProgressScenarioStarted,
 			ScenarioID: scenario.ID,
 		})
-		run := runScenario(ctx, ports, assessment, scenario, target, files, baselineByGate)
+		run := runScenario(ctx, ports, assessment, scenario, target, snapshot.CopyFiles(), baselineByGate)
 		// Cancellation or deadline during the scenario's gates interrupts
 		// the scenario: its verdict becomes CANCELLED or TIMEOUT and the
 		// partial results are preserved.
@@ -401,10 +432,17 @@ func selectTarget(targetID string, targets []language.Target) (language.Target, 
 		}
 		return targets[0], nil
 	}
+	var selected *language.Target
 	for _, target := range targets {
 		if target.ID == targetID {
-			return target, nil
+			if selected != nil {
+				return language.Target{}, errors.New("engine: ambiguous target identifier")
+			}
+			selected = &target
 		}
+	}
+	if selected != nil {
+		return *selected, nil
 	}
 	return language.Target{}, fmt.Errorf("engine: target %q not found", targetID)
 }
@@ -452,7 +490,7 @@ func contextVerdict(cause error) evaluator.Verdict {
 // result is deferred to callers; a release failure is reported through
 // the result of the outer run.
 func releaseWorkspace(ctx context.Context, ports Ports, workspace *language.Workspace) {
-	if err := ports.Workspaces.Release(ctx, workspace); err != nil {
+	if err := ports.Workspaces.Release(context.WithoutCancel(ctx), workspace); err != nil {
 		// Cleanup errors do not change the assessment outcome; the real
 		// workspace manager logs them (change 03).
 		_ = err

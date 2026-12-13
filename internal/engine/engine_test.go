@@ -40,8 +40,8 @@ type fakeSource struct {
 	files map[string][]byte
 }
 
-func (s fakeSource) Files(context.Context) (map[string][]byte, error) {
-	return s.files, nil
+func (s fakeSource) Capture(context.Context) (domain.Snapshot, error) {
+	return domain.Snapshot{Revision: "fixture", Files: s.files}, nil
 }
 
 // fakeWorkspaceManager creates real isolated workspaces in temp dirs.
@@ -690,5 +690,21 @@ func TestRunCancelledBeforeScenarios(t *testing.T) {
 	}
 	if len(mutator.calls) != 0 {
 		t.Errorf("mutator called %d times on a cancelled assessment, want 0", len(mutator.calls))
+	}
+}
+
+type countingSource struct{ calls int }
+
+func (s *countingSource) Capture(context.Context) (domain.Snapshot, error) {
+	s.calls++
+	return domain.Snapshot{Revision: "fixture", Files: map[string][]byte{"file": []byte("original")}}, nil
+}
+func TestSingleCapture(t *testing.T) {
+	ports, _, _, _, _ := testPorts(t)
+	src := &countingSource{}
+	ports.Source = src
+	got := engine.Run(t.Context(), engine.Assessment{Gates: []gates.Gate{testGate("lint")}, Scenarios: []catalog.Scenario{testScenario("SECRET-001")}}, ports)
+	if src.calls != 1 || got.Revision != "fixture" || got.Err != nil {
+		t.Fatal(src.calls, got)
 	}
 }

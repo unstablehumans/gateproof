@@ -1,0 +1,310 @@
+package engine_test
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/unstablehumans/gateproof/internal/catalog"
+	"github.com/unstablehumans/gateproof/internal/config"
+	"github.com/unstablehumans/gateproof/internal/domain"
+	"github.com/unstablehumans/gateproof/internal/engine"
+	"github.com/unstablehumans/gateproof/internal/gates"
+	"github.com/unstablehumans/gateproof/internal/language"
+	"github.com/unstablehumans/gateproof/internal/language/testlang"
+)
+
+type textAdapter struct{}
+
+func (textAdapter) Name() string                                              { return "text" }
+func (textAdapter) Parse(gates.Gate, string, string) ([]gates.Finding, error) { return nil, nil }
+
+const definition = `{name: repo, executable: tool, adapter: text, timeout: 1m, findings: both, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}`
+const document = "version: 1\nlocale: ru\ngates: [" + definition + "]\n"
+
+func projectPorts(t *testing.T, doc string) (engine.Ports, *recorder, *fakeWorkspaceManager) {
+	t.Helper()
+	p, r, _, _, wm := testPorts(t)
+	var err error
+	p.Languages, err = language.NewRegistry(testlang.Module{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Adapters, err = gates.NewRegistry(textAdapter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Catalog, err = catalog.New("1", []catalog.Scenario{testScenario("SECRET-001")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Source = fakeSource{files: map[string][]byte{config.DefaultFile: []byte(doc), "project/testlang.project": []byte("demo"), "other/testlang.project": []byte("other")}}
+	return p, r, wm
+}
+
+func TestProjectBindsGates(t *testing.T) {
+	doc := document + "targets:\n  - {id: first, path: project, language: testlang, gates: [" +
+		strings.Replace(definition, "repo", "unit", 1) + "]}\n  - {id: second, path: other, language: testlang, gates: [" +
+		strings.Replace(definition, "repo", "other", 1) + "]}\n"
+	p, _, wm := projectPorts(t, doc)
+	p.Detector = fakeDetector{targets: []language.Target{
+		{ID: "demo", Language: "testlang", Path: "project", Metadata: map[string]string{"name": "demo"}},
+		{ID: "other", Language: "testlang", Path: "other"},
+	}}
+	got := engine.Run(t.Context(), engine.Assessment{TargetID: "first", Project: &engine.Project{Limits: config.Limits{OutputBytes: 15}}}, p)
+	if got.State != domain.StateCompleted ||
+		got.Target.ID != "first" ||
+		got.Target.Metadata["name"] != "demo" ||
+		got.Target.Metadata["testlang"] != "synthetic" ||
+		got.Settings.Locale != "ru" ||
+		got.Revision != "fixture" {
+		t.Fatal(got)
+	}
+	if len(got.Baseline) != 2 ||
+		got.Baseline[0].Gate.Name != "repo" ||
+		got.Baseline[0].Gate.Scope != "." ||
+		got.Baseline[1].Gate.Name != "unit" ||
+		got.Baseline[1].Gate.Scope != "project" ||
+		got.Baseline[1].Gate.OutputBytes != 15 {
+		t.Fatal(got.Baseline)
+	}
+	if len(wm.created) != len(wm.released) {
+		t.Fatal("workspace leak")
+	}
+}
+
+func TestPreparationFailure(t *testing.T) {
+	for _, name := range []string{
+		"unknown",
+		"zero",
+		"ambiguous",
+		"duplicate ID",
+		"unsupported",
+		"unmatched",
+		"empty gates",
+		"empty catalog",
+		"adapter",
+		"missing scope",
+		"file scope",
+		"toolchain",
+	} {
+		t.Run(name, func(t *testing.T) {
+			doc := document
+			switch name {
+			case "empty gates":
+				doc = config.Template()
+			case "adapter":
+				doc = strings.Replace(doc, "adapter: text", "adapter: bad", 1)
+			case "unsupported":
+				doc += "targets: [{id: foo, language: bad, path: project}]"
+			case "unmatched":
+				doc += "targets: [{id: foo, language: testlang, path: other}]"
+			case "missing scope":
+				doc = strings.Replace(doc, "adapter:", "scope: absent, adapter:", 1)
+			case "file scope":
+				doc = strings.Replace(doc, "adapter:", "scope: project/testlang.project, adapter:", 1)
+			}
+			p, r, wm := projectPorts(t, doc)
+			req := engine.Assessment{Project: &engine.Project{}}
+			switch name {
+			case "unknown":
+				req.TargetID = "unknown"
+			case "zero":
+				p.Detector = fakeDetector{}
+			case "ambiguous", "duplicate ID":
+				id := "second"
+				if name == "duplicate ID" {
+					id = "demo"
+					req.TargetID = id
+				}
+				p.Detector = fakeDetector{targets: []language.Target{
+					{ID: "demo", Language: "testlang", Path: "project"},
+					{ID: id, Language: "testlang", Path: "other"},
+				}}
+			case "empty catalog":
+				p.Catalog, _ = catalog.Embedded()
+			case "toolchain":
+				p.Languages, _ = language.NewRegistry(failingModule{})
+			}
+			got := engine.Run(t.Context(), req, p)
+			if got.State != domain.StateFailed ||
+				got.Err == nil ||
+				r.firstIndex("gate:") != -1 ||
+				r.firstIndex("mutate:") != -1 ||
+				len(wm.created) != len(wm.released) {
+				t.Fatal(got, r.events)
+			}
+		})
+	}
+}
+
+type failingModule struct{ testlang.Module }
+
+func (failingModule) PrepareToolchain(context.Context, *language.Workspace, language.Target) (language.Toolchain, error) {
+	return language.Toolchain{}, errors.New("tools absent")
+}
+
+func TestExplicitPrecedenceBeforeCapture(t *testing.T) {
+	p, _, _ := projectPorts(t, "bad")
+	file := filepath.Join(t.TempDir(), "explicit.yaml")
+	if err := os.WriteFile(file, []byte(document), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a := engine.Assessment{Project: &engine.Project{ConfigFile: file}}
+	if got := engine.Run(t.Context(), a, p); got.State != domain.StateCompleted {
+		t.Fatal(got)
+	}
+	s := &countingSource{}
+	p.Source = s
+	if err := os.WriteFile(file, []byte("version: 99"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := engine.Run(t.Context(), a, p); got.State != domain.StateFailed || s.calls != 0 {
+		t.Fatal(got, s.calls)
+	}
+}
+
+type stoppedSource struct{ cause error }
+
+func (s stoppedSource) Capture(context.Context) (domain.Snapshot, error) {
+	return domain.Snapshot{}, s.cause
+}
+
+type stoppingDetector struct {
+	cancel context.CancelCauseFunc
+	cause  error
+}
+
+func (s stoppingDetector) Detect(context.Context, *language.Workspace) ([]language.Target, error) {
+	s.cancel(s.cause)
+	return nil, s.cause
+}
+
+func TestPreparationInterrupt(t *testing.T) {
+	for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
+		for _, stage := range []string{"capture", "detect"} {
+			t.Run(stage+cause.Error(), func(t *testing.T) {
+				ctx, cancel := context.WithCancelCause(t.Context())
+				defer cancel(nil)
+				p, r, wm := projectPorts(t, document)
+				if stage == "capture" {
+					p.Source = stoppedSource{cause}
+				} else {
+					p.Detector = stoppingDetector{cancel, cause}
+				}
+				got := engine.Run(ctx, engine.Assessment{Project: &engine.Project{}}, p)
+				want := domain.StateCancelled
+				if cause == context.DeadlineExceeded {
+					want = domain.StateTimeout
+				}
+				if got.State != want ||
+					!errors.Is(got.Err, cause) ||
+					r.firstIndex("gate:") != -1 ||
+					len(wm.released) != len(wm.created) {
+					t.Fatal(got, r.events)
+				}
+			})
+		}
+	}
+}
+
+type linkedWorkspace struct{ *fakeWorkspaceManager }
+
+func (l linkedWorkspace) Create(ctx context.Context, files map[string][]byte) (*language.Workspace, error) {
+	w, err := l.fakeWorkspaceManager.Create(ctx, files)
+	if err != nil {
+		return nil, err
+	}
+	if err = os.Symlink("../other", filepath.Join(w.Root(), "project", "link")); err != nil {
+		l.t.Fatal(err)
+	}
+	return w, nil
+}
+
+func TestRejectSiblingSymlinkScope(t *testing.T) {
+	doc := "version: 1\ntargets: [{id: foo, language: testlang, path: project, gates: [" + strings.Replace(definition, "adapter:", "scope: link, adapter:", 1) + "]}]"
+	p, r, wm := projectPorts(t, doc)
+	p.Workspaces = linkedWorkspace{wm}
+	got := engine.Run(t.Context(), engine.Assessment{Project: &engine.Project{}}, p)
+	if got.State != domain.StateFailed || r.firstIndex("gate:") != -1 || len(wm.released) != 1 {
+		t.Fatal(got, r.events)
+	}
+}
+
+type deadlineSource struct{ t *testing.T }
+
+func (s deadlineSource) Capture(ctx context.Context) (domain.Snapshot, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		s.t.Fatal("trusted or explicit timeout missing during capture")
+	}
+	return domain.Snapshot{}, context.DeadlineExceeded
+}
+
+func TestDeadlineDuringCapture(t *testing.T) {
+	for _, name := range []string{"caller ceiling", "explicit config"} {
+		t.Run(name, func(t *testing.T) {
+			p, _, _ := projectPorts(t, document)
+			p.Source = deadlineSource{t}
+			project := &engine.Project{}
+			if name == "caller ceiling" {
+				project.Limits.Timeout = time.Minute
+			} else {
+				file := filepath.Join(t.TempDir(), "request.yaml")
+				if err := os.WriteFile(file, []byte(document), 0600); err != nil {
+					t.Fatal(err)
+				}
+				project.ConfigFile = file
+			}
+			got := engine.Run(t.Context(), engine.Assessment{Project: project}, p)
+			if got.State != domain.StateTimeout {
+				t.Fatal(got)
+			}
+		})
+	}
+}
+
+func TestRepositoryLimitCeilings(t *testing.T) {
+	const oversized = "limits: {timeout: 9000h, output_bytes: 999999999}\n"
+	for _, tc := range []struct {
+		name          string
+		yaml          string
+		ceiling, want config.Limits
+	}{
+		{"no caller limits", oversized, config.Limits{}, config.Limits{Timeout: 15 * time.Minute, OutputBytes: 1 << 20}},
+		{"stricter timeout", oversized, config.Limits{Timeout: time.Minute}, config.Limits{Timeout: time.Minute, OutputBytes: 1 << 20}},
+		{"raised output only", oversized, config.Limits{OutputBytes: 2 << 20}, config.Limits{Timeout: 15 * time.Minute, OutputBytes: 2 << 20}},
+		{"raised timeout", oversized, config.Limits{Timeout: time.Hour, OutputBytes: 1024}, config.Limits{Timeout: time.Hour, OutputBytes: 1024}},
+		{"smaller request", "limits: {timeout: 30s, output_bytes: 500}\n", config.Limits{}, config.Limits{Timeout: 30 * time.Second, OutputBytes: 500}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _, _ := projectPorts(t, document+tc.yaml)
+			a := engine.Assessment{Project: &engine.Project{Limits: tc.ceiling}}
+			got := engine.Run(t.Context(), a, p)
+			if got.State != domain.StateCompleted || got.Settings == nil || len(got.Baseline) != 1 {
+				t.Fatalf("preparation failed: %v", got.Err)
+			}
+			if got.Settings.Limits != tc.want || got.Baseline[0].Gate.OutputBytes != tc.want.OutputBytes {
+				t.Errorf("effective limits %+v, gate bytes %d, want %+v", got.Settings.Limits, got.Baseline[0].Gate.OutputBytes, tc.want)
+			}
+		})
+	}
+}
+
+func TestExplicitFileUsesCallerCeilings(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "request.yaml")
+	data := document + "limits: {timeout: 30m, output_bytes: 4194304}\n"
+	if err := os.WriteFile(file, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p, _, _ := projectPorts(t, document)
+	project := &engine.Project{ConfigFile: file, Limits: config.Limits{OutputBytes: 2 << 20}}
+	got := engine.Run(t.Context(), engine.Assessment{Project: project}, p)
+	want := config.Limits{Timeout: 30 * time.Minute, OutputBytes: 2 << 20}
+	if got.State != domain.StateCompleted || got.Settings == nil || got.Settings.Limits != want {
+		t.Fatalf("settings = %+v, error = %v, want limits %+v", got.Settings, got.Err, want)
+	}
+}

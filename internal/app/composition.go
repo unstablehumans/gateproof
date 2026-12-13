@@ -11,6 +11,7 @@ import (
 
 	"github.com/unstablehumans/gateproof/internal/catalog"
 	"github.com/unstablehumans/gateproof/internal/engine"
+	"github.com/unstablehumans/gateproof/internal/gates"
 	"github.com/unstablehumans/gateproof/internal/i18n"
 	"github.com/unstablehumans/gateproof/internal/language"
 	"github.com/unstablehumans/gateproof/internal/language/golang"
@@ -75,6 +76,9 @@ func (a *App) EnginePorts(
 	progress engine.Publisher,
 ) engine.Ports {
 	return engine.Ports{
+		Languages:     a.languages,
+		Catalog:       a.scenarios,
+		Adapters:      &gates.Registry{},
 		Source:        source,
 		Workspaces:    workspaces,
 		Gates:         gateRunner,

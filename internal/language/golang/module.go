@@ -1,60 +1,168 @@
-// Package golang is the Go language module. The actual behavior — project
-// detection, toolchain preparation, applicability evaluation and mutation
-// validation — lands in roadmap change 02 (implement-project-and-
-// configuration). This skeleton registers the language identifier and
-// returns an explicit not-implemented error from every operation.
+// Package golang discovers Go modules and evaluates their project facts.
 package golang
 
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"path"
+	"slices"
+	"strings"
+
+	"golang.org/x/mod/modfile"
 
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/language"
 )
 
-// ErrNotImplemented is returned by every operation whose behavior lands
-// in roadmap change 02.
-var ErrNotImplemented = errors.New("golang: not implemented (lands in change 02)")
+var ErrUnavailable = errors.New("golang: toolchain unavailable")
 
-// Module implements language.Module for Go.
-type Module struct{}
-
-// Language returns the go identifier.
-func (Module) Language() domain.LanguageID {
-	return domain.LanguageID("go")
+// Tools is implemented by the execution environment. A manifest only
+// declares requested versions, so a missing provider cannot verify them.
+type Tools interface {
+	Version(context.Context, *language.Workspace, language.Target) (string, error)
+	Check(context.Context, *language.Workspace, language.Target) ([]language.ValidationIssue, error)
 }
 
-// DetectProjects returns ErrNotImplemented until change 02.
-func (Module) DetectProjects(context.Context, *language.Workspace) ([]language.Target, error) {
-	return nil, ErrNotImplemented
+type Module struct{ Tools Tools }
+
+func (Module) Language() domain.LanguageID { return "go" }
+
+func (m Module) DetectProjects(ctx context.Context, w *language.Workspace) ([]language.Target, error) {
+	var found []language.Target
+	err := fs.WalkDir(w.FS(), ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return fmt.Errorf("golang: cannot access %q", name)
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if d.IsDir() {
+			switch d.Name() {
+			case ".git", ".hg", ".svn", "vendor":
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if d.Name() != "go.mod" || !d.Type().IsRegular() {
+			return nil
+		}
+		b, err := w.ReadFile(name)
+		if err != nil {
+			return fmt.Errorf("golang: cannot read %q", name)
+		}
+		f, err := modfile.Parse(name, b, nil)
+		if err != nil || f.Module == nil || f.Module.Mod.Path == "" {
+			return fmt.Errorf("golang: invalid module manifest %q", name)
+		}
+		facts := map[string]string{"module": f.Module.Mod.Path}
+		if f.Go != nil {
+			facts["go"] = f.Go.Version
+		}
+		if f.Toolchain != nil {
+			facts["toolchain"] = f.Toolchain.Name
+		}
+		for _, req := range f.Require {
+			facts["dependency:"+req.Mod.Path] = req.Mod.Version
+		}
+		dir := path.Dir(name)
+		id := "go:" + dir
+		if dir == "." {
+			dir = ""
+		}
+		found = append(found, language.Target{ID: id, Path: dir, Language: m.Language(), Metadata: facts})
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(found, func(a, b language.Target) int { return strings.Compare(a.Path, b.Path) })
+	return found, nil
 }
 
-// PrepareToolchain returns ErrNotImplemented until change 02.
-func (Module) PrepareToolchain(
-	context.Context,
-	*language.Workspace,
-	language.Target,
+func (m Module) PrepareToolchain(ctx context.Context, w *language.Workspace, t language.Target,
 ) (language.Toolchain, error) {
-	return language.Toolchain{}, ErrNotImplemented
+	if err := ctx.Err(); err != nil {
+		return language.Toolchain{}, err
+	}
+	if m.Tools == nil {
+		return language.Toolchain{}, ErrUnavailable
+	}
+	v, err := m.Tools.Version(ctx, w, t)
+	if err != nil {
+		return language.Toolchain{}, err
+	}
+	if strings.TrimSpace(v) == "" {
+		return language.Toolchain{}, ErrUnavailable
+	}
+	return language.Toolchain{Metadata: map[string]string{"version": v}}, nil
 }
 
-// EvaluateApplicability returns ErrNotImplemented until change 02.
-func (Module) EvaluateApplicability(
-	context.Context,
-	*language.Workspace,
-	language.Target,
-	language.ApplicabilityFunc,
+func (m Module) EvaluateApplicability(
+	ctx context.Context,
+	w *language.Workspace,
+	t language.Target,
+	condition language.ApplicabilityFunc,
 ) (language.Applicability, error) {
-	return language.Applicability{}, ErrNotImplemented
+	if err := ctx.Err(); err != nil {
+		return language.Applicability{}, err
+	}
+	if condition == nil {
+		return language.Applicability{}, errors.New("golang: missing applicability condition")
+	}
+	metadata := map[string]string{}
+	maps.Copy(metadata, t.Metadata)
+	if metadata["version"] == "" {
+		tc, err := m.PrepareToolchain(ctx, w, t)
+		if err != nil {
+			return language.Applicability{}, err
+		}
+		maps.Copy(metadata, tc.Metadata)
+	}
+	ok, reason := condition(language.Facts{Language: m.Language(), Metadata: metadata, Files: w.FS()})
+	return language.Applicability{Applicable: ok, Reason: reason}, nil
 }
 
-// ValidateMutation returns ErrNotImplemented until change 02.
-func (Module) ValidateMutation(
-	context.Context,
-	*language.Workspace,
-	language.Target,
-	language.Mutation,
+func (m Module) ValidateMutation(
+	ctx context.Context,
+	w *language.Workspace,
+	t language.Target,
+	mut language.Mutation,
 ) (language.ValidationResult, error) {
-	return language.ValidationResult{}, ErrNotImplemented
+	if err := ctx.Err(); err != nil {
+		return language.ValidationResult{}, err
+	}
+	if m.Tools == nil {
+		return language.ValidationResult{}, ErrUnavailable
+	}
+	for _, name := range mut.Files {
+		if err := contained(w, name); err != nil {
+			return language.ValidationResult{}, err
+		}
+	}
+	present := mut.DefectCheck != nil && mut.DefectCheck(w.FS()) == nil
+	issues, err := m.Tools.Check(ctx, w, t)
+	if err != nil {
+		return language.ValidationResult{}, err
+	}
+	issues = slices.Clone(issues)
+	for i, issue := range issues {
+		if issue.File != "" {
+			if err := contained(w, issue.File); err != nil {
+				return language.ValidationResult{}, err
+			}
+		}
+		issues[i].InMutationFiles = issue.File != "" && slices.Contains(mut.Files, issue.File)
+	}
+	return language.ValidationResult{DefectPresent: present, Issues: issues}, nil
+}
+
+func contained(w *language.Workspace, name string) error {
+	if !domain.ValidPath(name) || name == "." {
+		return language.ErrEscapesWorkspace
+	}
+	_, err := w.Resolve(name)
+	return err
 }

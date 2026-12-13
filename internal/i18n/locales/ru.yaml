@@ -1,3 +1,15 @@
 cli.root.short: Оценка quality gates через детерминированную инъекцию дефектов
 cli.version.short: Вывести версии движка и каталога GateProof
 progress.scenario.completed: 'Сценарий %s завершён, вердикт: %s'
+config.file: Не удалось прочитать конфигурацию
+config.size: Размер конфигурации превышает 1 МиБ
+config.syntax: Ожидается один корректный документ YAML
+config.version: Ожидается версия конфигурации 1
+config.type: Неверный тип YAML
+config.unknown: Неизвестное поле или ключ слияния
+config.duplicate: Повторное объявление
+config.required: Отсутствует обязательное значение
+config.path: Ожидается переносимый относительный путь
+config.value: Недопустимое значение
+config.language: Неподдерживаемый язык
+config.reference: Неизвестный идентификатор сценария
