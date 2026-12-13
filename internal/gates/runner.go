@@ -42,12 +42,12 @@ func (r Runner) RunGate(ctx context.Context, gate Gate, workspace *language.Work
 	if gate.Findings.File != "" {
 		file, err := gateOutputPath(gate.Scope, gate.Findings.File)
 		if err != nil {
-			result.Err = fmt.Errorf("gates: invalid findings file: %w", err)
+			result.Err = safeFindingsError(err)
 			result.TerminationReason = "findings"
 			return result, nil
 		}
 		if err := rejectLinks(workspace, file); err != nil {
-			result.Err = fmt.Errorf("gates: findings preflight: %w", err)
+			result.Err = safeFindingsError(err)
 			result.TerminationReason = "findings"
 			return result, nil
 		}
@@ -56,7 +56,7 @@ func (r Runner) RunGate(ctx context.Context, gate Gate, workspace *language.Work
 			if err == nil {
 				err = fs.ErrExist
 			}
-			result.Err = fmt.Errorf("gates: findings preflight: %w", err)
+			result.Err = safeFindingsError(err)
 			result.TerminationReason = "findings"
 			return result, nil
 		}
@@ -70,7 +70,7 @@ func (r Runner) RunGate(ctx context.Context, gate Gate, workspace *language.Work
 	result.ExitCode, result.Stdout, result.Stderr = outcome.ExitCode, outcome.Stdout, outcome.Stderr
 	result.Duration, result.Version = outcome.Duration, outcome.Version
 	if outcome.Err != nil {
-		result.Err = fmt.Errorf("gates: execute %q: %w", gate.Name, outcome.Err)
+		result.Err = safeExecutionError(outcome.Err)
 		result.TerminationReason = terminationReason(outcome.Err)
 		result.TimedOut = errors.Is(outcome.Err, execution.ErrTimeout)
 		return result, nil
@@ -87,7 +87,7 @@ func (r Runner) RunGate(ctx context.Context, gate Gate, workspace *language.Work
 		remaining := gate.OutputBytes - int64(len(outcome.Stdout)+len(outcome.Stderr))
 		data, err := readNewReport(workspace, file, remaining)
 		if err != nil {
-			result.Err = fmt.Errorf("gates: read findings file: %w", err)
+			result.Err = safeFindingsError(err)
 			if errors.Is(err, execution.ErrOverflow) {
 				result.TerminationReason = "overflow"
 			} else {
@@ -105,7 +105,7 @@ func (r Runner) RunGate(ctx context.Context, gate Gate, workspace *language.Work
 		case "both":
 			stdout, stderr = outcome.Stdout, outcome.Stderr
 		default:
-			result.Err = fmt.Errorf("gates: unsupported findings stream %q", gate.Findings.Stream)
+			result.Err = errors.New("gates: unsupported findings stream")
 			result.TerminationReason = "findings"
 			return result, nil
 		}
@@ -117,13 +117,13 @@ func (r Runner) RunGate(ctx context.Context, gate Gate, workspace *language.Work
 	}
 	adapter, err := r.Adapters.Get(gate.Adapter)
 	if err != nil {
-		result.Err = fmt.Errorf("gates: gate %q: %w", gate.Name, err)
+		result.Err = ErrUnknownAdapter
 		result.TerminationReason = "adapter"
 		return result, nil
 	}
 	findings, err := adapter.Parse(gate, stdout, stderr)
 	if err != nil {
-		result.Err = fmt.Errorf("gates: gate %q adapter %q: %w", gate.Name, gate.Adapter, err)
+		result.Err = ErrAdapter
 		result.TerminationReason = "adapter"
 		return result, nil
 	}
@@ -145,6 +145,43 @@ func terminationReason(err error) string {
 		return "cancelled"
 	default:
 		return "execution"
+	}
+}
+
+func safeExecutionError(err error) error {
+	var causes []error
+	for _, candidate := range []error{
+		execution.ErrCleanup, execution.ErrTimeout, execution.ErrOverflow,
+		execution.ErrSignal, execution.ErrCapture, execution.ErrStart,
+		execution.ErrDenied, execution.ErrUnsupported, context.Canceled,
+		context.DeadlineExceeded,
+	} {
+		if errors.Is(err, candidate) {
+			causes = append(causes, candidate)
+		}
+	}
+	if len(causes) == 0 {
+		return errors.New("gates: execution failed")
+	}
+	return errors.Join(causes...)
+}
+
+func safeFindingsError(err error) error {
+	switch {
+	case errors.Is(err, execution.ErrCleanup):
+		return execution.ErrCleanup
+	case errors.Is(err, execution.ErrOverflow):
+		return execution.ErrOverflow
+	case errors.Is(err, fs.ErrExist):
+		return fs.ErrExist
+	case errors.Is(err, fs.ErrNotExist):
+		return fs.ErrNotExist
+	case errors.Is(err, fs.ErrPermission):
+		return fs.ErrPermission
+	case errors.Is(err, fs.ErrInvalid):
+		return fs.ErrInvalid
+	default:
+		return errors.New("gates: findings input unavailable")
 	}
 }
 

@@ -2,10 +2,15 @@ package gates_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"github.com/unstablehumans/gateproof/internal/execution/native"
+	"github.com/unstablehumans/gateproof/internal/i18n"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -137,8 +142,105 @@ func TestRunnerDoesNotNormalizeIncompleteExecution(t *testing.T) {
 	if adapter.stdout != "" {
 		t.Fatalf("adapter received incomplete output %q", adapter.stdout)
 	}
-	if _, err := fs.Stat(testWorkspace(t).FS(), "missing"); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("fixture check: %v", err)
+}
+
+func TestRunnerMapsExecutionAndAdapterFailuresToIncompleteResults(t *testing.T) {
+	cases := []struct {
+		name, reason string
+		err          error
+		also         error
+	}{
+		{name: "start", reason: "execution", err: execution.ErrStart},
+		{name: "timeout", reason: "timeout", err: execution.ErrTimeout},
+		{name: "overflow", reason: "overflow", err: execution.ErrOverflow},
+		{name: "signal", reason: "signal", err: execution.ErrSignal},
+		{name: "capture", reason: "execution", err: execution.ErrCapture},
+		{name: "cleanup and signal", reason: "signal", err: execution.ErrSignal, also: execution.ErrCleanup},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			adapter := &recordingAdapter{}
+			registry, _ := gates.NewRegistry(adapter)
+			executionErr := fmt.Errorf("secret argument: %w", tc.err)
+			if tc.also != nil {
+				executionErr = errors.Join(executionErr, tc.also)
+			}
+			executor := &recordingExecutor{outcome: execution.Outcome{Stdout: "synthetic finding", Err: executionErr}}
+			result, err := (gates.Runner{Executor: executor, Adapters: registry}).RunGate(context.Background(), testGate(""), testWorkspace(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !errors.Is(result.Err, tc.err) || (tc.also != nil && !errors.Is(result.Err, tc.also)) || result.Completed() || result.TerminationReason != tc.reason {
+				t.Fatalf("result = %#v", result)
+			}
+			if adapter.stdout != "" || len(result.Findings) != 0 {
+				t.Fatalf("incomplete output normalized: %#v", result)
+			}
+			if strings.Contains(result.Err.Error(), "secret") || strings.Contains(result.Err.Error(), "check") {
+				t.Fatalf("unsafe error: %v", result.Err)
+			}
+		})
+	}
+
+	parseFailure := &recordingAdapter{err: errors.New("synthetic parser detail")}
+	registry, _ := gates.NewRegistry(parseFailure)
+	executor := &recordingExecutor{outcome: execution.Outcome{ExitCode: 0, Stdout: "finding"}}
+	result, err := (gates.Runner{Executor: executor, Adapters: registry}).RunGate(context.Background(), testGate(""), testWorkspace(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(result.Err, gates.ErrAdapter) || result.Completed() || result.TerminationReason != "adapter" || len(result.Findings) != 0 {
+		t.Fatalf("adapter failure result = %#v", result)
+	}
+	if strings.Contains(result.Err.Error(), "synthetic parser detail") {
+		t.Fatalf("adapter detail leaked: %v", result.Err)
+	}
+}
+
+func TestControlledGateHelperProcess(t *testing.T) {
+	if len(os.Args) < 3 || os.Args[2] != "--" {
+		return
+	}
+	encoded, _ := json.Marshal(os.Args[3:])
+	_, _ = os.Stdout.Write(encoded)
+	_, _ = fmt.Fprint(os.Stderr, "controlled stderr")
+	os.Exit(0)
+}
+
+func TestRunnerPreservesArgumentsThroughControlledProcess(t *testing.T) {
+	adapter := &recordingAdapter{}
+	registry, _ := gates.NewRegistry(adapter)
+	gate := testGate("nested")
+	want := gate.Arguments
+	gate.Arguments = append([]string{"-test.run=^TestControlledGateHelperProcess$", "--"}, want...)
+	gate.Timeout = 10 * time.Second
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := i18n.NewEmbedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	executor := &native.Executor{Scratch: t.TempDir(), Translator: tr, Policy: native.Policy{Trusted: true, Warn: func(string) error { return nil }, Commands: []native.Command{{Program: gate.Executable, Path: executable, Arguments: gate.Arguments}}}}
+	result, err := (gates.Runner{Executor: executor, Adapters: registry}).RunGate(t.Context(), gate, testWorkspace(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	if err := json.Unmarshal([]byte(adapter.stdout), &got); err != nil {
+		t.Fatalf("helper stdout %q: %v", adapter.stdout, err)
+	}
+	if len(got) != len(want) {
+		t.Fatalf("helper args = %#v", got)
+	}
+	for i := range got {
+		if got[i] != want[i] {
+			t.Fatalf("helper arg[%d] = %q, want %q", i, got[i], want[i])
+		}
+	}
+	if adapter.stderr != "controlled stderr" || result.Stderr != "controlled stderr" {
+		t.Fatalf("stderr = %q / %q", adapter.stderr, result.Stderr)
 	}
 }
 

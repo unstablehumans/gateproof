@@ -13,6 +13,9 @@ var (
 	// ErrDuplicateAdapter is returned when two adapters are registered
 	// with the same name.
 	ErrDuplicateAdapter = errors.New("gates: duplicate adapter registration")
+
+	// ErrAdapter is returned when normalization fails.
+	ErrAdapter = errors.New("gates: adapter failed")
 )
 
 // Adapter normalizes one gate's captured output into the common findings
