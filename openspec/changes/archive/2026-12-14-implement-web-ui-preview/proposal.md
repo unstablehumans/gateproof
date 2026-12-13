@@ -32,13 +32,13 @@ None. Consume `web-frontend`, `web-design-system`, `web-localization`,
 
 ## Impact
 
-- [Phase 4A](../../../docs/product/implementation-roadmap.md), W-P, scheduled
+- [Phase 4A](../../../../docs/product/implementation-roadmap.md), W-P, scheduled
   by [roadmap PR #29](https://github.com/unstablehumans/gateproof/pull/29)
   before W05b. W02, W04 and W05a are archived, including W05a in
   [#30](https://github.com/unstablehumans/gateproof/pull/30). W01 and W03
   are archived too. W-P occupies the single frontend slot. No other track
   depends on this work.
-- [MVP v1.1](../../../docs/product/gateproof-mvp-requirements.md) §§11–13,
+- [MVP v1.1](../../../../docs/product/gateproof-mvp-requirements.md) §§11–13,
   16–19, 21, 23 and 25 govern presentation, safety and verification.
   Synthetic results cannot satisfy live acceptance in changes 11–12.
 - Phase 4A owns `web/`, Web CI and preview delivery. It owns `api/` until

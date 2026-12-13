@@ -39,5 +39,5 @@ the affected checks. Use synthetic data only.
 
 ## 5. After implementation merge
 
-- [ ] 5.1 Confirm GitHub Actions is the Pages source, the deployment environment permits only main and the merge triggered a successful publish. Record the deployment URL and SHA.
-- [ ] 5.2 Verify the live URL in a fresh Playwright browser, including revision, navigation, direct report reload, EN/RU, both themes, assets and network isolation. Record evidence on the implementation PR. Keep this task open until the real site passes.
+- [x] 5.1 Confirm GitHub Actions is the Pages source, the deployment environment permits only main and the merge triggered a successful publish. Record the deployment URL and SHA.
+- [x] 5.2 Verify the live URL in a fresh Playwright browser, including revision, navigation, direct report reload, EN/RU, both themes, assets and network isolation. Record evidence on the implementation PR. Keep this task open until the real site passes.

@@ -70,12 +70,12 @@ assessment setup (W07a → W07b → W07c). W08 needs W05c and W07c.
 
 #### Frontend review tooling
 
-Schedule W-P after W05a is archived and before W05b. It occupies the
-single Phase 4A change slot and uses the W02 design system, W04 synthetic
+W-P followed W05a in the Phase 4A track, before W05b. The
+[UI Preview](https://unstablehumans.github.io/gateproof/) uses the W02 design system, W04 synthetic
 cases and W05a report views. Product changes have no dependency on W-P.
 W06 retains ownership of the in-product Demo Report.
 
-- [ ] W-P. `implement-web-ui-preview` — interactive UI Preview on GitHub Pages for frontend review.
+- [x] W-P. `implement-web-ui-preview` — interactive UI Preview on GitHub Pages for frontend review.
   Reuse the Web components and design system with synthetic data and no
   backend. Cover every implemented screen and state in EN/RU and both
   themes. Extend the preview cases and tests as the UI evolves. Keep all
