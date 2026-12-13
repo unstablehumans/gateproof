@@ -8,7 +8,7 @@ Relevant constraints verified in the current code:
 
 - The executor already forwards arbitrary env keys for `Internal` requests except `PATH`, `HOME`, `TMPDIR`, `XDG_CACHE_HOME`, `LANG`, `LC_ALL` (`command.go:74`), so `GOTOOLCHAIN`, `GOPROXY`, `GOSUMDB`, `GOMODCACHE` and `GOCACHE` need no executor change.
 - The composition (`app.RunNative`) already authorizes the fixed internal argument vectors and injects the golang-specific `PrepareHome` hook, so language-specific wiring at composition time is an established pattern.
-- Working copies are per-scenario; detection walks the workspace FS, so caches must live outside every working copy or their module manifests would be discovered as targets.
+- The executor's per-invocation `HOME` means Go's default cache locations (derived from `HOME`) are scratch and empty: `GOMODCACHE` and `GOCACHE` must be set explicitly for any reuse to happen.
 
 Empirical Go behavior (verified with the local toolchain):
 
@@ -26,7 +26,7 @@ Empirical Go behavior (verified with the local toolchain):
 
 **Non-Goals:**
 
-- No cross-assessment or host-shared caches, no proxy configurability, no network changes for user gates, no report/error-category changes (see `proposal.md`).
+- No cache management surface, no proxy configurability, no network changes for user gates, no report/error-category changes (see `proposal.md`).
 
 ## Decisions
 
@@ -46,15 +46,16 @@ Set `GOPROXY=https://proxy.golang.org` (single value, no `,direct`) and `GOSUMDB
 - A `direct` fallback would let untrusted `replace` paths drive VCS commands against arbitrary URLs; the single pinned proxy keeps every fetch on checksum-verified official artifacts.
 - `GOENV=off` already prevents ambient user configuration from leaking in; explicit values keep the behavior independent of host state. No ambient credentials exist in the per-invocation home (`.netrc` and friends are absent by construction).
 
-### D3: Per-assessment private Go cache via a workspace-manager service allocation
+### D3: Reuse the persistent host Go caches
 
-The workspace manager gains a service-allocation API: a private directory created once per assessment under the assessment root, outside every working copy, tracked for identity-checked removal at close, removed after the working copies and before the assessment parent.
+Internal Go requests set `GOMODCACHE` and `GOCACHE` to the host's persistent Go cache locations, resolved by the trusted caller: from the caller's `GOMODCACHE`/`GOCACHE`/`GOPATH` environment when set, otherwise Go's standard defaults (`$HOME/go/pkg/mod` for the module cache, the user cache directory for the build cache). Project input never influences the values.
 
-`GOMODCACHE` and `GOCACHE` point into that directory for all internal Go requests. Toolchain downloads land in `$GOMODCACHE/download`, so the toolchain, modules and build artifacts are fetched once per assessment and shared by the probe and every scenario's mutation check.
+Toolchain downloads land in `$GOMODCACHE/download`, so a toolchain or module is fetched at most once and every later assessment reuses it; the build cache keeps compilations incremental across commands, scenarios and scans. For a host that already builds Go projects (toolchains already present in the module cache — verified locally: `GOTOOLCHAIN=auto` resolves `go 1.26` to the cached `go1.26.0` without any download), assessments perform zero fetches.
 
-- Per-invocation scratch (status quo) would re-download the toolchain and modules for every command — unusable.
-- A shared host cache is rejected by the archived native-execution design and by security: untrusted compile jobs must not write to ambient host state, and `GOCACHE` entries are not checksum-verified. The assessment-private cache bounds any cache-poisoning concern to one assessment and is always removed.
-- The API is language-neutral ("service allocations"); the Go module supplies the env keys, preserving the language-agnostic core.
+- A per-assessment private cache (the previous design draft) re-downloaded ~70 MB of toolchain plus modules on every scan; rejected by product decision as the dominant scan cost.
+- A GateProof-owned persistent directory (`~/.cache/gateproof/go`) isolates downloads from user state but starts empty and ignores already-downloaded toolchains; rejected for the same reason.
+- Concurrent access is safe: Go's module and build caches use file locking, and scenario checks are sequential within an assessment anyway.
+- Ambiguity note: a `GOPATH` configured only through the Go env file (not an environment variable) is not visible to the trusted caller and falls back to the standard default; acceptable for a local-run MVP.
 
 ### D4: Keep the version comparison as a fail-closed post-condition
 
@@ -64,9 +65,9 @@ The workspace manager gains a service-allocation API: a private directory create
 
 `parseDiagnostics` classifies every non-skipped line or fails the check. Successful fetches emit benign stderr progress (`go: downloading ...`). Extend the skip list with conservative exact prefixes for known progress lines; anything else still fails the check (fail closed). A dependency that cannot be resolved produces unclassified output and therefore an explicit check failure — the desired behavior.
 
-### D6: Inject proxy and cache location at composition time
+### D6: Inject proxy and cache locations at composition time
 
-`golang.NativeTools` gains the cache directory and the proxy URL as fields; `app.RunNative` allocates the service directory and passes both (the proxy defaulting to the pinned constant). `NativeOptions` gains an optional proxy override used only by tests to inject `off` or a `file://` fixture proxy, so unit and integration tests stay offline and deterministic. No CLI flag or repository-visible configuration is introduced.
+`golang.NativeTools` gains the cache locations and the proxy URL as fields; `app.RunNative` resolves the host cache locations (D3) and passes them plus the proxy (defaulting to the pinned constant). `NativeOptions` gains optional overrides used only by tests to inject `off` or a `file://` fixture proxy and temporary cache directories, so unit and integration tests stay offline and never write to the real host caches. No CLI flag or repository-visible configuration is introduced.
 
 ### D7: Update the trust warning
 
@@ -75,10 +76,10 @@ The localized native-execution warning gains one clause mentioning possible tool
 ## Risks / Trade-offs
 
 - [Untrusted manifest content initiates network egress] → bounded to the pinned official proxy, checksum-verified artifacts, no VCS fallback, no ambient credentials; the download itself does not execute fetched project code (compilation only, as today).
-- [Toolchain re-download on every assessment that needs a switch (~tens of MB)] → accepted for MVP; the default 15-minute assessment ceiling covers it; a caller-approved persistent cache remains a post-MVP option.
-- [Fetch time counts against command limits] → a timeout is an explicit failure, never a verdict; no partial result is classified as successful detection.
+- [Untrusted manifest content can write into the host Go caches (module and toolchain downloads, build cache entries)] → accepted by product decision for a local-run MVP: the blast radius equals the host's normal `go build` behavior, downloads are checksum-verified, and cache locations are resolved by the trusted caller, never from project input. A malicious repository can fill disk with requested modules, same as any `go get`.
+- [Assessment results depend on host cache state (already-present modules and build artifacts)] → the same property as the host's normal builds; the effective toolchain version is still verified by the probe and recorded in facts/report.
+- [Fetch time counts against command limits] → a timeout is an explicit failure, never a verdict; no partial result is classified as successful detection. Fetches occur at most once per toolchain and module thanks to the persistent cache.
 - [Auto-selected patch version depends on the manifest and proxy state] → the effective version is verified by the probe and recorded in facts/report; two-part directives resolve to the minimal satisfying toolchain (verified `go 1.26` → `go1.26.0`).
-- [Shared `GOCACHE` across scenarios within one assessment] → cache is assessment-private and always removed; compiled artifacts are keyed by content; cross-assessment poisoning is impossible by construction.
 - [Gates still resolve dependencies in their own per-invocation environment] → unchanged status quo; gate environment policy is out of scope.
 
 ## Migration Plan

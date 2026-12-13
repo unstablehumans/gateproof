@@ -4,7 +4,7 @@
 
 ### Requirement: Installed Go toolchain
 
-Native Go preparation SHALL let the approved go command select its own toolchain automatically from the target's manifest requirement, downloading an official toolchain from the pinned public module proxy when the local binary cannot satisfy it. The resolved effective version SHALL be reported for applicability and results, and declarations SHALL stay distinguishable. Fetches SHALL write only to the assessment's private cache. Resolution failures SHALL fail closed with explicit errors.
+Native Go preparation SHALL let the approved go command select its own toolchain automatically from the target's manifest requirement, downloading an official toolchain from the pinned public module proxy when the local binary cannot satisfy it. The resolved effective version SHALL be reported for applicability and results, and declarations SHALL stay distinguishable. Fetches SHALL write only to the caller-resolved host caches. Resolution failures SHALL fail closed with explicit errors.
 
 #### Scenario: Local version verified
 
@@ -14,7 +14,7 @@ Native Go preparation SHALL let the approved go command select its own toolchain
 #### Scenario: Manifest requires a newer toolchain
 
 - **WHEN** a target declares a Go version newer than the approved local toolchain and the matching official toolchain exists
-- **THEN** the go command fetches it from the pinned public module proxy into the assessment's private cache
+- **THEN** the go command fetches it from the pinned public module proxy into the caller-resolved host module cache, and later assessments reuse it without re-downloading
 - **AND** preparation reports the effective toolchain version alongside the original declarations
 
 #### Scenario: Unusable probe
@@ -24,7 +24,7 @@ Native Go preparation SHALL let the approved go command select its own toolchain
 
 ### Requirement: Native Go mutation validation
 
-Go validation SHALL compile the selected module's packages including test sources without running project tests, adding a user gate or changing the gate input. Checks SHALL use contained project inputs, resolve missing dependencies from the pinned public proxy into the assessment's private cache, and reject escaping local replacements before execution. Unresolvable dependencies, unclassifiable output and interruptions SHALL fail the check explicitly; benign fetch progress is not a diagnostic.
+Go validation SHALL compile the selected module's packages including test sources without running project tests, adding a user gate or changing the gate input. Checks SHALL use contained project inputs, resolve missing dependencies from the pinned public proxy via the caller-resolved host caches, and reject escaping local replacements before execution. Unresolvable dependencies, unclassifiable output and interruptions SHALL fail the check explicitly; benign fetch progress is not a diagnostic.
 
 #### Scenario: Successful offline check
 
@@ -35,7 +35,7 @@ Go validation SHALL compile the selected module's packages including test source
 #### Scenario: Missing dependency resolved from the proxy
 
 - **WHEN** a valid mutation imports a module that is neither vendored nor cached and the module exists on the pinned proxy
-- **THEN** compilation completes after resolving the dependency into the assessment's private cache
+- **THEN** compilation completes after resolving the dependency into the caller-resolved host module cache, and later assessments reuse it without re-downloading
 - **AND** the check adds no gate result or detection evidence and the resolved module stays invisible to project detection
 
 #### Scenario: Dependency unavailable from the proxy
