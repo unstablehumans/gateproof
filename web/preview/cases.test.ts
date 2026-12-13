@@ -92,3 +92,43 @@ test("analysis cases retain published links and cover sparse, wide and empty rep
   expect(byKey("wide")?.report?.scenarios[0]?.gates.length).toBeGreaterThan(4);
   expect(byKey("sparse")?.report?.scenarios.length).toBeGreaterThan(1);
 });
+
+test("every evidence and download case can be opened with a validated report", async () => {
+  vi.stubGlobal("location", new URL("https://pages.example.test/gateproof/"));
+  for (const key of [
+    "unresolved",
+    "download-wait",
+    "download-changed",
+    "download-denied",
+    "download-retry",
+  ]) {
+    const item = cases.find((c) => c.key === key);
+    expect(item?.report).toBeDefined();
+    if (!item?.id) throw Error("No case ID");
+    const controller = new AbortController();
+    const api = createApi(localReads(cases, item.id, controller.signal));
+    const first = await api.report(item.id);
+    expect(first).toEqual(item.report);
+    const second = api.report(item.id);
+    switch (key) {
+      case "download-wait":
+        controller.abort();
+        await expect(second).rejects.toMatchObject({ code: "TRANSPORT_ERROR" });
+        break;
+      case "download-changed":
+        expect((await second).scenarios[0]?.evidence).not.toEqual(
+          first.scenarios[0]?.evidence,
+        );
+        break;
+      case "download-denied":
+        await expect(second).rejects.toMatchObject({ status: 401 });
+        break;
+      case "download-retry":
+        await expect(second).rejects.toMatchObject({ status: 503 });
+        expect(await api.report(item.id)).toEqual(first);
+        break;
+      default:
+        expect(await second).toEqual(first);
+    }
+  }
+});

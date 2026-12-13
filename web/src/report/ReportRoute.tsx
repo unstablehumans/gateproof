@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { Navigate, useParams } from "react-router";
+import { matchPath, Navigate, parsePath, useParams } from "react-router";
+import { paths } from "../app/paths";
 import { ApiFailure, createApi } from "../shared/api/client";
 import { matches, type Wire } from "../shared/api/validate";
 import { Panel } from "../shared/ui/Panel";
-import { Overview } from "./Overview";
+import { sameDocument, saveReport } from "./download";
+import { Overview, type OverviewProps } from "./Overview";
 
 type View =
   | "loading"
@@ -13,10 +15,8 @@ type View =
   | "expired"
   | "missing"
   | "failure"
-  | {
-      expires: string;
-      result: Wire["Report"] | Pick<Wire["Snapshot"], "state" | "baseline">;
-    };
+  | "unavailable"
+  | OverviewProps;
 
 export type ReportTransport = (
   id: string,
@@ -55,6 +55,70 @@ function load(
       );
   }
 
+  function fail(error: unknown) {
+    if (!active()) return;
+    if (error instanceof ApiFailure) {
+      if (error.status === 401) {
+        stop();
+        return publish("expired");
+      }
+      if (error.status === 404) {
+        stop();
+        return publish("missing");
+      }
+      if (error.code === "REPORT_PENDING") return publish("pending");
+      if (error.code === "REPORT_UNAVAILABLE") return publish("unavailable");
+    }
+    stop();
+    publish("failure");
+  }
+
+  // Hash navigation updates the address before React commits the next page.
+  // A skip link only changes the inner fragment and keeps the report active.
+  function downloadActive() {
+    if (!active()) return false;
+    const { pathname = "" } = parsePath(location.hash.slice(1));
+    try {
+      const path = decodeURI(pathname);
+      return (
+        matchPath(paths.report, path.startsWith("/") ? path : `/${path}`)
+          ?.params.id === id
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function display(expires: string, result: Wire["Report"]) {
+    let busy = false;
+    const ready = { expires, result, download };
+    publish(ready);
+    async function download() {
+      if (busy || !downloadActive()) return;
+      busy = true;
+      publish({ ...ready, feedback: "preparingDownload" });
+      try {
+        const current = await api.report(id);
+        if (!downloadActive()) return;
+        if (!sameDocument(result, current))
+          return fail(new ApiFailure("INVALID_RESPONSE"));
+        saveReport(current, downloadActive);
+        if (downloadActive()) publish(ready);
+      } catch (error) {
+        if (!downloadActive()) return;
+        if (
+          error instanceof ApiFailure &&
+          error.code !== "TRANSPORT_ERROR" &&
+          error.code !== "SERVICE_UNAVAILABLE"
+        )
+          return fail(error);
+        publish({ ...ready, feedback: "downloadFailure" });
+      } finally {
+        busy = false;
+      }
+    }
+  }
+
   async function read() {
     const session = await api.session();
     deadline = Date.parse(session.expires_at);
@@ -71,7 +135,7 @@ function load(
       try {
         const result = await api.report(id);
         if (result.state !== state) throw new ApiFailure("INVALID_RESPONSE");
-        if (active()) publish({ expires, result });
+        if (active()) display(expires, result);
         return;
       } catch (error) {
         if (
@@ -86,22 +150,7 @@ function load(
   // Defer the initial read so a discarded StrictMode mount makes no requests.
   queueMicrotask(() => {
     if (signal.aborted) return;
-    void read().catch((error) => {
-      if (!active()) return;
-      if (error instanceof ApiFailure) {
-        if (error.code === "REPORT_PENDING") return publish("pending");
-        if (error.status === 401) {
-          stop();
-          return publish("expired");
-        }
-        if (error.code === "NOT_FOUND") {
-          stop();
-          return publish("missing");
-        }
-      }
-      stop();
-      publish("failure");
-    });
+    void read().catch(fail);
   });
   return { stop, active };
 }
@@ -115,7 +164,7 @@ function ReportPage({
 }) {
   const { t } = useTranslation();
   const [view, setView] = useState<View>("loading");
-  useEffect(() => {
+  useLayoutEffect(() => {
     let current = load(id, setView, transport);
     function hide() {
       current.stop();

@@ -98,7 +98,7 @@ omits filtering entirely. **Empty summaries** still has a scenario.
 3. Add a row in `preview/cases.ts`. For another report use a fresh stable
    number, a unique key, EN/RU labels and a synthetic W03 report or
    snapshot. Preserve published IDs. For example, a timeout variant with
-   no gates could use `entry(21, "early-timeout", "Early timeout", "Ранний таймаут", { state: "TIMEOUT" })`.
+   no gates could use `entry(26, "early-timeout", "Early timeout", "Ранний таймаут", { state: "TIMEOUT" })`.
    Supply facts directly and avoid computing verdicts or rates. Never
    pass through unknown operations to the network.
 4. Rebuild and run all checks below. Inspect mobile and desktop screenshots
@@ -314,6 +314,53 @@ Only a unique run with an explicit provisional verdict can supply a cell.
 cancellation example. **Ambiguous gate** means several runs share the
 name within one scenario. The UI never infers a verdict from a baseline
 result, exit code, timeout flag or finding count.
+
+### Inspect evidence and download the report
+
+In the default mock or **Incomplete report** in Preview, keep the
+`DETECTED` and `unit` filters. Focus **Details** on row #1 REL-001 and
+press Enter. The [expanded row](docs/evidence.png) still includes both
+runs. The finding on line 4 of `sample.go` belongs to `vet` (run #1).
+`unit` timed out. Switch language to read the translated recommendation
+and press Space to collapse the row.
+
+Choose **Download JSON**. Compare `gateproof-<assessment_id>.json` with
+`await api.report(assessment_id)` in the mock. The file contains both
+scenarios and both translations. Each click checks the current report
+against the displayed document. End the mock session with
+`await api.endSession()` and try again. Access loss clears the report
+and prevents download. The original UTC deadline still applies.
+
+In Preview, **Unresolved evidence** shows duplicate `vet` runs, an
+unspecified gate and an unmatched `Vet`. Only one exact match within
+the scenario can identify a run. **Partial cancellation** retains
+details and a downloadable report. **Baseline report** allows download
+without scenarios. **Failed baseline** has no document to save.
+
+Try **Download JSON** in the four Preview cases labelled **JSON**.
+In **waiting**, switch cases to cancel the read. **Changed** and
+**access lost** clear the results without saving. In **retry**, click
+again to download after the first failure.
+
+В примере **Неполный отчёт** оставьте фильтры `DETECTED` и `unit`.
+Перейдите к кнопке **Подробности** в строке #1 REL-001 и нажмите Enter.
+В [раскрытой строке](docs/evidence-mobile.png) видны оба запуска.
+Проблему в строке 4 файла `sample.go` нашла проверка `vet` (запуск #1).
+Проверка `unit` завершилась по таймауту. Смените язык, чтобы прочитать
+перевод рекомендации. Пробел сворачивает строку. **Скачать JSON**
+сохраняет весь отчёт с обоими сценариями и переводами.
+
+В примере **Неясный источник** два запуска `vet`, одна проблема без
+указания проверки и одна со ссылкой на `Vet`. Для привязки нужно одно
+точное совпадение в сценарии. В примере **Частичный отчёт** доступны
+подробности и JSON. **Отчёт о сбое** можно скачать без сценариев.
+В примере **Сбой базовой проверки** документа нет.
+
+Нажмите **Скачать JSON** в каждом из четырёх примеров **JSON**.
+В режиме **ожидание** смените пример, чтобы прервать запрос. В режимах
+**изменён** и **нет доступа** результаты исчезнут без сохранения файла.
+В режиме **повтор** нажмите кнопку ещё раз после ошибки. Чтобы проверить
+истечение сессии, выберите **Сессия истекла**.
 
 ## Development
 

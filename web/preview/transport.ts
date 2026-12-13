@@ -2,6 +2,14 @@ import type { Wire } from "../src/shared/api/validate";
 import type { Case } from "./cases";
 
 export function localReads(items: Case[], id: string, signal: AbortSignal) {
+  let reportReads = 0;
+  function waitForAbort(): Promise<Response> {
+    return new Promise((_, reject) =>
+      signal.addEventListener("abort", () => reject(signal.reason), {
+        once: true,
+      }),
+    );
+  }
   const item = items.find((c) => c.id === id);
   const expires_at = new Date(Date.now() + 86400000).toISOString();
   const root = `/api/v1/assessments/${id}`;
@@ -16,12 +24,7 @@ export function localReads(items: Case[], id: string, signal: AbortSignal) {
     )
       throw new Error("Unsupported read");
     if (url.pathname === "/api/v1/session") {
-      if (item?.key === "loading")
-        return new Promise((_, reject) =>
-          signal.addEventListener("abort", () => reject(signal.reason), {
-            once: true,
-          }),
-        );
+      if (item?.key === "loading") return waitForAbort();
       if (item?.key === "expired")
         return Response.json({ code: "SESSION_UNAVAILABLE" }, { status: 401 });
       if (item?.key === "failure") throw new Error("Read failed");
@@ -50,8 +53,33 @@ export function localReads(items: Case[], id: string, signal: AbortSignal) {
         total: report?.selection.scenarios ?? 2,
       } satisfies Wire["Snapshot"]);
     }
-    if (url.pathname === `${root}/report` && item?.report)
+    if (url.pathname === `${root}/report` && item?.report) {
+      // The first read renders the report. The next one authorizes download.
+      if (++reportReads === 2) {
+        switch (item.key) {
+          case "download-wait":
+            return waitForAbort();
+          case "download-changed": {
+            const changed = structuredClone(item.report);
+            const first = changed.scenarios[0]?.evidence[0];
+            if (!first) throw Error("Missing finding");
+            first.line = 17;
+            return Response.json(changed);
+          }
+          case "download-denied":
+            return Response.json(
+              { code: "SESSION_UNAVAILABLE" },
+              { status: 401 },
+            );
+          case "download-retry":
+            return Response.json(
+              { code: "SERVICE_UNAVAILABLE" },
+              { status: 503 },
+            );
+        }
+      }
       return Response.json(item.report);
+    }
     throw new Error("Unsupported read");
   };
 }

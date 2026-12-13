@@ -131,3 +131,23 @@
     }
   }
 }
+
+.scenario-details {
+  border-inline-start: 2px solid var(--color-accent);
+  background: var(--color-canvas);
+  padding: clamp(0.75rem, 2vw, 1.25rem);
+}
+.scenario-details li {
+  border-top: 1px solid var(--color-line);
+  padding-block: 0.75rem;
+}
+.scenario-details ol {
+  margin-top: 0.5rem;
+}
+.scenario-details li:last-child {
+  padding-bottom: 0;
+}
+.scenario-details h3 code {
+  display: inline-block;
+  max-width: 100%;
+}

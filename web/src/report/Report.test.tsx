@@ -70,6 +70,7 @@ function value(label: string, scope: ReturnType<typeof within> = screen) {
 }
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   localStorage.clear();
@@ -310,7 +311,11 @@ test.each([true, false])(
     ).toContain("Timed outYes");
     expect(screen.queryByText("Effectiveness")).toBeNull();
     expect(screen.queryByText("Scenario analysis")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Details #/ })).toBeNull();
     expect(screen.queryByText("High and critical escapes")).toBeNull();
+    expect(!!screen.queryByRole("button", { name: "Download JSON" })).toBe(
+      available,
+    );
     expect(requests).toHaveLength(available ? 3 : 2);
   },
 );
@@ -327,9 +332,11 @@ test.each(["pending", "unavailable"])(
     await screen.findByText(
       report === "pending" ? "Report pending" : "Report unavailable",
     );
+    expect(screen.queryByRole("button", { name: "Download JSON" })).toBeNull();
     expect(requests).toHaveLength(2);
     expect(screen.queryByText("Effectiveness")).toBeNull();
     expect(screen.queryByText("Scenario analysis")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Details #/ })).toBeNull();
   },
 );
 
@@ -349,6 +356,7 @@ test.each([
     await screen.findByText(message);
     expect(screen.queryByText("Effectiveness")).toBeNull();
     expect(screen.queryByText("Scenario analysis")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Details #/ })).toBeNull();
     expect(requests).toHaveLength(3);
   },
 );
@@ -365,6 +373,7 @@ test.each([
   open(session, status, report);
   await screen.findByText("Could not load report");
   expect(screen.queryByText("Scenario analysis")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Details #/ })).toBeNull();
   expect(document.body.textContent).not.toMatch(
     /synthetic-private|REL-001|COMPLETED/,
   );
@@ -767,3 +776,441 @@ test("keeps literal All and Все distinct from clearing a gate filter", async 
     expect(gate).toHaveProperty("value", name);
   }
 });
+
+function disclosure(number = 1) {
+  return screen.getByRole("button", { name: `Details #${number} REL-001` });
+}
+
+test("details follow the original row through filters and keyboard toggles", async () => {
+  const report = example();
+  const first = report.scenarios[0];
+  if (!first) throw Error("Missing scenario");
+  report.scenarios.push({
+    ...first,
+    category: "QLT",
+    gates: [],
+    evidence: [],
+    recommendations: { en: "Only second", ru: "Только второй" },
+  });
+  const requests = await show(report);
+  const user = userEvent.setup();
+  const second = disclosure(2);
+  second.focus();
+  await user.keyboard("{Enter}");
+  const details = screen.getByRole("region", {
+    name: /Full scenario #2 REL-001/,
+  });
+  expect(second.getAttribute("aria-expanded")).toBe("true");
+  expect(second.getAttribute("aria-controls")).toBe(details.id);
+  expect(document.activeElement).toBe(second);
+  expect(details.textContent).toContain("Only second");
+  expect(details.textContent).toContain("No scenario gate runs recorded.");
+  expect(details.textContent).toContain("No evidence reported.");
+  expect(details.textContent).not.toContain("Check the returned error.");
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "Category" }),
+    "QLT",
+  );
+  expect(details.isConnected).toBe(true);
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "Gate" }),
+    "unit",
+  );
+  expect(details.isConnected).toBe(false);
+  expect(screen.queryByRole("button", { name: /Details #/ })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Reset filters" }));
+  expect(disclosure(2).getAttribute("aria-expanded")).toBe("false");
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "Gate" }),
+    "unit",
+  );
+  await user.click(disclosure());
+  const expanded = region("Full scenario #1 REL-001");
+  expect(expanded.getByText("Incomplete coverage")).toBeTruthy();
+  expect(expanded.getByText("Check the returned error.")).toBeTruthy();
+  expect(table("Scenario × Gate").queryByText("vet")).toBeNull();
+  const runs = within(
+    expanded.getByRole("list", { name: "Gate runs" }),
+  ).getAllByRole("listitem");
+  const [vet, unit] = runs;
+  if (!vet || !unit) throw Error("Missing runs");
+  expect(vet.textContent).toContain("vet");
+  expect(vet.textContent).toContain("DETECTED");
+  expect(value("Executable", within(vet))).toBe("go");
+  expect(value("Duration", within(vet))).toBe("0.0015 sec");
+  expect(value("Findings", within(vet))).toBe("1");
+  expect(value("Successful", within(vet))).toBe("Yes");
+  expect(value("Blocking", within(vet))).toBe("No");
+  expect(value("Version", within(vet))).toBe("go1.24.2");
+  expect(unit.textContent).toContain("TIMEOUT");
+  expect(value("Exit code", within(unit))).toBe("-1");
+  expect(value("Timed out", within(unit))).toBe("Yes");
+  expect(value("Error reported", within(unit))).toBe("Yes");
+  const finding = within(expanded.getByRole("list", { name: "Evidence" }));
+  for (const text of [
+    "services/api/sample.go",
+    "4",
+    "sample",
+    "Ignored error",
+    "high",
+    "go-vet",
+    "vet",
+    "Run #1",
+  ])
+    expect(finding.getByText(text)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: /Russian/ }));
+  await user.click(screen.getByRole("button", { name: "Тёмная тема" }));
+  expect(screen.getByText("Проверяйте возвращаемую ошибку.")).toBeTruthy();
+  const toggle = screen.getByRole("button", { name: "Подробности #1 REL-001" });
+  toggle.focus();
+  await user.keyboard(" ");
+  expect(document.activeElement).toBe(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(requests).toHaveLength(3);
+});
+
+test("repeated runs preserve individual verdicts and unresolved evidence stays literal", async () => {
+  const report = example();
+  const row = report.scenarios[0];
+  const vet = row?.gates[0];
+  const sample = row?.evidence[0];
+  if (!row || !vet || !sample) throw Error("Missing sample");
+  const missing = {
+    ...vet,
+    exit_code: 17,
+    blocking: true,
+    termination: "signal",
+    timed_out: false,
+    error: "private-marker",
+  };
+  delete missing.verdict;
+  row.gates = [missing, vet];
+  const plain = {
+    ...sample,
+    file: "",
+    line: 0,
+    rule: "",
+    severity: "unknown" as const,
+    source: "vet",
+    message: '<img src="/marker">',
+  };
+  delete plain.gate_name;
+  row.evidence = [
+    plain,
+    sample,
+    { ...sample, gate_name: "Vet" },
+    { ...sample, gate_name: "unit" },
+  ];
+  row.recommendations.en = "<a href='/marker'>untrusted</a>";
+  const requests = await show(report);
+  fireEvent.click(disclosure());
+  const scope = region("Full scenario #1 REL-001");
+  const runs = within(
+    scope.getByRole("list", { name: "Gate runs" }),
+  ).getAllByRole("listitem");
+  expect(
+    runs.map(
+      (r) => within(r).getByText(/Verdict unavailable|DETECTED/).textContent,
+    ),
+  ).toEqual(["Verdict unavailable", "DETECTED"]);
+  expect(runs[0]?.textContent).toContain("Timed outNo");
+  expect(runs[0]?.textContent).toContain("Terminationsignal");
+  expect(document.body.textContent).not.toContain("private-marker");
+  const findings = within(
+    scope.getByRole("list", { name: "Evidence" }),
+  ).getAllByRole("listitem");
+  expect(findings).toHaveLength(4);
+  expect(findings[0]?.textContent).toContain("GateUnspecified");
+  expect(findings[0]?.textContent).toContain("Line0");
+  expect(findings[0]?.textContent).toContain("FileUnavailable");
+  expect(findings[0]?.textContent).toContain("unknown");
+  expect(findings[1]?.textContent).toContain("Ambiguous gate");
+  for (const entry of findings.slice(2))
+    expect(entry.textContent).toContain("No matching run");
+  expect(scope.getByText("Vet")).toBeTruthy();
+  expect(scope.getByText(plain.message)).toBeTruthy();
+  expect(scope.getByText(row.recommendations.en)).toBeTruthy();
+  expect(document.querySelector('img,a[href="/marker"]')).toBeNull();
+  expect(localStorage.length + sessionStorage.length).toBe(0);
+  expect(location.hash).toBe(path(id));
+  expect(requests).toHaveLength(3);
+});
+
+test("cancelled details preserve a run without optional facts and still show a recommendation", async () => {
+  await show(example(1));
+  fireEvent.click(disclosure());
+  const details = region("Full scenario #1 REL-001");
+  expect(details.getByText("CANCELLED")).toBeTruthy();
+  expect(details.getByText("Verdict unavailable")).toBeTruthy();
+  expect(details.getByText("Check the returned error.")).toBeTruthy();
+  expect(details.getByText("No evidence reported.")).toBeTruthy();
+  expect(details.queryByText("Timed out")).toBeNull();
+});
+
+function download() {
+  return screen.getByRole("button", { name: "Download JSON" });
+}
+
+function captureSave() {
+  const blob = vi.fn((_file: Blob) => "blob:temporary");
+  const revoke = vi.fn();
+  vi.stubGlobal(
+    "URL",
+    class extends URL {
+      static override createObjectURL = blob;
+      static override revokeObjectURL = revoke;
+    },
+  );
+  const click = vi
+    .spyOn(HTMLAnchorElement.prototype, "click")
+    .mockImplementation(() => {});
+  return { blob, revoke, click };
+}
+
+test.each(["COMPLETED", "BASELINE_FAILED", "CANCELLED"] as const)(
+  "download uses a fresh read of the entire %s document",
+  async (state) => {
+    const report = example(state === "CANCELLED" ? 1 : 0);
+    report.state = state;
+    if (state === "BASELINE_FAILED") {
+      report.scenarios = [];
+      report.baseline = report.baseline.map((g) => ({
+        ...g,
+        successful: false,
+      }));
+    }
+    const delayedRead = delayed();
+    const requests = open(
+      session,
+      {
+        ...snapshot,
+        state,
+        completed: report.scenarios.length,
+        baseline: report.baseline,
+      },
+      report,
+      delayedRead.promise,
+    );
+    const { blob, revoke, click } = captureSave();
+    await screen.findByText(id);
+    const button = download();
+    const feedback = document.querySelector('[aria-live="polite"]');
+    expect(feedback?.textContent).toBe("");
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(feedback?.textContent).toBe("Preparing download…");
+    expect(document.activeElement).toBe(button);
+    expect(blob).not.toHaveBeenCalled();
+    await act(async () =>
+      delayedRead.resolve(Object.fromEntries(Object.entries(report).reverse())),
+    );
+    expect(requests.slice(3)).toEqual([`GET /api/v1/assessments/${id}/report`]);
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(click.mock.instances[0]).toHaveProperty(
+      "download",
+      `gateproof-${id}.json`,
+    );
+    expect(document.querySelector("a[download]")).toBeNull();
+    expect(blob.mock.calls[0]?.[0].type).toBe("application/json");
+    expect(revoke).toHaveBeenCalledWith("blob:temporary");
+    expect(screen.queryByText("Preparing download…")).toBeNull();
+  },
+);
+
+const badResponses: [string, unknown, string][] = [
+  [
+    "pending",
+    Response.json({ code: "REPORT_PENDING" }, { status: 409 }),
+    "Report pending",
+  ],
+  [
+    "unavailable",
+    Response.json({ code: "REPORT_UNAVAILABLE" }, { status: 409 }),
+    "Report unavailable",
+  ],
+  ["invalid body", { bad: "private-marker" }, "Could not load report"],
+  [
+    "invalid JSON",
+    new Response("{", { headers: { "Content-Type": "application/json" } }),
+    "Could not load report",
+  ],
+  ["other ID", { ...example(), assessment_id: other }, "Could not load report"],
+  ["other state", { ...example(), state: "TIMEOUT" }, "Could not load report"],
+  [
+    "different order",
+    { ...example(), baseline: example().baseline.reverse() },
+    "Could not load report",
+  ],
+  [
+    "different finding",
+    {
+      ...example(),
+      scenarios: example().scenarios.map((s) => ({
+        ...s,
+        evidence: s.evidence.map((e) => ({ ...e, line: 99 })),
+      })),
+    },
+    "Could not load report",
+  ],
+  [
+    "absent field",
+    { ...example(), incomplete: undefined },
+    "Could not load report",
+  ],
+];
+for (const status of [401, 404]) {
+  const code = status === 401 ? "SESSION_UNAVAILABLE" : "NOT_FOUND";
+  for (const [kind, response] of Object.entries({
+    valid: Response.json({ code }, { status }),
+    malformed: new Response("private-marker", {
+      status,
+      headers: { "Content-Type": "application/json" },
+    }),
+    html: new Response("private-marker", {
+      status,
+      headers: { "Content-Type": "text/html" },
+    }),
+    schema: Response.json({ secret: "private-marker" }, { status }),
+  }))
+    badResponses.push([
+      `${status} ${kind}`,
+      response,
+      status === 401 ? "Session unavailable" : "Report not found",
+    ]);
+}
+test.each(badResponses)(
+  "rejects download on %s and clears protected data",
+  async (_, response, feedback) => {
+    const { blob, click } = captureSave();
+    const requests = open(session, snapshot, example(), response);
+    await screen.findByText(id);
+    fireEvent.click(disclosure());
+    fireEvent.click(download());
+    await screen.findByText(feedback);
+    expect(document.body.textContent).not.toMatch(
+      /private-marker|REL-001|sample.go/,
+    );
+    expect(screen.queryByRole("button", { name: /Download/ })).toBeNull();
+    expect(requests).toHaveLength(4);
+    expect(blob).not.toHaveBeenCalled();
+    expect(click).not.toHaveBeenCalled();
+  },
+);
+
+test("download retries only on request, cleans up failed handoff and never exposes failures", async () => {
+  const { revoke, click } = captureSave();
+  const report = example();
+  const requests = open(
+    session,
+    snapshot,
+    report,
+    new Error("private-marker"),
+    Response.json({ code: "SERVICE_UNAVAILABLE" }, { status: 503 }),
+    report,
+    report,
+  );
+  await screen.findByText(id);
+  click.mockImplementationOnce(() => {
+    throw Error("private-marker");
+  });
+  for (let i = 0; i < 3; i++) {
+    await act(async () => {
+      fireEvent.click(download());
+    });
+    expect(screen.getByText(/Could not download/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain("private-marker");
+    expect(requests).toHaveLength(4 + i);
+  }
+  expect(revoke).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    fireEvent.click(download());
+  });
+  expect(screen.queryByText(/Could not download/)).toBeNull();
+  expect(click).toHaveBeenCalledTimes(2);
+  expect(revoke).toHaveBeenCalledTimes(2);
+});
+
+test.each(["restore", "replace", "expire"] as const)(
+  "download ignores late responses after %s",
+  async (mode) => {
+    const { blob } = captureSave();
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    const expiry = { expires_at: new Date(Date.now() + 3000).toISOString() };
+    const next = mode === "replace" ? other : id;
+    const late = delayed();
+    await act(async () => {
+      open(
+        expiry,
+        { ...snapshot, ...expiry },
+        example(),
+        late.promise,
+        session,
+        { ...snapshot, assessment_id: next },
+        { ...example(), assessment_id: next },
+      );
+    });
+    fireEvent.click(download());
+    await act(async () => {
+      if (mode === "replace") {
+        history.pushState(null, "", path(other));
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      } else if (mode === "restore") {
+        window.dispatchEvent(
+          new PageTransitionEvent("pagehide", { persisted: true }),
+        );
+        expect(screen.queryByText(id)).toBeNull();
+        window.dispatchEvent(
+          new PageTransitionEvent("pageshow", { persisted: true }),
+        );
+      } else {
+        await vi.advanceTimersByTimeAsync(3000);
+      }
+    });
+    await act(async () =>
+      late.resolve(
+        mode === "expire"
+          ? example()
+          : new Response("bad", { status: mode === "replace" ? 401 : 404 }),
+      ),
+    );
+    expect(blob).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(mode === "expire" ? "Session unavailable" : next),
+    ).toBeTruthy();
+    expect(localStorage.length + sessionStorage.length).toBe(0);
+  },
+);
+
+test.each([
+  ["#/", false],
+  [path(other), false],
+  [`${path(id)}#main`, true],
+] as const)(
+  "download respects browser location %s before the router commits",
+  async (next, allowed) => {
+    const { click, blob } = captureSave();
+    const late = delayed();
+    open(session, snapshot, example(), late.promise);
+    await screen.findByText(id);
+    fireEvent.click(download());
+    // Navigation and a successful response race in the same event loop turn.
+    await act(async () => {
+      if (next === "#/")
+        fireEvent.click(screen.getByRole("link", { name: "Home" }));
+      else if (allowed)
+        fireEvent.click(screen.getByRole("link", { name: "Skip to content" }));
+      else {
+        history.pushState(null, "", next);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      }
+      late.resolve(example());
+      // Drain the response before act commits the pending transition.
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    expect(location.hash).toBe(next);
+    expect(click).toHaveBeenCalledTimes(allowed ? 1 : 0);
+    expect(blob).toHaveBeenCalledTimes(allowed ? 1 : 0);
+  },
+);

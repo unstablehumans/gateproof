@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { test as baseTest, expect } from "@playwright/test";
+import { inspectDetails, saveJSON } from "./evidence";
 import { checkLayout } from "./layout";
 
 const base = "http://127.0.0.1:4175/gateproof/";
@@ -26,6 +27,11 @@ const states = {
   expired: "Session unavailable",
   missing: "Report not found",
   failure: "Could not load report",
+  unresolved: "Incomplete report",
+  "download-wait": "Incomplete report",
+  "download-changed": "Incomplete report",
+  "download-denied": "Incomplete report",
+  "download-retry": "Incomplete report",
 };
 const test = baseTest.extend({
   page: async ({ page }, use) => {
@@ -210,6 +216,16 @@ for (const width of [320, 1280])
           path: info.outputPath(`${width}-${locale}-${theme}.png`),
           fullPage: true,
         });
+        await inspectDetails(page, info);
+        await picker.selectOption("unresolved");
+        await page
+          .getByRole("button", { name: /(Details|Подробности) #1/ })
+          .click();
+        await expect(page.getByText(/Unspecified|Не указана/)).toBeVisible();
+        await checkLayout(page);
+        await page
+          .getByRole("region", { name: /Full scenario|Все данные сценария/ })
+          .screenshot({ path: info.outputPath("sparse-evidence.png") });
         await picker.selectOption("wide");
         const matrix = page.getByRole("table", {
           name: /Scenario × Gate|Сценарий × Проверка/,
@@ -310,4 +326,34 @@ test("keyboard filter recovery, preference changes and new report lifetime", asy
   await page.reload();
   await expect(feedback).toContainText("2 из 2");
   await expect(picker).toHaveValue("mixed");
+});
+
+test("download simulation resets with the active report and retries only on request", async ({
+  page,
+}, info) => {
+  const picker = page.getByRole("combobox", { name: "Screen and state" });
+  const downloads: string[] = [];
+  page.on("download", (d) => downloads.push(d.suggestedFilename()));
+  for (const [key, text] of [
+    ["download-wait", "Preparing download…"],
+    ["download-denied", "Session unavailable"],
+    ["download-changed", "Could not load report"],
+    ["download-retry", "Could not download the report. Try again."],
+  ] as const) {
+    await picker.selectOption(key);
+    await page.getByRole("button", { name: "Download JSON" }).click();
+    await expect(page.getByText(text, { exact: true })).toBeVisible();
+    await page.screenshot({ path: info.outputPath(`${key}.png`) });
+  }
+  expect(downloads).toEqual([]);
+  const report = await saveJSON(page);
+  expect(report.scenarios.map((s) => s.id)).toEqual(["REL-001", "REL-002"]);
+  await picker.selectOption("stopped");
+  expect((await saveJSON(page)).state).toBe("BASELINE_FAILED");
+  await picker.selectOption("partial");
+  await page.reload();
+  const partial = await saveJSON(page);
+  expect(partial.scenarios[0]?.gates[0]).not.toHaveProperty("verdict");
+  expect(partial.state).toBe("CANCELLED");
+  expect(downloads).toHaveLength(3);
 });

@@ -3,6 +3,7 @@ import {
   CalendarClock,
   CircleCheck,
   CircleX,
+  Download,
   GitBranch,
   Layers,
   ListChecks,
@@ -10,6 +11,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Wire } from "../shared/api/validate";
+import { Button } from "../shared/ui/Button";
 import { Panel } from "../shared/ui/Panel";
 import { Status, TechnicalLabel } from "../shared/ui/Status";
 import { Analysis } from "./Analysis";
@@ -246,11 +248,18 @@ function Results({ report }: { report: Report }) {
   );
 }
 
-type Props = {
+export type OverviewProps = {
   expires: string;
+  download?: () => void;
+  feedback?: "preparingDownload" | "downloadFailure";
   result: Report | Pick<Wire["Snapshot"], "state" | "baseline">;
 };
-export function Overview({ expires, result }: Props) {
+export function Overview({
+  expires,
+  result,
+  download,
+  feedback,
+}: OverviewProps) {
   const { t, i18n } = useTranslation();
   const report = "metrics" in result ? result : undefined;
   const failed = result.state === "BASELINE_FAILED";
@@ -282,7 +291,28 @@ export function Overview({ expires, result }: Props) {
           <CalendarClock size={15} aria-hidden="true" />
           {t("expires")} <time dateTime={expires}>{time} UTC</time>
         </div>
+        {download && (
+          <Button
+            aria-disabled={feedback === "preparingDownload"}
+            className="gap-2 border border-control bg-panel"
+            onClick={download}
+          >
+            <Download aria-hidden size={15} />
+            {t("downloadJSON")}
+          </Button>
+        )}
       </div>
+      {download && (
+        <div
+          aria-live="polite"
+          aria-atomic="true"
+          className={
+            feedback ? "col-span-full text-attention sm:text-right" : "sr-only"
+          }
+        >
+          {feedback && t(feedback)}
+        </div>
+      )}
       {failed && (
         <p className="col-span-full text-attention">{t("baselineStop")}</p>
       )}
