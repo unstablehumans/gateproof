@@ -7,7 +7,7 @@ For each behavior below, start with a failing test, implement the smallest chang
 - [x] 1.1 Implement the workspace manager against the engine port. Verify private permissions, identical file bytes, source independence, separate roots and rejection of overlap with the original project.
 - [x] 1.2 Enforce rooted exclusive creation and safe copying. Test traversal, alias collisions, file-directory conflicts, links and special files without modifying external sentinels.
 - [x] 1.3 Add ownership tracking, partial creation rollback and idempotent release. Test cancellation during copying, foreign handles, links left by gates and injected removal failures.
-- [ ] 1.4 Document the copy and release lifecycle in `docs/developer/architecture.md` and check it against the engine's baseline, scenario and per-gate isolation tests.
+- [x] 1.4 Document the copy and release lifecycle in `docs/developer/architecture.md` and check it against the engine's baseline, scenario and per-gate isolation tests.
 
 ## 2. Native command supervision
 

@@ -220,3 +220,21 @@ toolchains stop preparation. The production catalog and adapter registry
 are still empty. Change 03 supplies native toolchain checks, process
 execution and the working copy manager. To exercise both providers with
 controlled ports run `go test -race -tags integration ./...`.
+
+## Workspace Copy Lifecycle
+
+The engine passes captured file bytes to `internal/workspace.Manager`. A
+manager is scoped to one assessment and allocates each workspace beneath a
+private parent outside the local source tree. For a remote source, the source
+path is empty. Each allocation is a distinct directory with owner-only
+permissions. Files are created exclusively and contain copied bytes, so writes
+made by preparation, mutation or a gate cannot flow back to the source or a
+sibling run. Portable relative paths are validated before creation, and
+symlinks and non-regular entries are rejected while reading snapshots.
+
+The manager owns only handles it issued. `Release` removes one allocation and
+is idempotent. `Close` retries cleanup for every allocation still owned after
+an earlier release failure. Callers must invoke `Close` during assessment
+finalization. The engine's per-gate snapshot helper delegates reads to
+`workspace.Files`, then asks the manager for a fresh workspace, preserving
+baseline, scenario and per-gate isolation.
