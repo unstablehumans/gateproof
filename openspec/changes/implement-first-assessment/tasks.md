@@ -18,12 +18,12 @@ controlled fixtures and synthetic credentials.
 
 ## 3. First scenarios
 
-- [ ] 3.1 Add CRYPTO-001 with its Go implementation, bilingual description and recommendations, applicability, evidence specification and `Tests` references. Golden-test rendered determinism, add-only application, unconditional applicability, and evidence matching against recorded golangci-lint text output.
-- [ ] 3.2 Add TLS-001 the same way. Verify the injected file compiles against a real local Go toolchain, produces no unrelated diagnostics, and matches evidence via rule and message predicates.
-- [ ] 3.3 Add INJ-002 the same way. Verify evidence matching and that a `go vet`-only configuration yields an honest MISS.
-- [ ] 3.4 Add REL-001 the same way. Verify evidence matching on the `errcheck` rule with a message-only fallback and no unrelated diagnostics.
-- [ ] 3.5 Add QLT-001 the same way. Verify the statement-after-return defect compiles, is reported by `go vet` output as `unreachable code`, and matches the message predicate.
-- [ ] 3.6 Add the embedded catalog loading of all five scenarios and verify the whole set validates, queries deterministically, and the architecture import-boundary tests still pass without core package changes.
+- [x] 3.1 Add CRYPTO-001 with its Go implementation, bilingual description and recommendations, applicability, evidence specification and `Tests` references. Golden-test rendered determinism, add-only application, unconditional applicability, and evidence matching against recorded golangci-lint text output.
+- [x] 3.2 Add TLS-001 the same way. Verify the injected file compiles against a real local Go toolchain, produces no unrelated diagnostics, and matches evidence via rule and message predicates.
+- [x] 3.3 Add INJ-002 the same way. Verify evidence matching and that a `go vet`-only configuration yields an honest MISS.
+- [x] 3.4 Add REL-001 the same way. Verify evidence matching on the `errcheck` rule with a message-only fallback and no unrelated diagnostics.
+- [x] 3.5 Add QLT-001 the same way. Verify the statement-after-return defect compiles, is reported by `go vet` output as `unreachable code`, and matches the message predicate.
+- [x] 3.6 Add the embedded catalog loading of all five scenarios and verify the whole set validates, queries deterministically, and the architecture import-boundary tests still pass without core package changes.
 
 ## 4. Report model
 

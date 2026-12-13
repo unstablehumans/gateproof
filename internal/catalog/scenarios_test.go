@@ -1,6 +1,8 @@
 package catalog_test
 
 import (
+	"go/parser"
+	"go/token"
 	"path"
 	"strings"
 	"testing"
@@ -96,28 +98,35 @@ func evidenceFromToolOutput(
 	return evaluator.Evidence(scenario.AnchoredEvidence(targetPath), baseline, mutated)
 }
 
-// TestScenarioCRYPTO001 covers the weak password hashing scenario:
-// metadata, unconditional applicability, deterministic rendering, add-only
-// application at the target root and evidence matching against golangci-lint
-// text output.
-func TestScenarioCRYPTO001(t *testing.T) {
-	scenario := embeddedScenario(t, "CRYPTO-001")
-
-	if scenario.Category != domain.CategoryCrypto || scenario.Severity != domain.SeverityHigh {
-		t.Errorf("category/severity = %v/%v, want CRYPTO/high", scenario.Category, scenario.Severity)
+// assertStandardGoScenario validates the shared per-scenario invariants:
+// metadata, bilingual fields, unconditional Go applicability, deterministic
+// rendering and add-only application at a nested target root with
+// parseable Go content.
+func assertStandardGoScenario(
+	t *testing.T,
+	scenario catalog.Scenario,
+	wantCategory domain.Category,
+	wantSeverity domain.Severity,
+	wantCWE string,
+	wantPath string,
+	wantMarker string,
+) {
+	t.Helper()
+	if scenario.Category != wantCategory || scenario.Severity != wantSeverity {
+		t.Errorf("category/severity = %v/%v, want %v/%v", scenario.Category, scenario.Severity, wantCategory, wantSeverity)
 	}
-	if scenario.CWE != "CWE-916" {
-		t.Errorf("CWE = %q, want CWE-916", scenario.CWE)
+	if wantCWE != "" && scenario.CWE != wantCWE {
+		t.Errorf("CWE = %q, want %q", scenario.CWE, wantCWE)
 	}
 	if scenario.Optional {
-		t.Error("CRYPTO-001 is optional, want a standard scenario")
+		t.Errorf("scenario %s is optional, want a standard scenario", scenario.ID)
 	}
 	assertBilingual(t, scenario.ID, "description", scenario.Description)
 	assertBilingual(t, scenario.ID, "recommendations", scenario.Recommendations)
 
 	implementation, ok := scenario.ImplementationFor(domain.LanguageID("go"))
 	if !ok {
-		t.Fatal("CRYPTO-001 has no Go implementation")
+		t.Fatalf("scenario %s has no Go implementation", scenario.ID)
 	}
 	if applies, reason := implementation.Applicability(language.Facts{Language: domain.LanguageID("go")}); !applies {
 		t.Errorf("applicability = false (%s), want unconditional", reason)
@@ -126,20 +135,34 @@ func TestScenarioCRYPTO001(t *testing.T) {
 	first := renderAnchored(t, scenario, "")
 	second := renderAnchored(t, scenario, "")
 	if len(first) != len(second) || first[0].Path != second[0].Path || first[0].Content != second[0].Content {
-		t.Fatal("rendering is not deterministic")
+		t.Fatalf("rendering scenario %s is not deterministic", scenario.ID)
 	}
-	if first[0].Path != "internal/gateproof/crypto001/weak_hash.go" {
-		t.Errorf("file path = %q, want internal/gateproof/crypto001/weak_hash.go", first[0].Path)
+	if first[0].Path != wantPath {
+		t.Errorf("file path = %q, want %q", first[0].Path, wantPath)
+	}
+	if !strings.Contains(first[0].Content, wantMarker) {
+		t.Errorf("applied defect does not contain %q", wantMarker)
+	}
+	fset := token.NewFileSet()
+	if _, err := parser.ParseFile(fset, first[0].Path, first[0].Content, parser.AllErrors); err != nil {
+		t.Errorf("rendered file %s does not parse: %v", first[0].Path, err)
 	}
 
 	workspace := applyAnchored(t, scenario, "project")
-	content, err := workspace.ReadFile("project/internal/gateproof/crypto001/weak_hash.go")
-	if err != nil {
-		t.Fatalf("read applied file: %v", err)
+	if _, err := workspace.ReadFile(path.Join("project", wantPath)); err != nil {
+		t.Errorf("applied file missing at the anchored path: %v", err)
 	}
-	if !strings.Contains(string(content), "md5.Sum") {
-		t.Error("applied defect does not use md5.Sum")
-	}
+}
+
+// TestScenarioCRYPTO001 covers the weak password hashing scenario:
+// metadata, unconditional applicability, deterministic rendering, add-only
+// application at the target root and evidence matching against golangci-lint
+// text output.
+func TestScenarioCRYPTO001(t *testing.T) {
+	scenario := embeddedScenario(t, "CRYPTO-001")
+
+	assertStandardGoScenario(t, scenario, domain.CategoryCrypto, domain.SeverityHigh,
+		"CWE-916", "internal/gateproof/crypto001/weak_hash.go", "md5.Sum")
 
 	evidence := evidenceFromToolOutput(t, scenario, "project",
 		"internal/gateproof/crypto001/weak_hash.go:6:2: G501: Blocklisted import crypto/md5: weak cryptographic primitive (gosec)\n")
@@ -150,6 +173,88 @@ func TestScenarioCRYPTO001(t *testing.T) {
 	// A gosec finding in an unrelated file is not evidence.
 	evidence = evidenceFromToolOutput(t, scenario, "project",
 		"cmd/server.go:1:1: G401: weak primitive elsewhere (gosec)\n")
+	if len(evidence) != 0 {
+		t.Fatalf("evidence from an unrelated file = %+v, want none", evidence)
+	}
+}
+
+// TestScenarioTLS001 covers the disabled certificate verification scenario.
+func TestScenarioTLS001(t *testing.T) {
+	scenario := embeddedScenario(t, "TLS-001")
+
+	assertStandardGoScenario(t, scenario, domain.CategoryTLS, domain.SeverityCritical,
+		"CWE-295", "internal/gateproof/tls001/config.go", "InsecureSkipVerify: true")
+
+	evidence := evidenceFromToolOutput(t, scenario, "project",
+		"internal/gateproof/tls001/config.go:9:10: G402: TLS InsecureSkipVerify set true. (gosec)\n")
+	if len(evidence) != 1 {
+		t.Fatalf("evidence = %+v, want one matching finding", evidence)
+	}
+
+	evidence = evidenceFromToolOutput(t, scenario, "project",
+		"cmd/client.go:3:3: G402: skip verify elsewhere (gosec)\n")
+	if len(evidence) != 0 {
+		t.Fatalf("evidence from an unrelated file = %+v, want none", evidence)
+	}
+}
+
+// TestScenarioINJ002 covers the shell command injection scenario.
+func TestScenarioINJ002(t *testing.T) {
+	scenario := embeddedScenario(t, "INJ-002")
+
+	assertStandardGoScenario(t, scenario, domain.CategoryInj, domain.SeverityCritical,
+		"CWE-78", "internal/gateproof/inj002/command.go", "exec.Command(\"sh\", \"-c\", input)")
+
+	evidence := evidenceFromToolOutput(t, scenario, "project",
+		"internal/gateproof/inj002/command.go:8:9: G204: Subprocess launched with a potential tainted input or cmd arguments (gosec)\n")
+	if len(evidence) != 1 {
+		t.Fatalf("evidence = %+v, want one matching finding", evidence)
+	}
+
+	evidence = evidenceFromToolOutput(t, scenario, "project",
+		"cmd/tool.go:4:4: G204: subprocess elsewhere (gosec)\n")
+	if len(evidence) != 0 {
+		t.Fatalf("evidence from an unrelated file = %+v, want none", evidence)
+	}
+}
+
+// TestScenarioREL001 covers the discarded error return value scenario.
+func TestScenarioREL001(t *testing.T) {
+	scenario := embeddedScenario(t, "REL-001")
+
+	assertStandardGoScenario(t, scenario, domain.CategoryRel, domain.SeverityMedium,
+		"CWE-754", "internal/gateproof/rel001/cleanup.go", "os.Remove(name)")
+
+	evidence := evidenceFromToolOutput(t, scenario, "project",
+		"internal/gateproof/rel001/cleanup.go:9:2: Error return value of `os.Remove` is not checked (errcheck)\n")
+	if len(evidence) != 1 {
+		t.Fatalf("evidence = %+v, want one matching finding", evidence)
+	}
+
+	evidence = evidenceFromToolOutput(t, scenario, "project",
+		"cmd/run.go:2:2: Error return value of `os.Chdir` is not checked (errcheck)\n")
+	if len(evidence) != 0 {
+		t.Fatalf("evidence from an unrelated file = %+v, want none", evidence)
+	}
+}
+
+// TestScenarioQLT001 covers the unreachable code scenario. The gate
+// evidence is a message predicate: go vet and govet report unreachable
+// code without a rule identifier.
+func TestScenarioQLT001(t *testing.T) {
+	scenario := embeddedScenario(t, "QLT-001")
+
+	assertStandardGoScenario(t, scenario, domain.CategoryQlt, domain.SeverityLow,
+		"", "internal/gateproof/qlt001/unreachable.go", "return \"unreachable\"")
+
+	evidence := evidenceFromToolOutput(t, scenario, "project",
+		"internal/gateproof/qlt001/unreachable.go:10:2: unreachable code\n")
+	if len(evidence) != 1 {
+		t.Fatalf("evidence = %+v, want one matching finding", evidence)
+	}
+
+	evidence = evidenceFromToolOutput(t, scenario, "project",
+		"cmd/dead.go:5:1: unreachable code\n")
 	if len(evidence) != 0 {
 		t.Fatalf("evidence from an unrelated file = %+v, want none", evidence)
 	}
