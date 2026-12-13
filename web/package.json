@@ -5,6 +5,7 @@
   "packageManager": "pnpm@10.34.10",
   "scripts": {
     "dev": "vite",
+    "dev:mock": "vite --mode mock",
     "check": "biome check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
