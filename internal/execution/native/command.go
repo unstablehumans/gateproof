@@ -55,7 +55,14 @@ func command(ctx context.Context, r execution.Request, c Command, scratch string
 	if err != nil || filepath.IsLocal(rel) || !filepath.IsAbs(tool) {
 		return nil, execution.ErrDenied
 	}
-	env := []string{"PATH=" + filepath.Dir(tool), "LANG=C", "LC_ALL=C"}
+	pathEnv := filepath.Dir(tool)
+	for _, dir := range r.ToolPath {
+		if !filepath.IsAbs(dir) {
+			return nil, execution.ErrDenied
+		}
+		pathEnv += string(os.PathListSeparator) + dir
+	}
+	env := []string{"PATH=" + pathEnv, "LANG=C", "LC_ALL=C"}
 	for key, name := range map[string]string{"HOME": "home", "TMPDIR": "tmp", "XDG_CACHE_HOME": "cache"} {
 		path := filepath.Join(scratch, name)
 		if err := os.Mkdir(path, 0700); err != nil {

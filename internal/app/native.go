@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -59,6 +60,12 @@ func (a *App) RunNative(ctx context.Context, assessment engine.Assessment, src e
 	executor.Workspaces = manager
 	executor.Scratch = root
 	runner := gates.Runner{Executor: executor, Adapters: options.Adapters}
+	if options.GoPath != "" {
+		// The composition exposes the Go toolchain directory on gate
+		// PATHs from its own host knowledge, never from the ambient
+		// environment.
+		runner.ToolPath = []string{filepath.Dir(options.GoPath)}
+	}
 	ports := run.EnginePorts(src, manager, runner, progress)
 	ports.Adapters = options.Adapters
 	ports.ConfigureExecution = func(locale string, timeout time.Duration, output int64) {

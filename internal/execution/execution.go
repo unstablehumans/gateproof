@@ -37,6 +37,11 @@ type Request struct {
 	OutputBytes int64
 	Internal    bool
 	Env         map[string]string
+	// ToolPath lists composition-supplied host tool directories that join
+	// the command's PATH after the approved tool's own directory. Entries
+	// must be absolute; the composition root supplies them from its own
+	// toolchain knowledge, never from the parent environment or project.
+	ToolPath []string
 }
 
 // Outcome preserves raw streams for internal consumers. ExitCode is

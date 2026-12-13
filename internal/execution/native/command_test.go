@@ -3,10 +3,12 @@ package native
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -60,6 +62,42 @@ func TestCommandHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	os.Exit(0)
+}
+
+func TestCommandToolPathExtendsSearchPath(t *testing.T) {
+	extra := t.TempDir()
+	e, r := helperRequest(t, "env")
+	r.ToolPath = []string{extra}
+	if err := r.Workspace.WriteFile("helper", []byte("shadow"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd, err := command(context.Background(), r, e.Policy.Commands[0], e.Scratch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	pathEnv := got[1]
+	if !strings.HasPrefix(pathEnv, filepath.Dir(e.Policy.Commands[0].Path)+string(os.PathListSeparator)) {
+		t.Fatalf("PATH = %q, want the tool directory first", pathEnv)
+	}
+	if !strings.Contains(pathEnv, extra) {
+		t.Errorf("PATH = %q, want the composition tool directory %q", pathEnv, extra)
+	}
+}
+
+func TestCommandRejectsRelativeToolPath(t *testing.T) {
+	e, r := helperRequest(t, "env")
+	r.ToolPath = []string{"relative"}
+	if _, err := command(context.Background(), r, e.Policy.Commands[0], e.Scratch); !errors.Is(err, execution.ErrDenied) {
+		t.Fatalf("command error = %v, want ErrDenied", err)
+	}
 }
 
 func TestLiteralCommand(t *testing.T) {
