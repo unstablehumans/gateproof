@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { matches } from "../src/shared/api/validate";
+import { inspectDetails, saveJSON } from "./evidence";
 import { checkContrast, checkLayout } from "./layout";
 
 const reports = JSON.parse(
@@ -124,6 +125,7 @@ for (const width of [320, 1280]) {
           path: info.outputPath(`${width}-${locale}-${theme}.png`),
           fullPage: true,
         });
+        await inspectDetails(page, info);
       });
     }
   }
@@ -140,6 +142,8 @@ for (const kind of ["partial", "baseline", "expired"] as const) {
       await expect(main.getByText("N/A")).toHaveCount(4);
       await expect(main.getByText("0%")).toBeVisible();
       await expect(main.getByText("Completeness unknown")).toBeVisible();
+      await page.getByRole("button", { name: /Details #1/ }).click();
+      expect(await saveJSON(page)).toEqual(reports[1].response);
     } else {
       await expect(
         main.getByText(

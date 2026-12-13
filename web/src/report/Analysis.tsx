@@ -1,10 +1,11 @@
-import { Grid2X2, RotateCcw } from "lucide-react";
-import { useState } from "react";
+import { ChevronDown, Grid2X2, RotateCcw } from "lucide-react";
+import { Fragment, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Wire } from "../shared/api/validate";
 import { Button } from "../shared/ui/Button";
 import { Panel } from "../shared/ui/Panel";
 import { Status, TechnicalLabel } from "../shared/ui/Status";
+import { Details } from "./Details";
 import "./analysis.css";
 
 type Scenario = Wire["ScenarioResult"];
@@ -80,6 +81,10 @@ function Matrix({ rows, names }: { rows: Row[]; names: string[] }) {
 
 function Scenarios({ rows }: { rows: Row[] }) {
   const { t, i18n } = useTranslation();
+  const [selected, setSelected] = useState<number>();
+  const detailID = useId();
+  if (selected !== undefined && !rows.some((row) => row.number === selected))
+    setSelected(undefined);
   return (
     <table className="scenario-results">
       <caption>{t("scenarioTable")}</caption>
@@ -95,26 +100,54 @@ function Scenarios({ rows }: { rows: Row[] }) {
       <tbody>
         {rows.map((row) => {
           const s = row.scenario;
+          const expanded = selected === row.number;
           return (
-            <tr key={row.number}>
-              <Identity row={row} />
-              <td data-label={t("scenarioVersion")}>
-                <TechnicalLabel>{s.version}</TechnicalLabel>
-              </td>
-              <td data-label={t("description")}>
-                {i18n.language === "ru" ? s.description.ru : s.description.en}
-              </td>
-              <td data-label={t("category")}>
-                <TechnicalLabel>{s.category}</TechnicalLabel>
-              </td>
-              <td data-label={t("outcome")}>
-                <Status
-                  value={s.verdict}
-                  severity={s.severity}
-                  incomplete={s.incomplete === true}
-                />
-              </td>
-            </tr>
+            <Fragment key={row.number}>
+              <tr>
+                <Identity row={row} />
+                <td data-label={t("scenarioVersion")}>
+                  <TechnicalLabel>{s.version}</TechnicalLabel>
+                </td>
+                <td data-label={t("description")}>
+                  {i18n.language === "ru" ? s.description.ru : s.description.en}
+                </td>
+                <td data-label={t("category")}>
+                  <TechnicalLabel>{s.category}</TechnicalLabel>
+                </td>
+                <td data-label={t("outcome")}>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Status
+                      value={s.verdict}
+                      severity={s.severity}
+                      incomplete={s.incomplete === true}
+                    />
+                    <Button
+                      className="gap-1 text-accent"
+                      aria-label={`${t("reportDetails")} #${row.number} ${s.id}`}
+                      aria-expanded={expanded}
+                      aria-controls={expanded ? detailID : undefined}
+                      onClick={() =>
+                        setSelected(expanded ? undefined : row.number)
+                      }
+                    >
+                      {t("reportDetails")}
+                      <ChevronDown
+                        size={16}
+                        aria-hidden
+                        className={expanded ? "rotate-180" : undefined}
+                      />
+                    </Button>
+                  </div>
+                </td>
+              </tr>
+              {expanded && (
+                <tr>
+                  <td className="col-span-full" colSpan={5}>
+                    <Details id={detailID} scenario={s} number={row.number} />
+                  </td>
+                </tr>
+              )}
+            </Fragment>
           );
         })}
       </tbody>

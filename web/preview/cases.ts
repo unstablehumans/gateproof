@@ -138,6 +138,24 @@ detected.gates.push({ ...vet });
 delete check.verdict;
 missed.gates = [check];
 
+const unresolved = structuredClone(sparse);
+const firstRow = unresolved.scenarios[0];
+const finding = firstRow?.evidence[0];
+if (!firstRow || !finding) throw Error("Missing sample evidence");
+const unattributed: Wire["Finding"] = {
+  file: "",
+  line: 0,
+  message: "<img src='/sample'>",
+  rule: "",
+  severity: "unknown",
+  source: "synthetic-inspection",
+};
+firstRow.evidence.push(unattributed, {
+  ...finding,
+  file: "services/api/generated/long-component-name-for-layout-verification/integration/sample.go",
+  gate_name: "Vet",
+});
+
 const wide = structuredClone(complete);
 const wideRow = wide.scenarios[0];
 if (!wideRow) throw Error("Missing wide sample");
@@ -224,6 +242,21 @@ export const cases: Case[] = [
   entry(19, "ungated", "No gate runs", "Нет запусков", { report: ungated }),
   entry(20, "unstarted", "No scenarios", "Нет сценариев", {
     report: unstarted,
+  }),
+  entry(21, "unresolved", "Unresolved evidence", "Неясный источник", {
+    report: unresolved,
+  }),
+  entry(22, "download-wait", "JSON · waiting", "JSON · ожидание", {
+    report: mixed,
+  }),
+  entry(23, "download-changed", "JSON · changed", "JSON · изменён", {
+    report: mixed,
+  }),
+  entry(24, "download-denied", "JSON · access lost", "JSON · нет доступа", {
+    report: mixed,
+  }),
+  entry(25, "download-retry", "JSON · retry", "JSON · повтор", {
+    report: mixed,
   }),
 ];
 

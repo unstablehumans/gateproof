@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { createApi } from "../src/shared/api/client";
 import type * as Events from "../src/shared/api/events";
+import { saveJSON } from "./evidence";
 
 const mockOrigin = "http://127.0.0.1:4174";
 test("production preview serves neither mock API nor worker", async ({
@@ -68,6 +69,9 @@ test("native replay, reload and isolation through the Web client", async ({
     await foreignPage.goto(`${mockOrigin}/#/assessment/${id}/report`);
     await expect(foreignPage.getByText("Report not found")).toBeVisible();
     await expect(foreignPage.getByText("REL-001")).toHaveCount(0);
+    await expect(
+      foreignPage.getByRole("button", { name: /Download/ }),
+    ).toHaveCount(0);
   } finally {
     await foreign.close();
   }
@@ -152,6 +156,14 @@ test("native replay, reload and isolation through the Web client", async ({
       .getByRole("table", { name: "Scenario results" })
       .getByRole("rowheader"),
   ).toHaveCount(1);
+  await page.getByRole("button", { name: /Details #1/ }).click();
+  await expect(page.getByText("services/api/sample.go")).toBeVisible();
+  await page.getByRole("button", { name: /Russian/ }).click();
+  const original = await page.request.get(
+    `${mockOrigin}/api/v1/assessments/${id}/report`,
+  );
+  expect(await saveJSON(page)).toEqual(await original.json());
+  await page.getByRole("button", { name: /English|Английский/ }).click();
   await page.getByRole("button", { name: "Reset filters" }).click();
   await expect(matrix.getByRole("rowheader")).toHaveCount(2);
   await page.evaluate(async ({ client }) => {
@@ -159,6 +171,9 @@ test("native replay, reload and isolation through the Web client", async ({
       await import(client);
     await factory().endSession();
   }, paths);
+  await page.getByRole("button", { name: "Download JSON" }).click();
+  await expect(page.getByText("Session unavailable")).toBeVisible();
+  await expect(page.getByText("REL-001")).toHaveCount(0);
   await page.reload();
   await expect(page.getByText("Session unavailable")).toBeVisible();
   expect(
