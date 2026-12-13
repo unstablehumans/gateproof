@@ -32,10 +32,10 @@ and `web-ui-preview` keep their existing requirements.
 
 ## Impact
 
-- [Phase 4A, Track A](../../../docs/product/implementation-roadmap.md)
+- [Phase 4A, Track A](../../../../docs/product/implementation-roadmap.md)
   follows archived W05c (#48) and its W01–W05b prerequisites. W06 is
   independent of Track B and W08. W-P supplies review tooling.
-- [MVP v1.1](../../../docs/product/gateproof-mvp-requirements.md) §§1–4,
+- [MVP v1.1](../../../../docs/product/gateproof-mvp-requirements.md) §§1–4,
   7–9, 11–13, 16–19, 21, 23–25 and 28 govern content, report semantics,
   session boundaries, accessibility and verification.
 - Track A owns Home, demo navigation, report presentation and their

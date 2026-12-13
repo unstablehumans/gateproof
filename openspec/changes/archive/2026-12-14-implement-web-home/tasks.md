@@ -43,3 +43,5 @@ red and green results. Use only fictional data.
 ## 6. After implementation merge
 
 - [ ] 6.1 Confirm the deployed SHA and URL from the existing Pages workflow. In fresh Playwright, verify published Home, both actions, direct demo reload, identification, filtering, evidence and static-only requests. Record the SHA, URL and outcome on the implementation PR. Await explicit user approval for archive.
+
+The user explicitly waived live GitHub Pages verification for W06 and authorized archival without it. Task 6.1 was skipped and remains unchecked.
