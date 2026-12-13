@@ -2,6 +2,9 @@ package engine_test
 
 import (
 	"context"
+	"errors"
+	"github.com/unstablehumans/gateproof/internal/execution"
+	"github.com/unstablehumans/gateproof/internal/language"
 	"testing"
 
 	"github.com/unstablehumans/gateproof/internal/catalog"
@@ -54,6 +57,69 @@ func TestStopSchedulingOnInterruption(t *testing.T) {
 			}
 			if tc.name == "scenario" && (len(got.Scenarios) != 1 || len(got.Scenarios[0].GateRuns) != 1 || got.Scenarios[0].Verdict != evaluator.VerdictTimeout) {
 				t.Fatal("incorrect partial scenario")
+			}
+		})
+	}
+}
+
+type failingRelease struct {
+	*fakeWorkspaceManager
+	failAt int
+	closed bool
+}
+
+func (m *failingRelease) Release(ctx context.Context, w *language.Workspace) error {
+	if err := m.fakeWorkspaceManager.Release(ctx, w); err != nil {
+		return err
+	}
+	if len(m.released) == m.failAt {
+		return errors.New("removal failed")
+	}
+	return nil
+}
+func (m *failingRelease) Close() error { m.closed = true; return nil }
+
+func TestCleanupPrecedesOnlyTerminalEvent(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		failAt              int
+		cancel, supervision bool
+		state               domain.AssessmentState
+		gates               int
+	}{
+		{"final release", 12, false, false, domain.StateFailed, 3},
+		{"gate release", 1, false, false, domain.StateFailed, 1},
+		{"interrupted release", 1, true, false, domain.StateCancelled, 1},
+		{"supervision", 0, false, true, domain.StateFailed, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _, runner, _, m := testPorts(t)
+			ctx, cancel := context.WithCancelCause(t.Context())
+			defer cancel(nil)
+			manager := &failingRelease{fakeWorkspaceManager: m, failAt: tc.failAt}
+			p.Workspaces = manager
+			if tc.cancel {
+				p.Gates = &cancellingRunner{cancelOnCall: 1, cancel: cancel, cause: context.Canceled}
+			}
+			if tc.supervision {
+				runner.baselineResults["one"] = gates.Result{Err: execution.ErrCleanup}
+			}
+			var terminal []domain.AssessmentState
+			p.Progress = engine.NewPublisher(observe(func(e engine.ProgressEvent) {
+				switch e.State {
+				case domain.StateCompleted, domain.StateCancelled, domain.StateTimeout, domain.StateFailed, domain.StateBaselineFailed:
+					if !manager.closed || len(m.released) != len(m.created) {
+						t.Error("terminal event before cleanup")
+					}
+					terminal = append(terminal, e.State)
+				}
+			}))
+			got := engine.Run(ctx, interruptibleAssessment(), p)
+			if len(terminal) != 1 || terminal[0] != tc.state || got.State != tc.state || !errors.Is(got.Err, execution.ErrCleanup) || len(got.Baseline) != tc.gates {
+				t.Fatalf("events=%v state=%v error=%v gates=%d", terminal, got.State, got.Err, len(got.Baseline))
+			}
+			if tc.cancel && !errors.Is(got.Err, context.Canceled) {
+				t.Error("lost cancellation")
 			}
 		})
 	}
