@@ -45,3 +45,9 @@
     flex: 1;
   }
 }
+
+.setup-notice {
+  flex: 1 1 18rem;
+  color: var(--color-secondary);
+  font-size: 0.75rem;
+}

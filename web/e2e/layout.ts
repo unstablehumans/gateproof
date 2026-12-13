@@ -5,7 +5,7 @@ export async function checkLayout(page: Page) {
     const problems: string[] = [];
     const elements = [
       ...document.querySelectorAll<HTMLElement>(
-        "nav a, button, select, h1, h2, h3, dt, dd, p, time, .report .status-label, li code, .analysis :is(label, caption, tbody th, td)",
+        "nav a, button, select, input, textarea, main label, h1, h2, h3, dt, dd, p, time, .report .status-label, li code, .analysis :is(label, caption, tbody th, td)",
       ),
     ];
     const boxes = elements.map((el) => el.getBoundingClientRect());
@@ -62,7 +62,7 @@ export async function checkContrast(page: Page) {
       document.querySelector("header") ?? document.body,
     ).backgroundColor;
     const targets = document.querySelectorAll(
-      "nav a, header button, header fieldset, .analysis select, .analysis button, .status-label, dd",
+      "nav a, header button, header fieldset, form input, form textarea, form button, main label:has(input[type=radio]), .analysis select, .analysis button, .status-label, dd",
     );
     for (const element of targets) {
       const style = getComputedStyle(element);

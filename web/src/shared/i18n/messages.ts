@@ -109,6 +109,31 @@ const en = {
   missed: "All relevant gates completed without finding the defect.",
   unknown: "Unknown",
   incomplete: "Incomplete coverage",
+  setupOpen: "Set up project",
+  setupTitle: "Git repository",
+  setupHint:
+    "Use a public or pre-approved private repository. The server manages read-only access. Leave credentials out of the URL.",
+  setupUrl: "Git URL",
+  setupInvalid:
+    "Enter an HTTPS Git URL without credentials, a query or a fragment.",
+  setupRef: "Git ref (optional)",
+  setupRefHint: "Branch, tag or commit SHA",
+  setupInspect: "Inspect project",
+  setupPending: "Inspecting repository…",
+  setupSuccess: "Inspection complete.",
+  setupBadRequest: "Check the repository URL and Git ref and try again.",
+  setupDenied: "Access denied. Choose an approved repository and ref.",
+  setupUnsupported: "Unsupported language",
+  setupUnavailable: "Service unavailable. Try again later.",
+  setupFailure: "Could not inspect the repository. Try again.",
+  setupExpired:
+    "Session unavailable. Enter the source again to start a new session.",
+  setupTargets: "Select one target",
+  setupCommit: "Commit SHA",
+  setupFound: ".gateproof.yaml found",
+  setupMissing: ".gateproof.yaml not found",
+  setupDuplicate: "Duplicate target ID",
+  setupNoTargets: "No targets found.",
 };
 
 const ru: typeof en = {
@@ -222,6 +247,31 @@ const ru: typeof en = {
     "Все применимые проверки завершились, и ни одна не обнаружила дефект.",
   unknown: "Неизвестно",
   incomplete: "Неполное покрытие",
+  setupOpen: "Настроить проект",
+  setupTitle: "Git-репозиторий",
+  setupHint:
+    "Укажите публичный или заранее разрешённый приватный репозиторий. Сервер обеспечивает доступ только для чтения. Не указывайте учётные данные в URL.",
+  setupUrl: "URL Git-репозитория",
+  setupInvalid:
+    "Введите HTTPS-адрес Git без учётных данных, параметров и фрагмента.",
+  setupRef: "Git ref (необязательно)",
+  setupRefHint: "Ветка, тег или SHA коммита",
+  setupInspect: "Проверить проект",
+  setupPending: "Проверяем репозиторий…",
+  setupSuccess: "Репозиторий проверен.",
+  setupBadRequest: "Проверьте URL и Git ref и повторите попытку.",
+  setupDenied: "Доступ запрещён. Укажите разрешённый репозиторий и ревизию.",
+  setupUnsupported: "Язык не поддерживается",
+  setupUnavailable: "Сервис недоступен. Повторите попытку позже.",
+  setupFailure: "Не удалось проверить репозиторий. Повторите попытку.",
+  setupExpired:
+    "Сессия недоступна. Укажите источник заново, чтобы начать новую сессию.",
+  setupTargets: "Выберите один объект оценки",
+  setupCommit: "SHA коммита",
+  setupFound: ".gateproof.yaml найден",
+  setupMissing: ".gateproof.yaml не найден",
+  setupDuplicate: "ID объекта повторяется",
+  setupNoTargets: "Объекты оценки не найдены.",
 };
 
 export const messages = { en, ru };

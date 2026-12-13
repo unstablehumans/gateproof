@@ -34,9 +34,13 @@ export async function verifySite(page: Page, base: string, revision: string) {
   await expect(
     page.getByRole("main").getByText("No active assessment"),
   ).toBeVisible();
-  await page
-    .getByRole("combobox", { name: "Screen and state" })
-    .selectOption("mixed");
+  const picker = page.getByRole("combobox", { name: "Screen and state" });
+  await picker.selectOption("project");
+  await page.getByRole("button", { name: "Inspect project" }).click();
+  const worker = page.getByRole("radio", { name: /^worker/ });
+  await worker.check();
+  await expect(worker).toBeChecked();
+  await picker.selectOption("mixed");
   const matrix = page.getByRole("table", { name: "Scenario × Gate" });
   await expect(matrix.getByText("REL-002")).toBeVisible();
   await page.reload();

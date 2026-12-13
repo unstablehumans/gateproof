@@ -11,12 +11,17 @@ import {
   useLocation,
 } from "react-router";
 import { ReportRoute, type ReportTransport } from "../report/ReportRoute";
+import { Assessment } from "../setup/Assessment";
 import { Panel } from "../shared/ui/Panel";
 import { Status } from "../shared/ui/Status";
 import { LanguageProvider, Preferences } from "./Preferences";
 import { paths } from "./paths";
 
-type AppProps = { tools?: ReactNode; transport?: ReportTransport | undefined };
+type AppProps = {
+  assessment?: ReactNode;
+  tools?: ReactNode;
+  transport?: ReportTransport | undefined;
+};
 
 function Home() {
   const { t } = useTranslation();
@@ -46,24 +51,9 @@ function Home() {
   );
 }
 
-function Assessment() {
+function Shell({ assessment, tools, transport }: AppProps) {
   const { t } = useTranslation();
-  return (
-    <>
-      <h1>{t("assessment")}</h1>
-      <Panel>
-        <div className="grid justify-items-center gap-3 py-10 text-secondary">
-          <ScanLine size={30} aria-hidden="true" />
-          <p>{t("empty")}</p>
-        </div>
-      </Panel>
-    </>
-  );
-}
-
-function Shell({ tools, transport }: AppProps) {
-  const { t } = useTranslation();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const main = useRef<HTMLElement>(null);
   const previous = useRef(pathname);
 
@@ -76,7 +66,7 @@ function Shell({ tools, transport }: AppProps) {
     <>
       <header className="border-b border-line bg-panel">
         <Link
-          to="#main"
+          to={{ search, hash: "#main" }}
           replace
           className="skip"
           onClick={() => main.current?.focus()}
@@ -126,7 +116,10 @@ function Shell({ tools, transport }: AppProps) {
         >
           <Routes>
             <Route path={paths.home} element={<Home />} />
-            <Route path={paths.assessment} element={<Assessment />} />
+            <Route
+              path={paths.assessment}
+              element={assessment ?? <Assessment key={pathname + search} />}
+            />
             <Route
               path={paths.report}
               element={<ReportRoute transport={transport} />}

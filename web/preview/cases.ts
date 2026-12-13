@@ -1,5 +1,5 @@
 // Build-time only. W04 reads examples from disk, never from the browser.
-import { catalog, reportFor } from "../mock/fixtures.ts";
+import { capabilities, catalog, inspect, reportFor } from "../mock/fixtures.ts";
 import { paths } from "../src/app/paths.ts";
 import { matches, type Wire } from "../src/shared/api/validate.ts";
 
@@ -11,6 +11,11 @@ export type Case = {
   path: string;
   id?: string;
   report?: Report;
+  setup?: {
+    source: Wire["Source"];
+    capabilities: Wire["Capabilities"];
+    inspection?: Wire["Inspection"];
+  };
   state?: Wire["State"];
   baseline?: Report["baseline"];
 };
@@ -199,6 +204,29 @@ function entry(
   if (item.report) item.report = { ...item.report, assessment_id: id };
   return item;
 }
+const repository = "https://git.example.test/team/sample.git";
+const missingConfig = "https://git.example.test/team/empty.git";
+const sampleProject = inspect(repository);
+if (!sampleProject) throw Error("Missing sample project");
+function project(
+  key: string,
+  en: string,
+  ru: string,
+  inspection?: Wire["Inspection"],
+  url = repository,
+): Case {
+  return {
+    key,
+    en,
+    ru,
+    path: `${paths.assessment}?case=${key}`,
+    setup: {
+      source: { url, ref: "main" },
+      capabilities,
+      ...(inspection && { inspection }),
+    },
+  };
+}
 export const cases: Case[] = [
   { key: "home", en: "Home", ru: "Главная", path: paths.home },
   {
@@ -207,6 +235,44 @@ export const cases: Case[] = [
     ru: "Нет активной оценки",
     path: paths.assessment,
   },
+  project("project", "Project targets", "Объекты оценки", sampleProject),
+  project(
+    "project-invalid",
+    "Invalid URL",
+    "Неверный URL",
+    undefined,
+    "http://git.example.test/sample",
+  ),
+  project("project-loading", "Inspecting project", "Проверка проекта"),
+  project(
+    "project-missing",
+    "No configuration",
+    "Нет конфигурации",
+    inspect(missingConfig),
+    missingConfig,
+  ),
+  project("project-empty", "No targets", "Нет объектов", {
+    ...sampleProject,
+    targets: [],
+  }),
+  project("project-mixed", "Ambiguous targets", "Повтор ID", {
+    ...sampleProject,
+    targets: [
+      ...sampleProject.targets,
+      { id: "api", language: "go", path: "other/api" },
+      {
+        id: "external",
+        language: "unknown",
+        path: "modules/long-component-name-for-responsive-layout-verification/worker",
+      },
+    ],
+  }),
+  project("project-bad", "Invalid source", "Ошибка источника"),
+  project("project-language", "Unsupported language", "Неизвестный язык"),
+  project("project-denied", "Source denied", "Доступ запрещён"),
+  project("project-expired", "Setup session lost", "Сессия прервана"),
+  project("project-unavailable", "Service unavailable", "Сервис недоступен"),
+  project("project-error", "Inspection failed", "Сбой проверки"),
   entry(1, "mixed", "Incomplete report", "Неполный отчёт", { report: mixed }),
   entry(2, "complete", "Complete report", "Полный отчёт", { report: complete }),
   entry(16, "blocked", "No escapes", "Все заблокированы", { report: blocked }),
@@ -266,7 +332,7 @@ export function validateCases(
 ) {
   const keys = new Set<string>();
   const destinations = new Set<string>();
-  for (const { key, path, en, ru, id, report } of items) {
+  for (const { key, path, en, ru, id, report, setup } of items) {
     if (
       !key ||
       !en.trim() ||
@@ -275,7 +341,18 @@ export function validateCases(
       destinations.has(path)
     )
       throw new Error("Invalid preview case");
-    if (
+    if (setup) {
+      if (
+        id ||
+        report ||
+        path !== `${paths.assessment}?case=${key}` ||
+        !/^[a-z-]+$/.test(key) ||
+        matches("Source", setup.source) === (key === "project-invalid") ||
+        !matches("Capabilities", setup.capabilities) ||
+        (setup.inspection && !matches("Inspection", setup.inspection))
+      )
+        throw Error("Invalid setup fixture");
+    } else if (
       id
         ? !matches("Id", id) || path !== paths.report.replace(":id", id)
         : path.includes(":") || !routes.includes(path)
