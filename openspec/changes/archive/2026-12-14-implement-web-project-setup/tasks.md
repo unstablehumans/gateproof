@@ -34,8 +34,8 @@ and rerun affected checks. Use synthetic data only.
 - [x] 4.1 Run Playwright on the application and Preview across EN/RU × dark/light × 320/1280 CSS pixels. Verify keyboard interaction, focus, accessible names, axe, contrast, long labels, full SHA wrapping, overlap and overflow.
 - [x] 4.2 Open and visually inspect actual screenshots across that matrix including editing, errors, loading, target selection, empty and expired states. Fix defects, repeat affected inspections and attach representative evidence to the implementation PR.
 - [x] 4.3 Obtain independent review from another agent who did not implement W07a. Check scope, session lifecycle, security, selection, Preview isolation and compatibility with Track A. Address findings, rerun affected checks and inspections, and record review outcomes.
-- [ ] 4.4 Run frozen install, `pnpm api:check`, `pnpm check`, `pnpm typecheck`, `pnpm test`, both builds and `pnpm test:e2e`. Verify the Preview artifact, strict OpenSpec validation, Gitleaks, whitespace, CI and unchanged Phase 2 and API contracts.
+- [x] 4.4 Run frozen install, `pnpm api:check`, `pnpm check`, `pnpm typecheck`, `pnpm test`, both builds and `pnpm test:e2e`. Verify the Preview artifact, strict OpenSpec validation, Gitleaks, whitespace, CI and unchanged Phase 2 and API contracts.
 
 ## 5. After implementation merge
 
-- [ ] 5.1 Confirm automatic Pages publication of the merged revision. Check the live URL in a fresh Playwright browser, including setup, target selection, direct reload, report navigation and static-only requests. Record the URL, revision and outcome before requesting archive approval.
+- [x] 5.1 Confirm automatic Pages publication of the merged revision. Check the live URL in a fresh Playwright browser, including setup, target selection, direct reload, report navigation and static-only requests. Record the URL, revision and outcome before requesting archive approval.

@@ -81,7 +81,7 @@ Start W05c after W05b is archived and W06 after W05c is archived.
 Start W07a after W02 and W04 are archived. W07b follows archived W07a
 and W07c follows archived W07b.
 
-- [ ] W07a. `implement-web-project-setup` — Git URL, ref, resolved revision and single target selection.
+- [x] W07a. `implement-web-project-setup` — Git URL, ref, resolved revision and single target selection.
 - [ ] W07b. `implement-web-configuration-editor` — repository YAML, upload, template, editing and validation diagnostics.
 - [ ] W07c. `implement-web-scenario-selection` — catalog, profiles, categories, scenario selection and configuration review.
 
@@ -98,6 +98,7 @@ W-P followed W05a in the Phase 4A track, before W05b. The
 [UI Preview](https://unstablehumans.github.io/gateproof/) uses the W02 design system, W04 synthetic
 cases and W05a–W05b report views. Product changes have no dependency on W-P.
 W06 retains ownership of the in-product Demo Report.
+W07a adds project setup with read-only synthetic examples.
 
 Plan Preview coverage as a task in each Phase 4A change. Include new screens,
 states and tests in the same implementation PR using the product components
