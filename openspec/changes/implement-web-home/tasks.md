@@ -36,9 +36,9 @@ red and green results. Use only fictional data.
 ## 5. Before implementation completion
 
 - [x] 5.1 Run Playwright on application and Preview at 320 and 1280 CSS pixels in EN/RU and both themes. Check keyboard operation, skip link, focus, accessible names, axe, contrast, overflow, wrapping and overlap.
-- [ ] 5.2 Open and visually inspect actual screenshots across the matrix, including Home actions, direct demo entry, filtered, expanded and no-match states. Fix defects, reinspect and attach representative evidence to the implementation PR.
-- [ ] 5.3 Obtain independent review from another agent who did not implement W06. Check content accuracy, scope, shared presentation, session isolation and production output. Address findings with tests, rerun affected checks and visual inspection and record the second review and limitations.
-- [ ] 5.4 Check compatibility with current main and Track B. Run the frozen Web install, API check, lint, typecheck, unit and integration tests, production and Preview builds, E2E and revision-specific artifact verification. Check strict OpenSpec, Gitleaks, whitespace, scope and CI.
+- [x] 5.2 Open and visually inspect actual screenshots across the matrix, including Home actions, direct demo entry, filtered, expanded and no-match states. Fix defects, reinspect and attach representative evidence to the implementation PR.
+- [x] 5.3 Obtain independent review from another agent who did not implement W06. Check content accuracy, scope, shared presentation, session isolation and production output. Address findings with tests, rerun affected checks and visual inspection and record the second review and limitations.
+- [x] 5.4 Check compatibility with current main and Track B. Run the frozen Web install, API check, lint, typecheck, unit and integration tests, production and Preview builds, E2E and revision-specific artifact verification. Check strict OpenSpec, Gitleaks, whitespace, scope and CI.
 
 ## 6. After implementation merge
 
