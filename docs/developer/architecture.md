@@ -283,3 +283,24 @@ direct child, verifies group shutdown and closes pipes. A five-second
 cleanup window bounds the wait. Cleanup failures stop the assessment.
 Deliberately detached processes and disk or network policies are outside
 this trusted execution model. Unsupported hosts fail before launch.
+
+## Offline Go toolchain checks
+
+The Go module requests a local `go version` probe through the same executor
+as gates. The verified version must meet the manifest minimum. The
+`toolchain` suggestion remains separate. Internal requests set
+`GOTOOLCHAIN=local`, `GOWORK=off`, `GOENV=off`, `GOPROXY=off` and
+`GOSUMDB=off` and use private disposable copies and caches.
+
+Validation uses `go test -mod=readonly -c -vet=off -o /dev/null ./...`
+from the selected module. A captured vendor tree selects `-mod=vendor`.
+Test sources compile without running test bodies or vet. Supply required
+dependencies in the captured vendor tree or through contained local
+replacements. Missing dependencies and external replacements fail the
+check. The executor does not import the host module cache.
+
+Only complete, classifiable compiler diagnostics count as validation
+issues. Paths are resolved relative to the selected module and mapped
+back to project-relative files before checking mutation membership.
+Unknown failures and interrupted commands are check errors. These
+operations contribute no gate results or detection evidence.

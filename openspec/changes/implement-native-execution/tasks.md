@@ -33,7 +33,7 @@ For each behavior below, start with a failing test, implement the smallest chang
 - [x] 4.2 Implement offline compilation of the selected target in a disposable copy. Use real local Go fixtures to verify test files compile, test bodies never run and no artifacts reach gate inputs.
 - [x] 4.3 Enforce local dependency and toolchain settings. Test vendored inputs, missing dependencies and escaping replacements without network requests or ambient cache writes.
 - [x] 4.4 Resolve compiler diagnostics to workspace-relative files. Test nested modules, mixed mutation and unrelated errors, unrecognized failures, incomplete output and cancellation against the Go validation contract.
-- [ ] 4.5 Document the supported offline inputs and failure modes in the architecture notes. Rerun the Go and synthetic language contract tests to verify module independence.
+- [x] 4.5 Document the supported offline inputs and failure modes in the architecture notes. Rerun the Go and synthetic language contract tests to verify module independence.
 
 ## 5. Assessment integration
 
