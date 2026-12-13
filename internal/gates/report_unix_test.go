@@ -51,3 +51,28 @@ func TestNewReportIdentity(t *testing.T) {
 		})
 	}
 }
+
+func TestReportAfterRootSubstitution(t *testing.T) {
+	w := testWorkspace(t)
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "report"), []byte("synthetic"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ex := &recordingExecutor{run: func(execution.Request) execution.Outcome {
+		if err := os.Rename(w.Root(), filepath.Join(t.TempDir(), "old")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, w.Root()); err != nil {
+			t.Fatal(err)
+		}
+		return execution.Outcome{}
+	}}
+	a := &recordingAdapter{}
+	registry, _ := gates.NewRegistry(a)
+	g := testGate(".")
+	g.Findings = gates.FindingsSource{File: "report"}
+	result, err := (gates.Runner{Executor: ex, Adapters: registry}).RunGate(t.Context(), g, w)
+	if err != nil || result.Completed() || a.stdout != "" {
+		t.Fatal("read report from a replaced root")
+	}
+}

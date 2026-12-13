@@ -16,6 +16,11 @@ func workingDirectory(r execution.Request) (string, error) {
 	if r.Workspace == nil {
 		return "", execution.ErrDenied
 	}
+	root, err := r.Workspace.OpenRoot()
+	if err != nil {
+		return "", execution.ErrDenied
+	}
+	defer func() { _ = root.Close() }()
 	dir := r.Workspace.Root()
 	if r.Scope == "" || r.Scope == "." {
 		return dir, nil

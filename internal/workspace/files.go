@@ -16,7 +16,7 @@ func Files(ctx context.Context, w *language.Workspace) (map[string][]byte, error
 	if w == nil {
 		return nil, fmt.Errorf("workspace: nil workspace")
 	}
-	root, err := os.OpenRoot(w.Root())
+	root, err := w.OpenRoot()
 	if err != nil {
 		return nil, err
 	}
@@ -32,22 +32,11 @@ func Files(ctx context.Context, w *language.Workspace) (map[string][]byte, error
 		if entry.IsDir() {
 			return nil
 		}
-		info, err := root.Lstat(name)
-		if err != nil {
-			return err
-		}
-		if !info.Mode().IsRegular() {
-			return fmt.Errorf("workspace: unsupported entry %q", name)
-		}
-		f, err := root.Open(name)
+		f, err := OpenRegular(root, name)
 		if err != nil {
 			return err
 		}
 		defer func() { _ = f.Close() }()
-		opened, err := f.Stat()
-		if err != nil || !os.SameFile(info, opened) {
-			return fmt.Errorf("workspace: changed entry")
-		}
 		data, err := io.ReadAll(f)
 		if err != nil {
 			return err
@@ -59,4 +48,26 @@ func Files(ctx context.Context, w *language.Workspace) (map[string][]byte, error
 		return nil, err
 	}
 	return files, nil
+}
+
+// OpenRegular opens a single-link regular file without following a
+// substituted final symlink or blocking on a substituted named pipe.
+func OpenRegular(root *os.Root, name string) (*os.File, error) {
+	info, err := root.Lstat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || hasMultipleLinks(info) {
+		return nil, fs.ErrInvalid
+	}
+	f, err := root.OpenFile(name, os.O_RDONLY|readFlags, 0)
+	if err != nil {
+		return nil, err
+	}
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(info, opened) || !opened.Mode().IsRegular() || hasMultipleLinks(opened) {
+		_ = f.Close()
+		return nil, fs.ErrInvalid
+	}
+	return f, nil
 }

@@ -7,7 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"math"
-	"os"
+
 	"path/filepath"
 
 	"strings"
@@ -15,6 +15,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/language"
+	copies "github.com/unstablehumans/gateproof/internal/workspace"
 )
 
 // Runner executes a configured gate through the shared supervised executor
@@ -199,7 +200,7 @@ func gateOutputPath(scope, file string) (string, error) {
 }
 
 func rejectLinks(workspace *language.Workspace, path string) error {
-	root, err := os.OpenRoot(workspace.Root())
+	root, err := workspace.OpenRoot()
 	if err != nil {
 		return err
 	}
@@ -232,33 +233,19 @@ func readNewReport(workspace *language.Workspace, path string, limit int64) ([]b
 	if err := rejectLinks(workspace, path); err != nil {
 		return nil, err
 	}
-	root, err := os.OpenRoot(workspace.Root())
+	root, err := workspace.OpenRoot()
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = root.Close() }()
-	info, err := root.Lstat(path)
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fs.ErrInvalid
-	}
 	if limit < 0 {
 		return nil, execution.ErrOverflow
 	}
-	f, err := root.Open(path)
+	f, err := copies.OpenRegular(root, path)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	openedInfo, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !os.SameFile(info, openedInfo) || !openedInfo.Mode().IsRegular() || hasMultipleLinks(openedInfo) {
-		return nil, fs.ErrInvalid
-	}
 	probe := limit
 	if limit < math.MaxInt64 {
 		probe++

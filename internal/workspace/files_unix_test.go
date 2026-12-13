@@ -30,3 +30,24 @@ func TestEntryBoundaries(t *testing.T) {
 		t.Fatal("accepted named pipe")
 	}
 }
+
+func TestCopyRejectsExternalHardLink(t *testing.T) {
+	m, err := New(t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := m.Create(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "external")
+	if err := os.WriteFile(outside, []byte("synthetic"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(outside, filepath.Join(w.Root(), "alias")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Files(t.Context(), w); err == nil {
+		t.Fatal("snapshot read an external hard link")
+	}
+}
