@@ -19,10 +19,10 @@ controlled fixtures and synthetic credentials.
 ## 3. First scenarios
 
 - [x] 3.1 Add CRYPTO-001 with its Go implementation, bilingual description and recommendations, applicability, evidence specification and `Tests` references. Golden-test rendered determinism, add-only application, unconditional applicability, and evidence matching against recorded golangci-lint text output.
-- [ ] 3.2 Add TLS-001 the same way. Verify the injected file compiles against a real local Go toolchain, produces no unrelated diagnostics, and matches evidence via rule and message predicates.
-- [ ] 3.3 Add INJ-002 the same way. Verify evidence matching and that a `go vet`-only configuration yields an honest MISS.
-- [ ] 3.4 Add REL-001 the same way. Verify evidence matching on the `errcheck` rule with a message-only fallback and no unrelated diagnostics.
-- [ ] 3.5 Add QLT-001 the same way. Verify the statement-after-return defect compiles, is reported by `go vet` output as `unreachable code`, and matches the message predicate.
+- [x] 3.2 Add TLS-001 the same way. Verify the injected file compiles against a real local Go toolchain, produces no unrelated diagnostics, and matches evidence via rule and message predicates.
+- [x] 3.3 Add INJ-002 the same way. Verify evidence matching and that a `go vet`-only configuration yields an honest MISS.
+- [x] 3.4 Add REL-001 the same way. Verify evidence matching on the `errcheck` rule with a message-only fallback and no unrelated diagnostics.
+- [x] 3.5 Add QLT-001 the same way. Verify the statement-after-return defect compiles, is reported by `go vet` output as `unreachable code`, and matches the message predicate.
 - [x] 3.6 Add the embedded catalog loading of all five scenarios and verify the whole set validates, queries deterministically, and the architecture import-boundary tests still pass without core package changes.
 
 ## 4. Report model
@@ -51,7 +51,7 @@ controlled fixtures and synthetic credentials.
 
 ## 8. End-to-end verification
 
-- [ ] 8.1 Add the engine integration test with the text adapter and a real `go vet` gate on a fixture module: clean baseline, QLT-001 BLOCKED with evidence, CRYPTO-001 MISSED, and independent per-gate copies.
+- [x] 8.1 Add the engine integration test with the text adapter and a real `go vet` gate on a fixture module: clean baseline, QLT-001 BLOCKED with evidence, CRYPTO-001 MISSED, and independent per-gate copies.
 - [ ] 8.2 Add the command-level end-to-end test running scan against a fixture directory with `.gateproof.yaml`: stdout report in both formats, progress only on stderr, exit codes 0 and 1 (threshold), and the original project untouched.
 - [ ] 8.3 Add the optional golangci-lint integration test resolving the pinned binary, skipping when absent: a gosec-enabled fixture detects CRYPTO-001 with evidence, and a default-configuration fixture reports an honest MISS.
 
