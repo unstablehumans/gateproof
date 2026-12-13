@@ -67,7 +67,7 @@ Present caller-supplied values independently, as in this component example.
 <Panel>
   <TechnicalLabel>TLS-001</TechnicalLabel>
   <Status value="DETECTED" severity="critical" incomplete />
-</Panel>
+</Panel>;
 ```
 
 The client preserves the supplied verdict even when coverage is incomplete.
