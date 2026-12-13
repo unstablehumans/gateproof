@@ -1,0 +1,26 @@
+version: 1
+locale: en
+gates:
+  - name: golangci-lint
+    executable: golangci-lint
+    args: ["run"]
+    scope: .
+    adapter: text
+    timeout: 300s
+    findings: stdout
+    success: {exit_codes: [0]}
+    blocking: {exit_codes: [1]}
+  - name: go vet
+    executable: go
+    args: ["vet", "./..."]
+    scope: .
+    adapter: text
+    timeout: 300s
+    findings: stderr
+    success: {exit_codes: [0]}
+    blocking: {exit_codes: [1]}
+selection:
+  profile: standard
+limits:
+  timeout: 20m
+  output_bytes: 10485760
