@@ -7,14 +7,24 @@ targets:
     gates:
       - name: unit
         executable: go
-        args: [test, "./..."]
+        args: [test, "-json", "./..."]
         scope: "."
         adapter: go-test
         findings: stdout
         timeout: 2m
         success: {exit_codes: [0]}
         blocking: {exit_codes: [1]}
-gates: []
+gates:
+  - name: custom-scan
+    executable: custom-scan
+    args: [scan]
+    scope: "."
+    adapter: pattern
+    pattern: '(?P<file>[^:]+):(?P<line>[0-9]+): (?P<rule>[A-Z]+-[0-9]+): (?P<message>.*)'
+    findings: stdout
+    timeout: 2m
+    success: {exit_codes: [0]}
+    blocking: {exit_codes: [1]}
 selection:
   profile: standard
   include: {categories: [], ids: []}

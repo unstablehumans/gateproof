@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/unstablehumans/gateproof/internal/catalog"
@@ -228,6 +229,9 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 		return fail(err)
 	}
 	result.Target = target
+	// Gate copies executed for the selected target carry its module path
+	// as runtime metadata so package-relative tool locations resolve.
+	assessment.Gates = withModuleMetadata(assessment.Gates, target)
 
 	if err := transitionTo(machine, ports, domain.StateBaseline); err != nil {
 		return fail(err)
@@ -372,6 +376,22 @@ func runScenario(
 	// selected target's root before matching findings.
 	run.Verdict = evaluator.DetermineVerdict(scenario.AnchoredEvidence(target.Path), run.GateRuns)
 	return run
+}
+
+// withModuleMetadata returns gate copies carrying the selected target's
+// module path as runtime metadata. Gate definitions without a module path
+// pass through unchanged: the go-test adapter falls back to scope
+// joining.
+func withModuleMetadata(gateDefs []gates.Gate, target language.Target) []gates.Gate {
+	module := target.Metadata["module"]
+	if module == "" {
+		return gateDefs
+	}
+	enriched := slices.Clone(gateDefs)
+	for i := range enriched {
+		enriched[i].Module = module
+	}
+	return enriched
 }
 
 // runGates runs every configured gate on its own snapshot of the base

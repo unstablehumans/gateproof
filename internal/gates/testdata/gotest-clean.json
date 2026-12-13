@@ -1,0 +1,8 @@
+{"Time":"2026-12-14T01:47:05.21676227+03:00","Action":"start","Package":"example.com/mod/cleanpkg"}
+{"Time":"2026-12-14T01:47:05.216805357+03:00","Action":"run","Package":"example.com/mod/cleanpkg","Test":"TestAdd"}
+{"Time":"2026-12-14T01:47:05.216807686+03:00","Action":"output","Package":"example.com/mod/cleanpkg","Test":"TestAdd","Output":"=== RUN   TestAdd\n"}
+{"Time":"2026-12-14T01:47:05.216813058+03:00","Action":"output","Package":"example.com/mod/cleanpkg","Test":"TestAdd","Output":"--- PASS: TestAdd (0.00s)\n"}
+{"Time":"2026-12-14T01:47:05.216814991+03:00","Action":"pass","Package":"example.com/mod/cleanpkg","Test":"TestAdd","Elapsed":0}
+{"Time":"2026-12-14T01:47:05.216818043+03:00","Action":"output","Package":"example.com/mod/cleanpkg","Output":"PASS\n"}
+{"Time":"2026-12-14T01:47:05.21681964+03:00","Action":"output","Package":"example.com/mod/cleanpkg","Output":"ok  \texample.com/mod/cleanpkg\t(cached)\n"}
+{"Time":"2026-12-14T01:47:05.216831096+03:00","Action":"pass","Package":"example.com/mod/cleanpkg","Elapsed":0}
