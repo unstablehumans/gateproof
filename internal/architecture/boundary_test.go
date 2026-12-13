@@ -22,6 +22,7 @@ const (
 
 	nativePath = modulePath + "/internal/execution/native"
 	appPath    = modulePath + "/internal/app"
+	cliPath    = modulePath + "/cmd/gateproof"
 
 	golangModulePath   = modulePath + "/internal/language/golang"
 	testlangModulePath = modulePath + "/internal/language/testlang"
@@ -35,12 +36,17 @@ type packageInfo struct {
 	Deps       []string
 }
 
-// TestImportBoundaries asserts two boundaries over the whole module:
+// TestImportBoundaries asserts the boundaries over the whole module:
 //
-//  1. no package except the composition root (internal/app) imports a
-//     concrete language module (golang, testlang); and
-//  2. only the native executor imports os/exec directly. Composition
-//     may reach it transitively through the executor.
+//  1. only the native executor imports os/exec directly; composition may
+//     reach it transitively through the executor;
+//  2. only the composition root (internal/app) imports concrete language
+//     modules;
+//  3. core engine packages never reach process execution or concrete
+//     modules even transitively. The cmd entrypoint is the one exempted
+//     consumer: the binary depends on the composition root and therefore
+//     on its transitive dependencies, but never on os/exec or a concrete
+//     language module directly.
 //
 // The boundaries are enforced with go list -deps data, not convention.
 func TestImportBoundaries(t *testing.T) {
@@ -58,10 +64,10 @@ func TestImportBoundaries(t *testing.T) {
 	}
 
 	for _, pkg := range packages {
-		if !processImportsAllowed(pkg) {
-			t.Errorf("process execution outside native boundary in %s", pkg.ImportPath)
+		if pkg.ImportPath != nativePath && slices.Contains(pkg.Imports, "os/exec") {
+			t.Errorf("direct os/exec import outside native boundary in %s", pkg.ImportPath)
 		}
-		for _, dep := range pkg.Deps {
+		for _, dep := range pkg.Imports {
 			if concreteModules[dep] && pkg.ImportPath != appPath {
 				t.Errorf(
 					"package %s imports concrete language module %s; only %s may",
@@ -70,6 +76,21 @@ func TestImportBoundaries(t *testing.T) {
 					appPath,
 				)
 			}
+		}
+		if pkg.ImportPath == appPath || pkg.ImportPath == cliPath || pkg.ImportPath == nativePath {
+			continue
+		}
+		for _, dep := range pkg.Deps {
+			if concreteModules[dep] {
+				t.Errorf(
+					"package %s transitively imports concrete language module %s",
+					pkg.ImportPath,
+					dep,
+				)
+			}
+		}
+		if slices.Contains(pkg.Deps, "os/exec") {
+			t.Errorf("transitive process execution outside native boundary in %s", pkg.ImportPath)
 		}
 	}
 }
@@ -137,26 +158,59 @@ func listPackages(t *testing.T) []packageInfo {
 
 func TestProcessImportBoundary(t *testing.T) {
 	for _, tc := range []struct {
-		path            string
-		direct, allowed bool
+		path    string
+		direct  bool
+		core    bool
+		wantErr bool
 	}{
-		{nativePath, true, true}, {appPath, false, true}, {appPath, true, false},
-		{golangModulePath, false, false}, {testlangModulePath, true, false},
-		{modulePath + "/internal/gates", true, false}, {modulePath + "/internal/engine", false, false},
+		{path: nativePath, direct: true},
+		{path: appPath, core: true},
+		{path: appPath, direct: true, wantErr: true},
+		{path: cliPath, core: true},
+		{path: cliPath, direct: true, wantErr: true},
+		{path: golangModulePath, core: true, wantErr: true},
+		{path: testlangModulePath, direct: true, wantErr: true},
+		{path: modulePath + "/internal/engine", core: true, wantErr: true},
+		{path: modulePath + "/internal/gates", direct: true, wantErr: true},
 	} {
 		p := packageInfo{ImportPath: tc.path, Deps: []string{"os/exec"}}
 		if tc.direct {
 			p.Imports = p.Deps
 		}
-		if processImportsAllowed(p) != tc.allowed {
-			t.Errorf("process imports for %s (direct=%v)", tc.path, tc.direct)
+		if tc.core {
+			p.Deps = append(p.Deps, golangModulePath)
+		}
+		if boundaryViolated(p, concreteModulePaths()) == !tc.wantErr {
+			t.Errorf("boundary check for %s (direct=%v core=%v) = %v, want violation %v",
+				tc.path, tc.direct, tc.core, !tc.wantErr, tc.wantErr)
 		}
 	}
 }
 
-func processImportsAllowed(p packageInfo) bool {
-	if p.ImportPath == nativePath {
+// concreteModulePaths lists the concrete language module paths for the
+// unit-level table test.
+func concreteModulePaths() map[string]bool {
+	return map[string]bool{golangModulePath: true, testlangModulePath: true}
+}
+
+// boundaryViolated mirrors one iteration of the whole-module boundary
+// check for a single package.
+func boundaryViolated(p packageInfo, concreteModules map[string]bool) bool {
+	if p.ImportPath != nativePath && slices.Contains(p.Imports, "os/exec") {
 		return true
 	}
-	return !slices.Contains(p.Imports, "os/exec") && (p.ImportPath == appPath || !slices.Contains(p.Deps, "os/exec"))
+	for _, dep := range p.Imports {
+		if concreteModules[dep] && p.ImportPath != appPath {
+			return true
+		}
+	}
+	if p.ImportPath == appPath || p.ImportPath == cliPath || p.ImportPath == nativePath {
+		return false
+	}
+	for _, dep := range p.Deps {
+		if concreteModules[dep] {
+			return true
+		}
+	}
+	return slices.Contains(p.Deps, "os/exec")
 }
