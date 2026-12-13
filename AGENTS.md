@@ -41,6 +41,7 @@ All product functionality must be implemented through OpenSpec changes.
 
 ## Quality
 
+- Follow test-driven development: write a failing test first, then implement until it passes.
 - Implement automated tests alongside functionality.
 - Run relevant quality gates before completing tasks.
 - Do not disable checks to make tests pass.
