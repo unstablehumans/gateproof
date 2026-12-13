@@ -40,4 +40,4 @@ Use synthetic inputs throughout.
 
 ## 5. After implementation merge
 
-- [ ] 5.1 Confirm the published revision and public URL through the existing Pages workflow. In fresh Playwright, verify the live synthetic report, details and JSON download with no backend traffic. Record the SHA, URL and outcome on the implementation PR. Await explicit user approval for archive.
+- [x] 5.1 Confirm the published revision and public URL through the existing Pages workflow. In fresh Playwright, verify the live synthetic report, details and JSON download with no backend traffic. Record the SHA, URL and outcome on the implementation PR. Await explicit user approval for archive.
