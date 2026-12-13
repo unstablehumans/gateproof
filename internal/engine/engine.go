@@ -73,6 +73,9 @@ type Ports struct {
 	Detector      Detector
 	Applicability ApplicabilityEvaluator
 	Mutator       Mutator
+	// Progress receives typed progress events. The zero value discards
+	// events.
+	Progress Publisher
 }
 
 // Assessment is the input for one assessment run.
@@ -134,7 +137,7 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 		return result
 	}
 
-	if err := machine.TransitionTo(domain.StatePreparing); err != nil {
+	if err := transitionTo(machine, ports, domain.StatePreparing); err != nil {
 		return fail(err)
 	}
 	if err := checkContext(ctx, machine, &result); err != nil {
@@ -161,23 +164,23 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 	}
 	result.Target = target
 
-	if err := machine.TransitionTo(domain.StateBaseline); err != nil {
+	if err := transitionTo(machine, ports, domain.StateBaseline); err != nil {
 		return fail(err)
 	}
 	if err := checkContext(ctx, machine, &result); err != nil {
 		return result
 	}
 
-	result.Baseline = runGates(ctx, ports, assessment.Gates, baselineWorkspace, nil)
+	result.Baseline = runGates(ctx, ports, assessment.Gates, baselineWorkspace, nil, "")
 	if !baselineSucceeded(assessment.Gates, result.Baseline) {
-		if err := machine.TransitionTo(domain.StateBaselineFailed); err != nil {
+		if err := transitionTo(machine, ports, domain.StateBaselineFailed); err != nil {
 			return fail(err)
 		}
 		result.State = machine.State()
 		return result
 	}
 
-	if err := machine.TransitionTo(domain.StateRunning); err != nil {
+	if err := transitionTo(machine, ports, domain.StateRunning); err != nil {
 		return fail(err)
 	}
 	baselineByGate := gateRunIndex(result.Baseline)
@@ -186,22 +189,36 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 			return result
 		}
 
-		run := ScenarioRun{Scenario: scenario}
+		ports.Progress.Emit(ProgressEvent{
+			Kind:       ProgressScenarioStarted,
+			ScenarioID: scenario.ID,
+		})
+		run := runScenario(ctx, ports, assessment, scenario, target, files, baselineByGate)
 		result.Scenarios = append(result.Scenarios, run)
-		run = runScenario(ctx, ports, assessment, scenario, target, files, baselineByGate)
-
-		// Replace the placeholder with the completed run.
-		result.Scenarios[len(result.Scenarios)-1] = run
+		ports.Progress.Emit(ProgressEvent{
+			Kind:       ProgressScenarioCompleted,
+			ScenarioID: scenario.ID,
+			Verdict:    run.Verdict,
+		})
 	}
 
-	if err := machine.TransitionTo(domain.StateFinalizing); err != nil {
+	if err := transitionTo(machine, ports, domain.StateFinalizing); err != nil {
 		return fail(err)
 	}
-	if err := machine.TransitionTo(domain.StateCompleted); err != nil {
+	if err := transitionTo(machine, ports, domain.StateCompleted); err != nil {
 		return fail(err)
 	}
 	result.State = machine.State()
 	return result
+}
+
+// transitionTo moves the state machine and emits a state-change event.
+func transitionTo(machine *StateMachine, ports Ports, next domain.AssessmentState) error {
+	if err := machine.TransitionTo(next); err != nil {
+		return err
+	}
+	ports.Progress.Emit(ProgressEvent{Kind: ProgressStateChanged, State: next})
+	return nil
 }
 
 // runScenario runs one scenario on its own isolated workspace.
@@ -254,20 +271,21 @@ func runScenario(
 		return run
 	}
 
-	run.GateRuns = runGates(ctx, ports, assessment.Gates, scenarioWorkspace, baselineByGate)
+	run.GateRuns = runGates(ctx, ports, assessment.Gates, scenarioWorkspace, baselineByGate, scenario.ID)
 	run.Verdict = evaluator.DetermineVerdict(scenario.Evidence, run.GateRuns)
 	return run
 }
 
 // runGates runs every configured gate against the workspace; a gate's
 // result never stops the remaining gates. Baseline runs are correlated by
-// gate name when provided.
+// gate name when provided. scenarioID is empty for the baseline run.
 func runGates(
 	ctx context.Context,
 	ports Ports,
 	gateDefs []gates.Gate,
 	workspace *language.Workspace,
 	baselineByGate map[string]evaluator.GateRun,
+	scenarioID string,
 ) []evaluator.GateRun {
 	runs := make([]evaluator.GateRun, 0, len(gateDefs))
 	for _, gate := range gateDefs {
@@ -280,6 +298,11 @@ func runGates(
 			gateRun.Baseline = baseline.Result
 		}
 		runs = append(runs, gateRun)
+		ports.Progress.Emit(ProgressEvent{
+			Kind:       ProgressGateCompleted,
+			ScenarioID: scenarioID,
+			Gate:       gate.Name,
+		})
 	}
 	return runs
 }
