@@ -2,17 +2,17 @@
 
 ## Context
 
-[W05a](../../../web/src/report/ReportRoute.tsx) validates the session,
+[W05a](../../../../web/src/report/ReportRoute.tsx) validates the session,
 snapshot and conditional report read. Its keyed page owns expiry, aborts
-and page restoration. [Overview](../../../web/src/report/Overview.tsx)
+and page restoration. [Overview](../../../../web/src/report/Overview.tsx)
 already separates snapshots from documents and suppresses results after
-baseline failure. The [W04 fixtures](../../../web/mock/fixtures.ts) and
-[UI Preview](../../../web/preview/cases.ts) use this same read path.
+baseline failure. The [W04 fixtures](../../../../web/mock/fixtures.ts) and
+[UI Preview](../../../../web/preview/cases.ts) use this same read path.
 
-The [shared report](../../../internal/report/report.go) has scenario
-verdicts and gate execution facts. The [Web contract](../../../api/README.md#report-compatibility)
+The [shared report](../../../../internal/report/report.go) has scenario
+verdicts and gate execution facts. The [Web contract](../../../../api/README.md#report-compatibility)
 adds optional, provisional gate verdicts and incomplete flags. The partial
-[example](../../../api/examples/reports.json) has a cancelled scenario and
+[example](../../../../api/examples/reports.json) has a cancelled scenario and
 a vet run with no verdict. It is valid input.
 
 ## Goals / Non-Goals
@@ -97,7 +97,7 @@ region. Keep reset focusable after use. Distinguish three empty states.
 
 ### D4. Keep comparisons readable
 
-Follow W02's Analytical Workspace and [Web design system](../../../web/README.md#design-system).
+Follow W02's Analytical Workspace and [Web design system](../../../../web/README.md#design-system).
 Reuse theme tokens, Panel, Button, TechnicalLabel and Status. Group controls
 with visible labels. Use compact separators and tabular digits, with
 canonical text and distinct symbols for verdicts. Keep severity and
@@ -116,7 +116,7 @@ keyboard complexity for a catalog of 24 scenarios.
 
 ### D5. Extend UI Preview through its existing case list
 
-Keep published IDs and the [local transport](../../../web/preview/transport.ts).
+Keep published IDs and the [local transport](../../../../web/preview/transport.ts).
 Use mixed, blocked, categories and partial cases to exercise real analysis
 controls. Add stable, bilingual cases for sparse and repeated names across
 several rows, long values and many gates, a nonempty report with no runs
@@ -131,8 +131,8 @@ mask product regressions.
 - More selects and repeated scenario IDs break global assertions. Scope
   W05a checks to their original regions, select the preview picker by
   accessible name and check cells by row and gate. Update
-  [browser cases](../../../web/e2e/preview.spec.ts) and the
-  [deployed-site check](../../../web/e2e/verify.ts) together. Exercise a
+  [browser cases](../../../../web/e2e/preview.spec.ts) and the
+  [deployed-site check](../../../../web/e2e/verify.ts) together. Exercise a
   filter and reset after direct reload while retaining revision, asset,
   navigation and network checks.
 - Extend geometry checks to cover new labels, cells and controls without

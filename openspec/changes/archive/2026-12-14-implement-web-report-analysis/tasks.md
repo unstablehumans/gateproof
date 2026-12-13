@@ -39,4 +39,4 @@ change and rerun affected checks. Use synthetic data only.
 
 ## 5. After implementation merge
 
-- [ ] 5.1 Confirm the existing Pages workflow published the tested main revision. Verify its public URL in a fresh Playwright browser, including direct report reload, filtering, reset, both languages and themes and static-only traffic. Record the URL, SHA and outcome on the implementation PR.
+- [x] 5.1 Confirm the existing Pages workflow published the tested main revision. Verify its public URL in a fresh Playwright browser, including direct report reload, filtering, reset, both languages and themes and static-only traffic. Record the URL, SHA and outcome on the implementation PR.
