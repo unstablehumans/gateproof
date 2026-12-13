@@ -16,7 +16,7 @@ Scope note (requirements v1.1): container-isolated execution, the entire Develop
 
 - [x] 01. `bootstrap-core-architecture`
 - [x] 02. `implement-project-and-configuration`
-- [ ] 03. `implement-native-execution` (rescoped from `implement-isolated-execution`; container isolation moved to the post-MVP roadmap)
+- [x] 03. `implement-native-execution` (rescoped from `implement-isolated-execution`; container isolation moved to the post-MVP roadmap)
 
 ## Phase 2 — Working CLI
 
