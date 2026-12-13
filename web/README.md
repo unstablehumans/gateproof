@@ -28,6 +28,85 @@ On Linux machines that also need browser system libraries, use
 browser step. Installing system packages may require administrator access.
 Initial setup needs network access. The entry page uses only local assets.
 
+## UI Preview
+
+Open the [GitHub Pages preview](https://unstablehumans.github.io/gateproof/)
+and choose **Screen and state** or use the arrows
+under the header. Each selection has a shareable hash link. Try
+[the incomplete report](https://unstablehumans.github.io/gateproof/#/assessment/face0001-4123-4fdb-8f6e-0123456789ab/report)
+and switch language and theme without losing the selection. See the
+[desktop](docs/preview.png) and [mobile](docs/preview-mobile.png) examples.
+
+Для просмотра [интерфейса](https://unstablehumans.github.io/gateproof/)
+выберите **Экран и состояние** или используйте стрелки под шапкой.
+Ссылку на выбранный экран можно скопировать из адресной строки.
+Все данные синтетические. Проверки не запускаются.
+
+Build from a Git checkout with the setup above. No backend, Go, session
+or development mock is needed.
+
+```sh
+pnpm build:preview
+pnpm serve:preview
+```
+
+Open http://127.0.0.1:4175/gateproof/ and stop the server before running
+Playwright. Only `dist-preview/` goes to Pages. The ordinary `pnpm build`
+and `pnpm preview` use `dist/` and retain session checks. The production
+guard checks both module graphs including workers and output files.
+Preview-only code, translations, styles and data stay under `preview/`.
+The build reads selected W04 cases locally. Browser reads use memory
+through the W03 client. No API is served. Reload restarts the simulation.
+The synthetic access deadline is one day from opening a case. Loading
+waits until you navigate away. The expired case always denies access.
+
+### Add a preview case
+
+The [case list](preview/cases.ts) covers Home, empty Online Assessment,
+complete and incomplete results, no escapes, partial cancellation, empty
+summaries, multiple categories, baseline failure with and without a
+document, failure, timeout, cancellation, loading, pending, expired,
+missing and read failure. The multi-category case intentionally includes
+an unresolved escape and a literal markup-like label.
+
+1. For a new screen, register its path in [paths.ts](src/app/paths.ts)
+   and use the real route in the shell. Keep both primary destinations.
+2. First add the expected key and visible result in
+   [preview.spec.ts](e2e/preview.spec.ts). Build both artifacts and run
+   `pnpm exec playwright test e2e/preview.spec.ts` to see the missing case.
+3. Add a row in `preview/cases.ts`. For another report use a fresh stable
+   number, a unique key, EN/RU labels and a synthetic W03 report or
+   snapshot. Preserve published IDs. For example, a timeout variant with
+   no gates could use `entry(17, "early-timeout", "Early timeout", "Ранний таймаут", { state: "TIMEOUT" })`.
+   Supply facts directly and avoid computing verdicts or rates. Never
+   pass through unknown operations to the network.
+4. Rebuild and run all checks below. Inspect mobile and desktop screenshots
+   in `test-results/`. No workflow edit is needed for additional cases.
+
+### Publication and recovery
+
+Set the repository Pages source to GitHub Actions and allow only the
+`main` branch in the `github-pages` environment. The
+[Pages workflow](../.github/workflows/pages.yml) queues every push to
+main, including documentation edits. It calls Web CI, which tests both
+outputs and checks the preview file inventory and Git revision before
+upload. PRs run Web CI without uploading or deploying. Only the deployment
+job has Pages write and OIDC permissions. It checks ancestry before
+publishing. The final job opens the returned URL in Chromium, allowing
+bounded retries for propagation. Reproduce a live check from the matching
+checkout with the URL reported by Actions.
+
+```sh
+PAGE_URL=https://unstablehumans.github.io/gateproof/ GITHUB_SHA="$(git rev-parse HEAD)" node e2e/verify.ts
+```
+
+A failed build leaves the last site intact. If a deployment or live check
+fails, inspect the URL, expected revision, environment policy and workflow
+logs. Retry a transient failure on the current revision. For broken
+content, revert through a reviewed PR and verify the resulting deployment.
+Unpublish immediately if sensitive content is exposed. Synthetic checks
+cannot verify real assessments or production session security.
+
 ## Web contract
 
 Edit [the OpenAPI contract](../api/openapi.yaml) and its synthetic examples
@@ -256,6 +335,7 @@ pnpm check
 pnpm typecheck
 pnpm test
 pnpm build
+pnpm build:preview
 pnpm test:e2e
 ```
 
@@ -265,14 +345,14 @@ tests once. Vite builds `dist/index.html` and `dist/assets/` for a static
 server rooted at `dist/`.
 
 Playwright starts its own preview on `127.0.0.1:4173` and a separate mock
-development server on `127.0.0.1:4174`. It checks native SSE, session
+development server on `127.0.0.1:4174`, plus UI Preview on `127.0.0.1:4175/gateproof/`. It checks native SSE, session
 isolation and reload against the mock. The preview suite checks
 the built page on first load and reload, including asset failures and
 unexpected requests. It exercises keyboard navigation, history, contrast
 and both sections in both languages and themes at 320 and 1280 CSS pixels.
 Each layout gets an axe-core scan. Rebuild after edits. To inspect the build manually,
 run `pnpm preview` and stop it before running the browser test. The test
-fails if either port is occupied.
+fails if any of these ports is occupied.
 
 The Go workflow remains independent. Web dependencies, browser reports and
 generated assets stay out of version control.

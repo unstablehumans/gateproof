@@ -189,3 +189,77 @@ test("bootstrap refuses unexpected content and does not issue a cookie", async (
     await server.close();
   }
 });
+
+test.each([
+  "thread",
+  "direct",
+  "lazy",
+  "worker",
+  "message",
+  "fixture",
+  "style",
+  "copy",
+])(
+  "production refuses preview %s even with preview mode selected",
+  async (kind) => {
+    const root = mkdtempSync(join(tmpdir(), "gateproof-build-"));
+    try {
+      mkdirSync(join(root, "preview"));
+      mkdirSync(join(root, "public"));
+      writeFileSync(join(root, "preview/cases.js"), "console.log(42)");
+      const entry = join(root, "entry.js");
+      writeFileSync(
+        entry,
+        kind === "direct"
+          ? 'import "./preview/cases.js"'
+          : kind === "lazy"
+            ? 'import("./preview/cases.js")'
+            : "console.log(1)",
+      );
+      if (kind === "thread")
+        writeFileSync(
+          entry,
+          'new Worker(new URL("./preview/cases.js", import.meta.url),{type:"module"})',
+        );
+      if (kind === "copy")
+        writeFileSync(
+          join(root, "public/sample.json"),
+          '{"assessment_id":"face0001-4123-4fdb-8f6e-0123456789ab"}',
+        );
+      await expect(
+        build({
+          mode: "preview",
+          publicDir: join(root, "public"),
+          logLevel: "silent",
+          plugins: [
+            {
+              name: "contaminate",
+              generateBundle() {
+                if (["worker", "message", "fixture", "style"].includes(kind))
+                  this.emitFile({
+                    type: "asset",
+                    fileName:
+                      kind === "worker" ? "preview-worker.js" : "sample.txt",
+                    source:
+                      kind === "message"
+                        ? "Synthetic data"
+                        : kind === "fixture"
+                          ? "face0001-4123-4fdb-8f6e-0123456789ab"
+                          : kind === "style"
+                            ? ".ui-preview{display:grid}"
+                            : "worker",
+                  });
+              },
+            },
+          ],
+          build: {
+            outDir: join(root, "out"),
+            rolldownOptions: { input: entry },
+          },
+        }),
+      ).rejects.toThrow(/contamination/i);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);

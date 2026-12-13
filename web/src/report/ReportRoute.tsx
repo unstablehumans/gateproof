@@ -18,10 +18,21 @@ type View =
       result: Wire["Report"] | Pick<Wire["Snapshot"], "state" | "baseline">;
     };
 
-function load(id: string, publish: (view: View) => void) {
+export type ReportTransport = (
+  id: string,
+  signal: AbortSignal,
+) => (request: Request) => Promise<Response>;
+const network: ReportTransport = (_, signal) => (request) =>
+  fetch(request, { signal });
+
+function load(
+  id: string,
+  publish: (view: View) => void,
+  transport: ReportTransport,
+) {
   const controller = new AbortController();
   const { signal } = controller;
-  const api = createApi((request) => fetch(request, { signal }));
+  const api = createApi(transport(id, signal));
   let timer: number | undefined;
   let deadline = Infinity;
 
@@ -95,11 +106,17 @@ function load(id: string, publish: (view: View) => void) {
   return { stop, active };
 }
 
-function ReportPage({ id }: { id: string }) {
+function ReportPage({
+  id,
+  transport,
+}: {
+  id: string;
+  transport: ReportTransport;
+}) {
   const { t } = useTranslation();
   const [view, setView] = useState<View>("loading");
   useEffect(() => {
-    let current = load(id, setView);
+    let current = load(id, setView, transport);
     function hide() {
       current.stop();
       // Discard the DOM before the browser freezes a back/forward cache entry.
@@ -109,7 +126,7 @@ function ReportPage({ id }: { id: string }) {
       if (!event.persisted) return;
       current.stop();
       setView("loading");
-      current = load(id, setView);
+      current = load(id, setView, transport);
     }
     function resume() {
       current.active();
@@ -123,7 +140,7 @@ function ReportPage({ id }: { id: string }) {
       window.removeEventListener("pageshow", restore);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [id]);
+  }, [id, transport]);
 
   if (typeof view === "object") return <Overview {...view} />;
   return (
@@ -136,10 +153,14 @@ function ReportPage({ id }: { id: string }) {
   );
 }
 
-export function ReportRoute() {
+export function ReportRoute({
+  transport = network,
+}: {
+  transport?: ReportTransport | undefined;
+}) {
   const { id } = useParams();
   return matches("Id", id) ? (
-    <ReportPage key={id} id={id} />
+    <ReportPage key={id} id={id} transport={transport} />
   ) : (
     <Navigate to="/" replace />
   );

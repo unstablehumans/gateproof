@@ -5,6 +5,7 @@
       "**",
       "!!**/node_modules",
       "!!**/dist",
+      "!!**/dist-preview",
       "!!**/coverage",
       "!!**/playwright-report",
       "!!**/test-results"
