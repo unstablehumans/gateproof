@@ -2,11 +2,11 @@
 
 ## Context
 
-The [shell](../../../web/src/app/App.tsx) opens an empty Online Assessment
-at `#/assessment`. [W03](../../../api/README.md#reviewed-launch) separates
-inspection from configuration validation. The [local mock](../../../web/mock/http.ts)
+The [shell](../../../../web/src/app/App.tsx) opens an empty Online Assessment
+at `#/assessment`. [W03](../../../../api/README.md#reviewed-launch) separates
+inspection from configuration validation. The [local mock](../../../../web/mock/http.ts)
 already supports bootstrap, capabilities and inspection. The static
-[Preview](../../../web/preview/main.tsx) currently injects report reads only.
+[Preview](../../../../web/preview/main.tsx) currently injects report reads only.
 
 ## Goals / Non-Goals
 
@@ -43,7 +43,7 @@ text and 3:1 for focus and control edges.
 
 ### D2. Bind discovery to the active session and request
 
-Use [createApi](../../../web/src/shared/api/client.ts) with a setup-specific
+Use [createApi](../../../../web/src/shared/api/client.ts) with a setup-specific
 request transport injected at the shell. Production uses same-origin fetch
 with an abort signal. Keep the existing report transport independent.
 Sequence calls on explicit valid submission so a failure ends the attempt

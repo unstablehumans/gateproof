@@ -35,11 +35,11 @@ UI Preview requirements already cover their parts of this flow.
 
 ## Impact
 
-- [Phase 4A, Track B](../../../docs/product/implementation-roadmap.md#track-b--assessment-setup)
+- [Phase 4A, Track B](../../../../docs/product/implementation-roadmap.md#track-b--assessment-setup)
   starts W07a after archived W02 and W04, including W01 and W03.
   W05c and W06 proceed independently in Track A. W07b waits for W07a
   archive with explicit user approval.
-- [MVP v1.1](../../../docs/product/gateproof-mvp-requirements.md) §§4–5,
+- [MVP v1.1](../../../../docs/product/gateproof-mvp-requirements.md) §§4–5,
   16–18, 21, 23 and 25 govern discovery, session access, presentation and
   verification. This phase uses synthetic sources. Changes 10–11 own
   server enforcement and verification with real repositories.
