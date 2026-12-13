@@ -50,7 +50,13 @@ func NewWithModules(modules ...language.Module) (*App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("app: load locales: %w", err)
 	}
-	adapters, err := gates.NewRegistry(gates.TextAdapter{})
+	adapters, err := gates.NewRegistry(
+		gates.TextAdapter{},
+		gates.GolangCILintAdapter{},
+		gates.GoTestAdapter{},
+		gates.GitleaksAdapter{},
+		gates.PatternAdapter{},
+	)
 	if err != nil {
 		return nil, fmt.Errorf("app: register adapters: %w", err)
 	}
@@ -75,6 +81,11 @@ func (a *App) Catalog() *catalog.Catalog {
 // Translator returns the message translator.
 func (a *App) Translator() *i18n.Translator {
 	return a.translator
+}
+
+// Adapters returns the production gate adapter registry.
+func (a *App) Adapters() *gates.Registry {
+	return a.adapters
 }
 
 // EnginePorts builds the engine ports from the assembled stack: the

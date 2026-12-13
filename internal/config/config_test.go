@@ -42,6 +42,7 @@ func TestInvalidInput(t *testing.T) {
 		"missing":        "gates: [{name: unit}]",
 		"codes":          "gates: [" + strings.Replace(gate, "[2]", "[256]", 1) + "]",
 		"timeout":        "gates: [" + strings.Replace(gate, "1m", "0s", 1) + "]",
+		"module":         "gates: [" + strings.Replace(gate, "adapter:", "module: example.com/mod, adapter:", 1) + "]",
 		"duplicate gate": "gates: [" + gate + "]\ntargets: [{id: a, language: testlang, path: ., gates: [" + gate + "]}]",
 		"windows":        `targets: [{id: a, language: testlang, path: '..\other'}]`,
 		"pair":           "targets: [{id: a, language: testlang, path: .}, {id: b, language: testlang, path: .}]",

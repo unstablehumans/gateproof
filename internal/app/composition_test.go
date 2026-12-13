@@ -91,6 +91,23 @@ func TestNewAssemblesProductionStack(t *testing.T) {
 		t.Fatalf("New failed: %v", err)
 	}
 
+	// The production adapter registry resolves every initial gate
+	// integration adapter by name.
+	adapters := application.Adapters()
+	for _, name := range []string{"text", "golangci-lint", "go-test", "gitleaks", "pattern"} {
+		adapter, err := adapters.Get(name)
+		if err != nil {
+			t.Errorf("adapter %q is not registered: %v", name, err)
+			continue
+		}
+		if got := adapter.Name(); got != name {
+			t.Errorf("adapter registered under %q reports name %q", name, got)
+		}
+	}
+	if _, err := adapters.Get("sarif"); err == nil {
+		t.Error("an unregistered adapter name resolved")
+	}
+
 	supported := application.Languages().Supported()
 	if !slices.Equal(supported, []domain.LanguageID{"go"}) {
 		t.Errorf("supported languages = %v, want [go]", supported)

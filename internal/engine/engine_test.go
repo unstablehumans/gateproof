@@ -211,6 +211,64 @@ func testPorts(t *testing.T) (engine.Ports, *recorder, *fakeGateRunner, *fakeMut
 	return ports, rec, runner, mutator, manager
 }
 
+// moduleRecordingRunner records the module path of every gate copy it
+// executes.
+type moduleRecordingRunner struct {
+	modules []string
+}
+
+func (r *moduleRecordingRunner) RunGate(
+	_ context.Context,
+	gate gates.Gate,
+	_ *language.Workspace,
+) (gates.Result, error) {
+	r.modules = append(r.modules, gate.Module)
+	return gates.NewResult(gate.Name, 0, "", "", time.Second, nil), nil
+}
+
+// goScenario returns a scenario with a Go implementation so the engine
+// runs its scenario gate phase for a Go target.
+func goScenario(id string) catalog.Scenario {
+	scenario := testScenario(id)
+	scenario.Implementations[0].Language = domain.LanguageID("go")
+	return scenario
+}
+
+// TestRunEnrichesGateCopiesWithTargetModulePath asserts the engine
+// provides the selected target's module path as runtime metadata on the
+// gate definitions it executes: every baseline and scenario gate copy
+// carries it.
+func TestRunEnrichesGateCopiesWithTargetModulePath(t *testing.T) {
+	ports, _, _, _, _ := testPorts(t)
+	runner := &moduleRecordingRunner{}
+	ports.Gates = runner
+	ports.Detector = fakeDetector{targets: []language.Target{{
+		ID:       "go:.",
+		Language: domain.LanguageID("go"),
+		Path:     ".",
+		Metadata: map[string]string{"module": "example.com/mod"},
+	}}}
+	assessment := engine.Assessment{
+		Gates:     []gates.Gate{testGate("unit"), testGate("vet")},
+		Scenarios: []catalog.Scenario{goScenario("CRYPTO-001")},
+	}
+
+	result := engine.Run(context.Background(), assessment, ports)
+
+	if result.State != domain.StateCompleted {
+		t.Fatalf("state = %v, want COMPLETED (err: %v)", result.State, result.Err)
+	}
+	// Two gates, one baseline run and one scenario run each.
+	if len(runner.modules) != 4 {
+		t.Fatalf("gate copies executed = %d, want 4 (modules: %v)", len(runner.modules), runner.modules)
+	}
+	for i, module := range runner.modules {
+		if module != "example.com/mod" {
+			t.Errorf("gate copy %d module = %q, want example.com/mod", i, module)
+		}
+	}
+}
+
 func TestRunExecutesBaselineGatesBeforeAnyMutation(t *testing.T) {
 	ports, rec, _, mutator, _ := testPorts(t)
 	ports.Gates.(*fakeGateRunner).results = map[string]gates.Result{}

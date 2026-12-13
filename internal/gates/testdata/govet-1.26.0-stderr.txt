@@ -1,0 +1,2 @@
+# scanfixture/internal/gateproof/qlt001
+internal/gateproof/qlt001/unreachable.go:6:2: unreachable code
