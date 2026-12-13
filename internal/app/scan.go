@@ -1,11 +1,17 @@
 package app
 
 import (
+	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/unstablehumans/gateproof/internal/config"
+	"github.com/unstablehumans/gateproof/internal/domain"
+	"github.com/unstablehumans/gateproof/internal/engine"
 	"github.com/unstablehumans/gateproof/internal/execution/native"
 	"github.com/unstablehumans/gateproof/internal/gates"
 	"github.com/unstablehumans/gateproof/internal/source"
@@ -57,4 +63,81 @@ func ScanSource(dir string) source.Local {
 	return source.Local{Dir: dir, Policy: source.Policy{
 		Include: func(string) bool { return true },
 	}}
+}
+
+// ScanOptions carries the caller decisions for one local scan. Parent is a
+// trusted temporary directory outside the source; Warn receives the
+// localized native-execution warning.
+type ScanOptions struct {
+	Path       string
+	ConfigFile string
+	Locale     string
+	Timeout    time.Duration
+	Parent     string
+	Warn       func(string) error
+}
+
+// Scan runs one local assessment end to end: read and validate the
+// configuration, authorize its gate commands, then run the engine natively
+// with the production adapter set. Every failure travels in the returned
+// result; configuration failures carry a *config.Diagnostic, preparation
+// failures an explicit error, and neither contains project secrets or tool
+// output.
+func (a *App) Scan(ctx context.Context, opts ScanOptions, progress engine.Publisher) engine.Result {
+	cfg, err := readScanConfig(opts)
+	if err == nil {
+		var commands []native.Command
+		commands, err = a.AuthorizeGates(cfg)
+		if err == nil {
+			return a.runScan(ctx, opts, cfg, commands, progress)
+		}
+	}
+	return engine.Result{State: domain.StateFailed, Err: err}
+}
+
+// runScan assembles the native run after the configuration and its gate
+// commands validated.
+func (a *App) runScan(
+	ctx context.Context,
+	opts ScanOptions,
+	cfg *config.Config,
+	commands []native.Command,
+	progress engine.Publisher,
+) engine.Result {
+	goPath, err := native.Resolve("go")
+	if err != nil {
+		return engine.Result{State: domain.StateFailed, Err: fmt.Errorf("app: locate the Go toolchain: %w", err)}
+	}
+	assessment := engine.Assessment{Project: &engine.Project{
+		ConfigFile: opts.ConfigFile,
+		Locale:     opts.Locale,
+		Limits:     config.Limits{Timeout: opts.Timeout},
+	}}
+	return a.RunNative(ctx, assessment, ScanSource(opts.Path), NativeOptions{
+		Parent:   opts.Parent,
+		GoPath:   goPath,
+		Adapters: a.adapters,
+		Policy:   native.Policy{Trusted: true, Commands: commands, Warn: opts.Warn},
+	}, progress)
+}
+
+// readScanConfig loads the explicit configuration file or the project
+// root's default document with the same strict rules the engine applies.
+func readScanConfig(opts ScanOptions) (*config.Config, error) {
+	if opts.ConfigFile != "" {
+		cfg, err := config.Load(opts.ConfigFile, nil)
+		if err != nil {
+			return nil, err
+		}
+		return &cfg, nil
+	}
+	data, err := os.ReadFile(filepath.Join(opts.Path, config.DefaultFile))
+	if err != nil {
+		return nil, &config.Diagnostic{Field: config.DefaultFile, Reason: "file"}
+	}
+	cfg, err := config.Read(strings.NewReader(string(data)))
+	if err != nil {
+		return nil, err
+	}
+	return &cfg, nil
 }
