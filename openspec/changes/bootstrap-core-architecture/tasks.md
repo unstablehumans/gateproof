@@ -9,7 +9,7 @@
 ## 2. Language module contract and registry
 
 - [x] 2.1 Define the language module contract types in `internal/language` (identity, detection with generic metadata, toolchain preparation, applicability, mutation validation) plus the workspace file-access helpers with containment checks. Verify: failing-then-passing unit tests that an escaping path is rejected and nothing outside the workspace root is read or written.
-- [ ] 2.2 Implement the static registry. Verify: unit tests (written first) for sorted deterministic `Supported()`, duplicate identifier rejected, and explicit unsupported-language error on unknown lookup.
+- [x] 2.2 Implement the static registry. Verify: unit tests (written first) for sorted deterministic `Supported()`, duplicate identifier rejected, and explicit unsupported-language error on unknown lookup.
 - [ ] 2.3 Implement the synthetic `testlang` module and the exported contract test kit in `internal/language/contract`. Verify: the kit passes for `testlang` against a fixture workspace and a deliberately broken fake module fails the kit (negative test).
 - [ ] 2.4 Create the `internal/language/golang` skeleton: `Language()` returns `go`; all other operations return an explicit not-implemented error documented as landing in change 02. Verify: unit test asserts the identifier and the explicit error values; the module is registered in `internal/app`.
 
