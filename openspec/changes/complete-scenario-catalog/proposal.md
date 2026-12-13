@@ -44,14 +44,15 @@ client and API contracts and has no work in this change.
 
 Implementation affects `internal/catalog`, the catalog version in
 `internal/domain`, `internal/language` and its Go module, the validation
-verdict in `internal/evaluator`, the go-test adapter in `internal/gates`, tests
+verdict in `internal/evaluator`, the go-test adapter in `internal/gates`,
+content-free mutation mismatch errors in `internal/app`, tests
 including application and CLI scans, and the developer overview. Existing
 default scans will exercise more scenarios and can take longer. Profile and
 catalog version matter when comparing results.
 
-References for review are [MVP v1.1](../../../../docs/product/gateproof-mvp-requirements.md)
+References for review are [MVP v1.1](/docs/product/gateproof-mvp-requirements.md)
 §§4, 6–11, 13, 18, 21, 23, 25 and 27–28 and the
-[implementation roadmap](../../../../docs/product/implementation-roadmap.md).
+[implementation roadmap](/docs/product/implementation-roadmap.md).
 Profile membership and severity are proposed here under §§6 and 27.
 
 ## Non-Goals

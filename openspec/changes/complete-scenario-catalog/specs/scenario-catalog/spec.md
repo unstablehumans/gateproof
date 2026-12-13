@@ -82,11 +82,14 @@ fixtures SHALL require no access to live services or host secrets.
 - **THEN** its relative file set and bytes agree and the defective reference contains the intended defect absent from its clean counterpart
 - **AND** neither the original nor a subsequent scenario contains the added files
 
-#### Scenario: Collision or tampering
+#### Scenario: Collision
 - **WHEN** an added path already exists
 - **THEN** application fails without overwriting it or running scenario gates
+
+#### Scenario: Tampering
 - **WHEN** a rendered file is missing or altered before validation
 - **THEN** the defect fails verification and the scenario is INVALID without gate runs
+- **AND** mismatch errors identify the path without disclosing expected or actual file bytes
 
 #### Scenario: Synthetic material
 - **WHEN** SECRET, LEAK or TLS-003 is rendered with different project and host credentials

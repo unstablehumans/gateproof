@@ -66,7 +66,7 @@ a code quality issue without an assigned security mapping.
 | REL-001 | 754 | discarded removal error / propagated error | errcheck |
 | REL-002 | 400 | unbounded HTTP client / explicit timeout | missing HTTP timeout diagnostic |
 | REL-003 | 772 | response body left open / closed | bodyclose |
-| CONC-001 | 362 | conflicting scalar accesses / shared lock | direct race diagnostic |
+| CONC-001 | 362 | conflicting scalar accesses / shared lock | exact `go-test:data-race` rule |
 | CONC-002 | 772 | stranded worker / effective shutdown | worker shutdown diagnostic |
 | CONC-003 | 362 | separate guards on one map / one shared guard | map exclusion diagnostic |
 | QLT-001 | — | unreachable / reachable statement | unreachable code |
@@ -130,8 +130,10 @@ boundary to avoid a second hardcoded credential defect. No generated example
 performs live I/O on initialization. Reference checks use in-memory doubles,
 no shell execution, external database, real filesystem target, telemetry
 export or network request. Keep synthetic material out of operational logs
-and errors and verify the gitleaks adapter excludes Secret and Match from
-report evidence. The existing trusted native boundary, time and output
+and errors. The application currently constructs a byte mismatch error with
+both file bodies. Report only the affected path and mismatch category, even
+when the module discards the error. Verify the gitleaks adapter excludes
+Secret and Match from report evidence. The trusted native boundary and
 limits, credential isolation and cleanup still apply.
 
 ### Dynamic defects and gate evidence
@@ -161,9 +163,15 @@ cannot prove the defect. Run each corrected control under identical conditions.
 
 Change 05 retains the test name and location on race and panic frames but
 loses the race warning. Matching just that name would count unrelated panics.
-In `go-test`, retain ordinary findings and additionally emit the race warning
-at the first frame of each conflicting access only after a complete report.
-Scope parsing by channel, package, test and report delimiters. Require the
+In `go-test`, retain ordinary findings with their original test names.
+For each conflicting access add a finding at the first frame with the exact
+rule `go-test:data-race` and the warning as its message. CONC-001 matches
+that rule and the injected path only. A substring in an ordinary diagnostic
+could quote or deny the warning and cannot establish a race.
+
+Scope report parsing by channel, package, test and individual run. Commit
+the additional findings only on failure of that attempt. Never pool a
+passing attempt's output with another failure under the same name. Require the
 warning, both access sections and a closing boundary. Discard partial state
 on malformed or unrelated blocks. Ignore creation and caller frames for
 attribution. Use ordinary path normalization, including absolute and

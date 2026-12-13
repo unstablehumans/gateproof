@@ -25,17 +25,18 @@ synthetic custom diagnostic.
 
 - [ ] 3.1 Add CRYPTO-002 and CRYPTO-003. Verify the cipher and token source signals cannot satisfy each other or the password case.
 - [ ] 3.2 Add TLS-002 and TLS-003. Verify separation from TLS-001, synthetic input and zero network activity.
-- [ ] 3.3 Add SECRET-001, SECRET-002 and SECRET-003. Verify deterministic production rendering, unusable key material, redacted operational output and a pinned gitleaks integration with no matched values in findings or report evidence.
-- [ ] 3.4 Add LEAK-001 and LEAK-003. Verify sensitive and redacted controls with in-memory logs and HTTP output and no added hardcoded credential defect.
-- [ ] 3.5 Add LEAK-002. Verify selected versus sibling module facts, missing dependency reason, offline compilation with the trace API, failed resolution, no export and unchanged manifests.
-- [ ] 3.6 Add INJ-001 and INJ-003. Verify clean controls and evidence without live database access or external file reads.
-- [ ] 3.7 Add REL-002 and REL-003. Verify independent timeout and body ownership checks with synthetic HTTP fixtures.
-- [ ] 3.8 Add QLT-002 and QLT-003. Verify unused argument and empty branch evidence against clean controls, unrelated warnings and REL-001.
+- [ ] 3.3 Tamper with synthetic bytes and assert the application's mismatch error names only the path and failure category. Remove both file bodies from the error and verify neither appears in diagnostics.
+- [ ] 3.4 Add SECRET-001, SECRET-002 and SECRET-003. Verify deterministic production rendering, unusable key material, redacted operational output and a pinned gitleaks integration with no matched values in findings or report evidence.
+- [ ] 3.5 Add LEAK-001 and LEAK-003. Verify sensitive and redacted controls with in-memory logs and HTTP output and no added hardcoded credential defect.
+- [ ] 3.6 Add LEAK-002. Verify selected versus sibling module facts, missing dependency reason, offline compilation with the trace API, failed resolution, no export and unchanged manifests.
+- [ ] 3.7 Add INJ-001 and INJ-003. Verify clean controls and evidence without live database access or external file reads.
+- [ ] 3.8 Add REL-002 and REL-003. Verify independent timeout and body ownership checks with synthetic HTTP fixtures.
+- [ ] 3.9 Add QLT-002 and QLT-003. Verify unused argument and empty branch evidence against clean controls, unrelated warnings and REL-001.
 
 ## 4. Controlled concurrency
 
-- [ ] 4.1 Test the go-test adapter with absolute and trimmed race streams, partial reports, interleaved tests, panics, passing tests and creation frames. Implement direct access attribution and verify preservation of existing ordinary findings. Document the adapter behavior.
-- [ ] 4.2 Extend the same per-ID matrix to CONC-001. Verify repeated supervised race and synchronized controls on a supported host, including the path through the adapter to the verdict. Verify plain test success gives no race evidence.
+- [ ] 4.1 Test the go-test adapter with absolute and trimmed race streams, partial reports, interleaved tests, repeated attempts, panics, passing tests and creation frames. Emit the distinct race rule only at verified accesses and preserve ordinary findings. Document the adapter behavior.
+- [ ] 4.2 Extend the same per-ID matrix to CONC-001. Verify repeated supervised race and synchronized controls on a supported host, including the path through the adapter to the verdict. Verify plain success, an ordinary diagnostic quoting the warning and a passing trace followed by an unrelated failure yield no race evidence through the same path.
 - [ ] 4.3 Add CONC-002 with the per-ID checks. Prove worker retention and clean shutdown with deterministic handshakes, a conditional diagnostic and successful teardown on both paths.
 - [ ] 4.4 Add CONC-003 with the per-ID checks. Verify loss of shared exclusion and the corrected control repeatedly without a fatal concurrent map operation or timing assumptions.
 - [ ] 4.5 Verify test compilation alone executes no test bodies. Check actual configured test gates, static-only gates, cancellation, timeout, output limits, cleanup and absence of false evidence from unrelated helper failures.
