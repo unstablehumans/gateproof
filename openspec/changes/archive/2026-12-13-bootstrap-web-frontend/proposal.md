@@ -30,10 +30,10 @@ None.
 
 ## Impact
 
-- **Track and prerequisite.** [Phase 4A, W01](../../../docs/product/implementation-roadmap.md)
+- **Track and prerequisite.** [Phase 4A, W01](../../../../docs/product/implementation-roadmap.md)
   depends on archived change 03 (`implement-native-execution`). It has no
   dependency on changes 04–07 or 10. W02 and W03 can follow the W01 archive.
-- **Requirements.** [MVP v1.1](../../../docs/product/gateproof-mvp-requirements.md)
+- **Requirements.** [MVP v1.1](../../../../docs/product/gateproof-mvp-requirements.md)
   §§2, 4, 16, 18–20 and 23 cover the shared engine, Web interface, trusted
   operation, self-hosting, source builds and testing. W01 establishes the
   foundation for the Web acceptance criteria in §25.
