@@ -16,10 +16,10 @@ func TestTextAdapterResolvesFindingPathsAgainstScope(t *testing.T) {
 	adapter := gates.TextAdapter{}
 
 	tests := []struct {
-		name      string
-		scope     string
-		reported  string
-		wantFile  string
+		name     string
+		scope    string
+		reported string
+		wantFile string
 	}{
 		{name: "root scope keeps the reported path", scope: ".", reported: "defect.go", wantFile: "defect.go"},
 		{
