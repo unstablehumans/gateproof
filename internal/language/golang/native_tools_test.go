@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"slices"
@@ -48,7 +49,7 @@ func TestNativeToolsVersion(t *testing.T) {
 				if req.Program != "go" || strings.Join(req.Arguments, " ") != "version" || req.Scope != "." || !req.Internal {
 					t.Fatalf("unexpected invocation: %+v", req)
 				}
-				if req.Env["GOTOOLCHAIN"] != "local" || req.Env["GOENV"] != "off" || req.Env["GOWORK"] != "off" || req.Env["GOPROXY"] != "off" || req.Env["GOSUMDB"] != "off" {
+				if req.Env["GOTOOLCHAIN"] != "auto" || req.Env["GOENV"] != "off" || req.Env["GOWORK"] != "off" || req.Env["GOPROXY"] != "https://proxy.golang.org" || req.Env["GOSUMDB"] != "sum.golang.org" {
 					t.Fatalf("unsafe Go environment: %#v", req.Env)
 				}
 				return tt.out
@@ -70,6 +71,121 @@ func TestNativeToolsVersionPreservesExecutionErrors(t *testing.T) {
 	_, err := p.Version(t.Context(), w, language.Target{Metadata: map[string]string{"go": "1.24"}})
 	if !errors.Is(err, execution.ErrTimeout) {
 		t.Fatal(err)
+	}
+}
+
+func TestNativeToolsEnvironment(t *testing.T) {
+	w := workspace(t, map[string]string{"go.mod": "module example.org/env\n\ngo 1.24\n"})
+	target := language.Target{Path: "", Metadata: map[string]string{"go": "1.24"}}
+	injected := map[string]string{
+		"GOTOOLCHAIN": "auto",
+		"GOPROXY":     "https://fixture.invalid",
+		"GOSUMDB":     "sum.golang.org",
+		"GOENV":       "off",
+		"GOWORK":      "off",
+		"GOMODCACHE":  "fixture-mod",
+		"GOCACHE":     "fixture-build",
+	}
+	for _, op := range []struct {
+		name string
+		run  func(golang.NativeTools) error
+	}{
+		{"version", func(p golang.NativeTools) error {
+			_, err := p.Version(t.Context(), w, target)
+			return err
+		}},
+		{"check", func(p golang.NativeTools) error {
+			_, err := p.Check(t.Context(), w, target)
+			return err
+		}},
+	} {
+		t.Run(op.name, func(t *testing.T) {
+			var captured map[string]string
+			p := golang.NativeTools{
+				Proxy: injected["GOPROXY"], ModCache: injected["GOMODCACHE"], BuildCache: injected["GOCACHE"],
+				Executor: executorFunc(func(_ context.Context, req execution.Request) execution.Outcome {
+					captured = req.Env
+					if slices.Equal(req.Arguments, golang.VersionArgs()) {
+						return execution.Outcome{Stdout: "go version go1.26.2 linux/amd64\n"}
+					}
+					return execution.Outcome{}
+				}),
+			}
+			if err := op.run(p); err != nil {
+				t.Fatal(err)
+			}
+			if !maps.Equal(captured, injected) {
+				t.Fatalf("internal environment = %#v, want %#v", captured, injected)
+			}
+		})
+	}
+}
+
+func TestNativeToolsDefaultEnvironment(t *testing.T) {
+	w := workspace(t, map[string]string{"go.mod": "module example.org/def\n\ngo 1.24\n"})
+	var captured map[string]string
+	p := golang.NativeTools{Executor: executorFunc(func(_ context.Context, req execution.Request) execution.Outcome {
+		captured = req.Env
+		return execution.Outcome{Stdout: "go version go1.26.2 linux/amd64\n"}
+	})}
+	if _, err := p.Version(t.Context(), w, language.Target{Metadata: map[string]string{"go": "1.24"}}); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"GOTOOLCHAIN": "auto",
+		"GOPROXY":     "https://proxy.golang.org",
+		"GOSUMDB":     "sum.golang.org",
+		"GOENV":       "off",
+		"GOWORK":      "off",
+	}
+	if !maps.Equal(captured, want) {
+		t.Fatalf("default internal environment = %#v, want %#v", captured, want)
+	}
+}
+
+func TestNativeToolsVersionFailuresNameVersions(t *testing.T) {
+	w := workspace(t, map[string]string{"go.mod": "module example.org/f\n\ngo 1.24\n"})
+	tests := []struct {
+		name      string
+		out       execution.Outcome
+		target    language.Target
+		fragments []string
+		banned    []string
+	}{
+		{
+			name:      "resolved below the requirement",
+			out:       execution.Outcome{Stdout: "go version go1.23.9 linux/amd64\n"},
+			target:    language.Target{Metadata: map[string]string{"go": "1.24"}},
+			fragments: []string{"go1.23.9", "go1.24"},
+		},
+		{
+			name:      "toolchain unavailable",
+			out:       execution.Outcome{ExitCode: 1, Stderr: "go: download go1.24 for linux/amd64: toolchain not available\n"},
+			target:    language.Target{Metadata: map[string]string{"go": "1.24"}},
+			fragments: []string{"go1.24", "status 1"},
+			banned:    []string{"toolchain not available", "download go1.24"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := golang.NativeTools{Proxy: "off", Executor: executorFunc(func(context.Context, execution.Request) execution.Outcome {
+				return tt.out
+			})}
+			_, err := p.Version(t.Context(), w, tt.target)
+			if err == nil {
+				t.Fatal("Version() succeeded, want an explicit failure")
+			}
+			for _, fragment := range tt.fragments {
+				if !strings.Contains(err.Error(), fragment) {
+					t.Errorf("error %q misses %q", err, fragment)
+				}
+			}
+			for _, banned := range tt.banned {
+				if strings.Contains(err.Error(), banned) {
+					t.Errorf("error %q leaks raw tool output %q", err, banned)
+				}
+			}
+		})
 	}
 }
 
@@ -134,7 +250,7 @@ func TestNativeToolsUsesVendorTree(t *testing.T) {
 		"vendor/modules.txt":                "# example.org/local v1.0.0\n## explicit; go 1.24\nexample.org/local\n",
 		"vendor/example.org/local/local.go": "package local\nfunc Value() int { return 1 }\n",
 	})
-	p := golang.NativeTools{Executor: localGoExecutor(t, root)}
+	p := golang.NativeTools{Executor: localGoExecutor(t, root), Proxy: "off"}
 	if issues, err := p.Check(t.Context(), w, language.Target{}); err != nil || len(issues) != 0 {
 		t.Fatalf("vendored Check() = %#v, %v", issues, err)
 	}
@@ -161,13 +277,51 @@ func TestNativeToolsMissingDependencyFailsOffline(t *testing.T) {
 		"go.mod": "module example.org/offline\n\ngo 1.24\n\nrequire example.org/unavailable v1.0.0\n",
 		"lib.go": "package offline\nimport _ \"example.org/unavailable\"\n",
 	})
-	p := golang.NativeTools{Executor: localGoExecutor(t, root)}
+	p := golang.NativeTools{Executor: localGoExecutor(t, root), Proxy: "off"}
 	_, err := p.Check(t.Context(), w, language.Target{})
 	if err == nil || !strings.Contains(err.Error(), "unclassified diagnostics") && !strings.Contains(err.Error(), "reliable diagnostics") {
 		t.Fatalf("Check() error = %v", err)
 	}
 	if strings.Contains(err.Error(), "example.org/unavailable") {
 		t.Fatalf("error leaked raw dependency output: %v", err)
+	}
+}
+
+func TestNativeToolsSkipsFetchProgressDiagnostics(t *testing.T) {
+	w := workspace(t, map[string]string{"go.mod": "module example.org/fetch\n\ngo 1.24\n", "lib.go": "package fetch\n"})
+	tests := []struct {
+		name    string
+		out     execution.Outcome
+		wantLen int
+	}{
+		{
+			name: "successful fetch progress only",
+			out: execution.Outcome{
+				Stderr: "go: downloading go1.26.0 (linux/amd64)\ngo: downloading golang.org/x/mod v0.43.0\n",
+			},
+		},
+		{
+			name: "fetch progress alongside a diagnostic",
+			out: execution.Outcome{
+				ExitCode: 1,
+				Stderr:   "go: downloading golang.org/x/mod v0.43.0\n./lib.go:3:2: undefined: marker\n",
+			},
+			wantLen: 1,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := golang.NativeTools{Executor: executorFunc(func(context.Context, execution.Request) execution.Outcome {
+				return tt.out
+			})}
+			issues, err := p.Check(t.Context(), w, language.Target{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(issues) != tt.wantLen {
+				t.Fatalf("Check() issues = %#v, want %d", issues, tt.wantLen)
+			}
+		})
 	}
 }
 

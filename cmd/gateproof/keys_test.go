@@ -52,6 +52,33 @@ func TestReferencedMessageKeysExist(t *testing.T) {
 	}
 }
 
+// TestExecutionWarningDisclosesRemoteFetches pins the native-execution
+// trust warning: every locale discloses that internal Go operations may
+// fetch toolchains and dependencies from the public Go module proxy.
+func TestExecutionWarningDisclosesRemoteFetches(t *testing.T) {
+	translator, err := i18n.NewEmbedded()
+	if err != nil {
+		t.Fatalf("load locales: %v", err)
+	}
+	fragments := map[string]string{
+		"en": "module proxy",
+		"ru": "прокси модулей Go",
+	}
+	for _, locale := range translator.Locales() {
+		fragment, ok := fragments[locale]
+		if !ok {
+			t.Fatalf("add a fragment for locale %q", locale)
+		}
+		message := translator.Message(locale, "execution.warning")
+		if !strings.Contains(message, fragment) {
+			t.Errorf("%s warning %q misses %q", locale, message, fragment)
+		}
+		if strings.Contains(message, "%") {
+			t.Errorf("%s warning %q must not contain format verbs", locale, message)
+		}
+	}
+}
+
 // TestConfigDiagnosticKeysExist pins the dynamic config.<reason> keys the
 // CLI renders for configuration diagnostics; the reasons are the stable
 // set produced by internal/config.

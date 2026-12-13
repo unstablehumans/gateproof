@@ -63,9 +63,12 @@ func TestScanRunsRealGoScenarios(t *testing.T) {
 	}
 	source := source.Local{Dir: dir, Policy: source.Policy{Include: func(string) bool { return true }}}
 	result := application.RunNative(t.Context(), engine.Assessment{}, source, NativeOptions{
-		Parent:   t.TempDir(),
-		GoPath:   goPath,
-		Adapters: application.adapters,
+		Parent:       t.TempDir(),
+		GoPath:       goPath,
+		GoProxy:      "off", // the manifest is satisfied locally; keep the run offline
+		GoModCache:   t.TempDir(),
+		GoBuildCache: t.TempDir(),
+		Adapters:     application.adapters,
 		Policy: native.Policy{Trusted: true,
 			Commands: commands,
 			Warn: func(string) error {

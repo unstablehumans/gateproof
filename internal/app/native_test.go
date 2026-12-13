@@ -69,7 +69,14 @@ func fixtureApp(t *testing.T) (*App, NativeOptions, *fixtureAdapter) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return a, NativeOptions{Parent: t.TempDir(), GoPath: goPath, Adapters: registry, Policy: native.Policy{Trusted: true, Warn: func(string) error { return nil }}}, adapter
+	// Isolated Go caches and an offline proxy keep fixture assessments
+	// hermetic: they never read from or write to the developer's host caches
+	// or reach the network.
+	return a, NativeOptions{
+		Parent: t.TempDir(), GoPath: goPath,
+		GoProxy: "off", GoModCache: t.TempDir(), GoBuildCache: t.TempDir(),
+		Adapters: registry, Policy: native.Policy{Trusted: true, Warn: func(string) error { return nil }},
+	}, adapter
 }
 
 func fixtureConfig(t *testing.T, opts *NativeOptions, commands ...string) fixtureSource {
