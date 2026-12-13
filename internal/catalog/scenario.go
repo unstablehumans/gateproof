@@ -34,6 +34,10 @@ type Scenario struct {
 	Category domain.Category
 	// Severity classifies the defect impact.
 	Severity domain.Severity
+	// Optional marks scenarios excluded from the standard selection
+	// profile; the extended profile includes them. Optionality does not
+	// cancel validation.
+	Optional bool
 	// CWE is the CWE identifier where applicable, empty otherwise.
 	CWE string
 	// Implementations lists the language implementations of the defect.
