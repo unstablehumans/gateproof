@@ -5,8 +5,10 @@ import { useTranslation } from "react-i18next";
 import { matchPath, useLocation, useMatch, useNavigate } from "react-router";
 import { App } from "../src/app/App";
 import { paths } from "../src/app/paths";
+import { Assessment } from "../src/setup/Assessment";
 import { Button } from "../src/shared/ui/Button";
 import type { Case } from "./cases";
+import { localSetup } from "./setup";
 import { localReads } from "./transport";
 import "../src/main.css";
 import "./preview.css";
@@ -14,15 +16,36 @@ import "./preview.css";
 declare const __PREVIEW_CASES__: Case[];
 const cases = __PREVIEW_CASES__;
 
+function Setup() {
+  const { pathname, search } = useLocation();
+  const selected = cases.find((c) => c.setup && c.path === pathname + search);
+  const item = selected ?? cases.find((c) => c.key === "project");
+  if (!item?.setup) throw Error("Missing project example");
+  return (
+    <Assessment
+      key={pathname + search}
+      initialOpen={!!selected}
+      source={item.setup.source}
+      transport={(request, signal) => localSetup(item, request, signal)}
+    />
+  );
+}
+
 function Controls() {
   const { i18n } = useTranslation();
   const ru = i18n.language === "ru";
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const report = useMatch(paths.report);
-  const current = cases.findIndex((c) =>
-    c.id ? c.id === report?.params.id : matchPath(c.path, pathname),
-  );
+  const setup = cases.findIndex((c) => c.setup && c.path === pathname + search);
+  const current =
+    setup >= 0
+      ? setup
+      : cases.findIndex((c) =>
+          c.id
+            ? c.id === report?.params.id
+            : !c.setup && matchPath(c.path, pathname),
+        );
   const selected = cases[current] ?? cases.find((c) => c.key === "missing");
   function move(delta: number) {
     const item =
@@ -37,6 +60,13 @@ function Controls() {
           <strong>{ru ? "Превью UI" : "UI Preview"}</strong>
           <span>{ru ? "Синтетические данные" : "Synthetic data"}</span>
         </div>
+        {pathname === paths.assessment && (
+          <span className="setup-notice">
+            {ru
+              ? "Примеры только для чтения. Выберите пример и нажмите «Проверить проект». Чтобы начать заново, обновите страницу."
+              : "Read-only examples. Choose a case and select Inspect project. Reload to reset."}
+          </span>
+        )}
         <div className="picker">
           <Button
             variant="icon"
@@ -77,6 +107,7 @@ if (!root) throw new Error("Missing root");
 createRoot(root).render(
   <StrictMode>
     <App
+      assessment={<Setup />}
       tools={<Controls />}
       transport={(id, signal) => localReads(cases, id, signal)}
     />

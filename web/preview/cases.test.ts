@@ -2,10 +2,58 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { createApi } from "../src/shared/api/client";
 import { cases, validateCases } from "./cases";
+import { localSetup } from "./setup";
 import { localReads } from "./transport";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+test("setup cases validate their source, response, and distinct destinations", () => {
+  const setup = cases.find((c) => c.key === "project");
+  expect(setup?.path).toBe("/assessment?case=project");
+  if (!setup?.setup?.inspection) throw Error("No setup case");
+  for (const bad of [
+    { ...setup, path: "/assessment?case=bad" },
+    {
+      ...setup,
+      setup: { ...setup.setup, source: { url: "http://example.test/x" } },
+    },
+    {
+      ...setup,
+      setup: {
+        ...setup.setup,
+        inspection: { ...setup.setup.inspection, revision: "bad" },
+      },
+    },
+  ])
+    expect(() =>
+      validateCases(cases.map((item) => (item === setup ? bad : item))),
+    ).toThrow();
+});
+
+test("in-memory inspection accepts only the chosen sample and setup calls", async () => {
+  vi.stubGlobal("location", new URL("https://pages.example.test/gateproof/"));
+  const item = cases.find((c) => c.key === "project");
+  if (!item?.setup) throw Error("Missing sample");
+  const signal = new AbortController().signal;
+  const api = createApi((request) => localSetup(item, request, signal));
+  await api.bootstrap();
+  expect(await api.capabilities()).toEqual(item.setup.capabilities);
+  expect(await api.inspect(item.setup.source)).toEqual(item.setup.inspection);
+  await expect(
+    api.inspect({ ...item.setup.source, ref: "other" }),
+  ).rejects.toMatchObject({ code: "TRANSPORT_ERROR" });
+  await expect(api.catalog()).rejects.toMatchObject({
+    code: "TRANSPORT_ERROR",
+  });
+  await expect(
+    localSetup(
+      item,
+      new Request("https://other.example.test/api/v1/capabilities"),
+      signal,
+    ),
+  ).rejects.toThrow();
 });
 
 test("fixture coverage rejects missing routes, duplicate keys/IDs, missing translations and malformed reports", () => {

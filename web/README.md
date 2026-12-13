@@ -79,7 +79,7 @@ filters. Switching cases or reloading a link clears them.
 
 ### Add a preview case
 
-The [case list](preview/cases.ts) covers Home, empty Online Assessment,
+The [case list](preview/cases.ts) covers Home, Online Assessment entry and setup,
 complete and incomplete results, no escapes, partial cancellation, empty
 summaries, multiple categories, baseline failure with and without a
 document, failure, timeout, cancellation, loading, pending, expired,
@@ -128,6 +128,42 @@ content, revert through a reviewed PR and verify the resulting deployment.
 Unpublish immediately if sensitive content is exposed. Synthetic checks
 cannot verify real assessments or production session security.
 
+## Project setup
+
+In [UI Preview](https://unstablehumans.github.io/gateproof/#/assessment?case=project),
+choose **Project targets** and press **Inspect project**. Select `api`,
+then use the arrow keys to select `worker`. Only one target can be
+selected. In **Ambiguous targets**, both `api` entries share an ID and
+`external` has an unsupported language. Only `worker` is available.
+Try **No configuration** and **No targets** to compare independent cases.
+See [desktop](docs/project-setup.png) and [mobile](docs/project-setup-mobile.png).
+
+The Preview uses read-only synthetic examples. Select another case and
+press **Inspect project** to try an invalid URL, held loading, a rejected
+source, policy denial, unsupported language, lost access, unavailable
+service or inspection failure. Reload to restore the example. Only a
+fixed case key goes in the hash. No repository or service is contacted.
+
+For editable fields, run `pnpm dev:mock` locally. In **Online Assessment**
+choose **Set up project** and enter `https://git.example.test/team/sample.git`.
+Leave the ref empty or try `main`, `v1.0` or the displayed commit SHA.
+**Inspect project** creates or resumes a session and requests language
+capabilities and inspection. Editing either field clears the result.
+Leaving setup or losing access clears the draft. Target selection stops
+before configuration review or execution.
+
+В [превью](https://unstablehumans.github.io/gateproof/#/assessment?case=project)
+выберите **Объекты оценки** и нажмите **Проверить проект**. Выберите
+`api`, затем стрелкой переключитесь на `worker`. В примере **Повтор ID**
+доступен только `worker`. Для проверки других состояний выберите пример
+и снова нажмите **Проверить проект**. Чтобы восстановить исходные данные,
+обновите страницу. Превью работает с готовыми примерами без обращения к Git.
+
+Для ввода адреса запустите `pnpm dev:mock`. В разделе **Онлайн-оценка**
+нажмите **Настроить проект**, укажите `https://git.example.test/team/sample.git`
+и ветку `main`. Нажмите **Проверить проект** и выберите объект. Измените
+ветку на `v1.0`. Предыдущий выбор сбросится. Проверка не запускает оценку.
+
 ## Web contract
 
 Edit [the OpenAPI contract](../api/openapi.yaml) and its synthetic examples
@@ -170,7 +206,7 @@ and eight simultaneous subscribers per run. Restart to reset all state.
 Use synthetic inputs only. No source is contacted and no command runs.
 The mock cannot establish backend safety or live assessment behavior.
 
-Home and the empty Online Assessment section make no API calls. Try this
+Home and opening the project form make no API calls. Try this
 in the browser developer console on the mock origin. All calls use the
 W03 client. W08 owns the eventual browser subscription and recovery logic.
 
@@ -318,9 +354,8 @@ result, exit code, timeout flag or finding count.
 ## Development
 
 Run `pnpm dev` and open the loopback address that Vite prints. Home (`#/`)
-shows the scenario verdict key. Online Assessment (`#/assessment`) has an
-empty state until the assessment flow is available. Both sections work on
-a static host. Stop the server with Ctrl+C.
+shows the scenario verdict key. Online Assessment (`#/assessment`) opens
+[project setup](#project-setup). Both sections open on a static host. Stop the server with Ctrl+C.
 
 Use the header buttons to switch language or theme. The first Tab reveals
 the skip link. Enter moves focus to the main landmark. Changing section
@@ -333,7 +368,7 @@ If local storage is unavailable, the choices work in memory.
 
 The [dark English](docs/dark.png), [light Russian](docs/light.png) and
 [narrow Russian](docs/mobile.png) previews show the same verdict key.
-The [assessment preview](docs/assessment.png) shows the second section.
+The [setup example](docs/project-setup.png) shows the second section.
 
 Use the Tailwind tokens in `src/main.css` for both themes. Use `canvas` and
 `panel` for surfaces, `selected` for hover and selection, `primary` and

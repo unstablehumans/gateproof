@@ -4,6 +4,20 @@ import { checkLayout } from "./layout";
 
 const base = "http://127.0.0.1:4175/gateproof/";
 const states = {
+  project: "Select one target",
+  "project-invalid":
+    "Enter an HTTPS Git URL without credentials, a query or a fragment.",
+  "project-loading": "Inspecting repository…",
+  "project-missing": ".gateproof.yaml not found",
+  "project-empty": "No targets found.",
+  "project-mixed": "Duplicate target ID",
+  "project-denied": "Access denied. Choose an approved repository and ref.",
+  "project-language": "Unsupported language",
+  "project-bad": "Check the repository URL and Git ref and try again.",
+  "project-expired":
+    "Session unavailable. Enter the source again to start a new session.",
+  "project-unavailable": "Service unavailable. Try again later.",
+  "project-error": "Could not inspect the repository. Try again.",
   home: "Scenario verdicts",
   assessment: "No active assessment",
   mixed: "Incomplete report",
@@ -62,6 +76,37 @@ const test = baseTest.extend({
     expect(errors).toEqual([]);
   },
 });
+test("setup selection, history and replacement stay local to the selected example", async ({
+  page,
+}) => {
+  const picker = page.getByRole("combobox", { name: "Screen and state" });
+  await picker.selectOption("project");
+  const inspect = page.getByRole("button", { name: "Inspect project" });
+  await inspect.click();
+  const api = page.getByRole("radio", { name: /^api/ });
+  await api.check();
+  await page.getByRole("link", { name: "Skip to content" }).press("Enter");
+  await expect(page).toHaveURL(/assessment\?case=project#main$/);
+  await expect(page.getByRole("main")).toBeFocused();
+  await expect(picker).toHaveValue("project");
+  await expect(api).toBeChecked();
+  const link = page.url();
+  await picker.selectOption("project-loading");
+  await inspect.click();
+  await expect(page.getByRole("status")).toContainText("Inspecting");
+  await page.goBack();
+  await expect(page).toHaveURL(link);
+  await page.reload();
+  await expect(picker).toHaveValue("project");
+  await expect(api).toHaveCount(0);
+  await inspect.click();
+  await expect(api).not.toBeChecked();
+  await page.goForward();
+  await expect(picker).toHaveValue("project-loading");
+  await picker.selectOption("mixed");
+  await expect(page.getByText("50%").first()).toBeVisible();
+});
+
 test("review every static case with no backend", async ({ page }, info) => {
   const picker = page.getByRole("combobox", {
     name: /Screen and state|Экран и состояние/,
@@ -75,6 +120,12 @@ test("review every static case with no backend", async ({ page }, info) => {
   for (const [key, text] of Object.entries(states)) {
     await picker.selectOption(key);
     await expect(picker).toHaveValue(key);
+    if (key.startsWith("project")) {
+      await expect(main.getByRole("textbox")).toHaveCount(2);
+      for (const field of await main.getByRole("textbox").all())
+        await expect(field).not.toBeEditable();
+      await main.getByRole("button", { name: "Inspect project" }).click();
+    }
     await expect(main.getByText(text, { exact: true }).first()).toBeVisible();
     if (key === "mixed") {
       for (const value of ["50%", "100%", "DETECTED", "MISSED"])
