@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Button } from "../shared/ui/Button";
 import { Panel } from "../shared/ui/Panel";
-import { Targets } from "./Targets";
+import { Configuration } from "./Configuration";
 import { type ProjectInput, useInspection } from "./useInspection";
 
 const action =
@@ -15,12 +15,19 @@ const field =
 function ProjectForm(props: ProjectInput) {
   const { t } = useTranslation();
   const urlInput = useRef<HTMLTextAreaElement>(null);
-  const { url, ref, view, submit, edit, live } = useInspection(props);
+  const { url, ref, view, submit, edit, expire, stale } = useInspection(props);
   const invalid = view === "setupInvalid";
   const busy = view === "setupPending";
   useLayoutEffect(() => {
     urlInput.current?.focus();
   }, []);
+  useLayoutEffect(() => {
+    if (
+      (view === "configStale" || view === "setupExpired") &&
+      document.activeElement === document.body
+    )
+      urlInput.current?.focus();
+  }, [view]);
   return (
     <div className="grid gap-4">
       <Panel label={t("setupTitle")}>
@@ -115,7 +122,15 @@ function ProjectForm(props: ProjectInput) {
           )}
         </div>
       </Panel>
-      {view && typeof view === "object" && <Targets {...view} live={live} />}
+      {view && typeof view === "object" && (
+        <Configuration
+          project={view}
+          input={props}
+          url={url}
+          expire={expire}
+          stale={stale}
+        />
+      )}
     </div>
   );
 }

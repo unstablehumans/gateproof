@@ -40,6 +40,9 @@ export async function verifySite(page: Page, base: string, revision: string) {
   const worker = page.getByRole("radio", { name: /^worker/ });
   await worker.check();
   await expect(worker).toBeChecked();
+  await page.getByRole("button", { name: "Validate configuration" }).click();
+  await expect(page.getByText("Configuration validated.")).toBeVisible();
+  await expect(worker).toBeChecked();
   await picker.selectOption("mixed");
   const matrix = page.getByRole("table", { name: "Scenario × Gate" });
   await expect(matrix.getByText("REL-002")).toBeVisible();

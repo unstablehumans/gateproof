@@ -149,8 +149,8 @@ choose **Set up project** and enter `https://git.example.test/team/sample.git`.
 Leave the ref empty or try `main`, `v1.0` or the displayed commit SHA.
 **Inspect project** creates or resumes a session and requests language
 capabilities and inspection. Editing either field clears the result.
-Leaving setup or losing access clears the draft. Target selection stops
-before configuration review or execution.
+Leaving setup or losing access clears the draft. Continue to
+[configuration](#configuration) to check the selected target.
 
 В [превью](https://unstablehumans.github.io/gateproof/#/assessment?case=project)
 выберите **Объекты оценки** и нажмите **Проверить проект**. Выберите
@@ -163,6 +163,54 @@ before configuration review or execution.
 нажмите **Настроить проект**, укажите `https://git.example.test/team/sample.git`
 и ветку `main`. Нажмите **Проверить проект** и выберите объект. Измените
 ветку на `v1.0`. Предыдущий выбор сбросится. Проверка не запускает оценку.
+
+## Configuration
+
+After inspection, choose **Validate configuration** to check the root
+`.gateproof.yaml` at the resolved SHA. The server keeps this document
+private. To replace it, select **Use my YAML** and type text, choose
+**Load template** or **Load file**. Without a repository configuration
+the explicit editor opens empty. Validation never starts an assessment.
+
+Use synthetic data only. With `pnpm dev:mock`, select `worker` for the
+sample project, load [explicit.yaml](mock/explicit.yaml) including its
+final newline and validate. Use **Clear target** and validate again to
+discover `api`. No target is selected automatically. Replace the text with
+`version: synthetic-private-value` without a final newline to see the
+error at line 1, column 10. The mock supports [fixed inputs](#inputs).
+See [a valid template](docs/configuration.png).
+
+The file stays local until validation sends the full explicit document.
+Keep it free of secrets. UTF-8 documents can be up to 1 MiB. The mock
+also caps the whole JSON request at 1 MiB, so escaping and other fields
+can make a valid-size document too large to send. Unedited imports keep
+their original line endings. Editing uses browser LF line endings.
+Changing the document or target clears validation. An obsolete revision
+requires a new inspection.
+
+In [YAML diagnostics](https://unstablehumans.github.io/gateproof/#/assessment?case=config-diagnostics),
+choose **Inspect project**, **Use my YAML**, **Load file** and
+**Validate configuration**. Try **Apply sample edit** and validate again.
+Preview uses fixed local examples without opening real files. Follow
+the steps beside the case selector to explore other outcomes.
+
+После проверки проекта нажмите **Проверить конфигурацию**. Файл
+`.gateproof.yaml` остаётся на сервере. Чтобы полностью заменить его,
+выберите **Свой YAML**. В режиме `pnpm dev:mock` можно ввести текст,
+загрузить файл UTF-8 до 1 МиБ или выбрать **Загрузить шаблон**.
+Мок ограничивает и весь JSON-запрос одним МиБ. Используйте только
+синтетические данные без секретов.
+
+Выберите `worker`, загрузите [пример](mock/explicit.yaml) с завершающим
+переносом строки и проверьте конфигурацию. Нажмите **Снять выбор**
+и повторите проверку, чтобы увидеть `api`. Оценка не запускается.
+
+В [примере с ошибками](https://unstablehumans.github.io/gateproof/#/assessment?case=config-diagnostics)
+нажмите **Проверить проект**, **Свой YAML**, **Загрузить файл** и
+**Проверить конфигурацию**. Сравните результат со
+[снимком мобильной версии](docs/configuration-mobile.png). Нажмите
+**Изменить пример** и повторите проверку. Превью работает с готовыми
+примерами и не запрашивает доступ к файлам.
 
 ## Web contract
 
