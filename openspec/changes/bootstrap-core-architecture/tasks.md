@@ -2,8 +2,8 @@
 
 ## 1. Module foundation and CI
 
-- [ ] 1.1 Create `go.mod` (`github.com/unstablehumans/gateproof`), `cmd/gateproof` with a cobra `version` command printing engine and catalog versions, and version constants in `internal/domain`. Verify: `go build ./...` succeeds and `go run ./cmd/gateproof version` prints the versions (test-first: version command output test).
-- [ ] 1.2 Implement the shared kernel in `internal/domain` (LanguageID, AssessmentState, Severity, Category, reserved `agnostic` language identifier). Verify: unit tests for value validation, unknown values rejected, and AssessmentState helpers pass, written before implementation.
+- [x] 1.1 Create `go.mod` (`github.com/unstablehumans/gateproof`), `cmd/gateproof` with a cobra `version` command printing engine and catalog versions, and version constants in `internal/domain`. Verify: `go build ./...` succeeds and `go run ./cmd/gateproof version` prints the versions (test-first: version command output test).
+- [x] 1.2 Implement the shared kernel in `internal/domain` (LanguageID, AssessmentState, Severity, Category, reserved `agnostic` language identifier). Verify: unit tests for value validation, unknown values rejected, and AssessmentState helpers pass, written before implementation.
 - [ ] 1.3 Add `.golangci.yml` (default linters + gosec) and the CI workflow running `go test -race ./...`, `golangci-lint run`, and `gitleaks detect`. Verify: all three commands pass locally on the branch before the workflow file lands.
 
 ## 2. Language module contract and registry
