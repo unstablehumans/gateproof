@@ -29,6 +29,7 @@ type Policy struct {
 type Executor struct {
 	Policy     Policy
 	Translator *i18n.Translator
+	Scratch    string
 	Locale     string
 	warned     sync.Once
 	delivered  bool
