@@ -7,9 +7,17 @@ export default defineConfig({
   testDir: "./e2e",
   forbidOnly: true,
   use: { browserName: "chromium", baseURL },
-  webServer: {
-    command: `pnpm preview --port ${port}`,
-    url: baseURL,
-    reuseExistingServer: false,
-  },
+  webServer: [
+    {
+      command: `pnpm preview --port ${port}`,
+      url: baseURL,
+      reuseExistingServer: false,
+    },
+    {
+      command: "pnpm dev:mock --port 4174 --strictPort",
+      env: { GATEPROOF_MOCK_CASE: "success" },
+      url: "http://127.0.0.1:4174",
+      reuseExistingServer: false,
+    },
+  ],
 });

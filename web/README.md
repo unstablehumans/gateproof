@@ -60,13 +60,105 @@ async function recover(id: string) {
 }
 ```
 
-W04 can supply static exchanges through `createApi(transport)`, where
-`transport` accepts a Request and returns a promise of a Response. Reuse
-the generated `schema.ts` types and `validation.json` data. Keep examples
-and mock handlers out of the production entry point. W08 owns opening and
-closing EventSource. Pass the last applied sequence and the browser message
-to `decodeEvent(id, sequence, message)`. Handle `apply`, `ignore` or `refresh`
-as described in the API notes. The decoder never schedules retries.
+## Local mock API
+
+Run `pnpm dev:mock` and open the printed `http://127.0.0.1` address in a
+dedicated browser profile. Cookies on one host span ports. The mock uses
+the v1 HttpOnly cookie and holds data in memory for 15 minutes from
+bootstrap. It accepts 32 sessions, 64 reviews ready for launch per session
+and eight simultaneous subscribers per run. Restart to reset all state.
+Use synthetic inputs only. No source is contacted and no command runs.
+The mock cannot establish backend safety or live assessment behavior.
+
+The shell makes no API calls. Try this in the browser developer console
+on the mock origin. All calls use the W03 client. W08 owns the eventual
+browser subscription and recovery logic.
+
+```js
+const { createApi } = await import("/src/shared/api/client.ts");
+const { streamUrl, decodeEvent } = await import("/src/shared/api/events.ts");
+const api = createApi();
+await api.bootstrap();
+const url = "https://git.example.test/team/sample.git";
+const { revision } = await api.inspect({ url, ref: "main" });
+const setup = {
+  url,
+  revision,
+  target_id: "api",
+  config: { source: "repository" },
+};
+const { assessment_id, catalog_version } = await api.validate(setup);
+const launch = {
+  assessment_id,
+  setup,
+  catalog_version,
+  native_acknowledged: true,
+};
+const initial = await api.launch(launch);
+let cursor = initial.sequence;
+const events = new EventSource(streamUrl(assessment_id, cursor));
+events.onerror = () => events.close();
+events.onmessage = async (message) => {
+  const update = decodeEvent(assessment_id, cursor, message);
+  if (update.action === "ignore") return;
+  if (update.event) cursor = update.event.sequence;
+  if (update.action === "refresh") {
+    events.close();
+    console.log(await api.status(assessment_id));
+  }
+};
+```
+
+Save the ID before reloading. Recreate the client, call `api.session()` and
+`api.status(assessment_id)`, then subscribe after the returned sequence
+if still active. A disconnect leaves the run advancing every 500 ms.
+After completion use `await api.report(assessment_id)` for the same JSON
+used for display and download. End access with `await api.endSession()`.
+
+### Inputs
+
+- Use the sample URL above or `https://git.example.test/private/sample`
+  with no ref, `main`, `v1.0` or the returned SHA. Ref `unsupported` gives
+  a language error. `https://git.example.test/team/empty.git` has no
+  repository config. Other sources are denied.
+- Omit the target for discovery. With repository config choose `api` or
+  `worker`. For explicit YAML use `{ source: "explicit", yaml }` with the
+  exact [sample file](mock/explicit.yaml) including its trailing newline.
+  It resolves `api` and uses 10.5 seconds and 4096 bytes. The command-free
+  template and the [W03 one-hour example](../api/examples/setup.json)
+  demonstrate discovery and a capped timeout without launch. Other
+  documents yield errors. No general YAML validation takes place.
+- Use `standard` (default), `extended` or `custom` with the sample category
+  `REL` and IDs `REL-001` and `REL-002`. Both entries are standard.
+  For example, set `setup.selection` to
+  `{ profile: "custom", include: { ids: ["REL-001"] } }` before review.
+  Preserve the exact setup and supply the resolved target on launch.
+
+### Repeatable cases
+
+Select a case at startup, for example
+`GATEPROOF_MOCK_CASE=baseline pnpm dev:mock`. Unknown names fail startup.
+Ordinary development, production builds and preview have no mock API.
+
+| Case                   | Expected result                                                                                                                                      |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `success` (default)    | Completed report. REL-001 has confirmed detection with incomplete coverage and a gate timeout. REL-002 is missed.                                    |
+| `baseline`             | Separate baseline failure, no scenarios.                                                                                                             |
+| `failure`, `timeout`   | Failure after baseline or timeout after one scenario. These and failed baseline have unavailable reports.                                            |
+| `queue`, `unavailable` | Launch fails with 429 or 503 before acceptance.                                                                                                      |
+| `stale`                | Launch lowers the timeout cap to 60 seconds. Review again after a 409. The explicit 10.5-second setup remains valid.                                 |
+| `lost`                 | The first launch disconnects after acceptance. Read status by the reviewed ID and explicitly retry the same launch to recover the existing run.      |
+| `logs`                 | 110 additional masked logs. Reopen after 0 once sequence exceeds 32 for reset. Read status for the current cursor and truncated tail after 100 logs. |
+| `expiry`               | Access ends after two seconds, including active streams. Protected calls return 401.                                                                 |
+
+For a partial report, call `await api.cancel(assessment_id)` while REL-001
+is running its first gate (steps 7–8 of the default run). Other active
+cancellations omit the report. Cancellation during FINALIZING leaves
+completion in control. A pending report returns 409 REPORT_PENDING.
+A terminal run with no report returns 409 REPORT_UNAVAILABLE. Optional
+report fields remain provisional as documented in the API notes.
+For precise timing, run `pnpm exec vitest run mock/http.test.ts` with
+its manual clock, including dropped connections and replay cursor tests.
 
 ## Development
 
@@ -138,13 +230,15 @@ checks the application, tests and tool configuration. Vitest runs component
 tests once. Vite builds `dist/index.html` and `dist/assets/` for a static
 server rooted at `dist/`.
 
-Playwright starts and stops its own preview on `127.0.0.1:4173`. It checks
+Playwright starts its own preview on `127.0.0.1:4173` and a separate mock
+development server on `127.0.0.1:4174`. It checks native SSE, session
+isolation and reload against the mock. The preview suite checks
 the built page on first load and reload, including asset failures and
 unexpected requests. It exercises keyboard navigation, history, contrast
 and both sections in both languages and themes at 320 and 1280 CSS pixels.
 Each layout gets an axe-core scan. Rebuild after edits. To inspect the build manually,
 run `pnpm preview` and stop it before running the browser test. The test
-fails if the port is occupied.
+fails if either port is occupied.
 
 The Go workflow remains independent. Web dependencies, browser reports and
 generated assets stay out of version control.

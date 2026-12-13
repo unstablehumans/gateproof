@@ -1,6 +1,6 @@
 import { Validator } from "@cfworker/json-schema";
 import type { components } from "./schema";
-import { schemas } from "./validation.json";
+import validation from "./validation.json" with { type: "json" };
 
 export type Wire = components["schemas"];
 const validators = new Map<string, Validator>();
@@ -12,7 +12,7 @@ export function matches<K extends keyof Wire>(
   let validator = validators.get(schema);
   if (!validator) {
     validator = new Validator(
-      { $defs: schemas, $ref: `#/$defs/${schema}` },
+      { $defs: validation.schemas, $ref: `#/$defs/${schema}` },
       "2020-12",
     );
     validators.set(schema, validator);
