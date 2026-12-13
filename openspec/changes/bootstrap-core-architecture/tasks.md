@@ -40,7 +40,7 @@
 
 ## 7. Assessment engine skeleton
 
-- [ ] 7.1 Implement the lifecycle state machine with an explicit transition table. Verify: unit tests (written first) for the happy-path transition sequence, terminal states rejecting further transitions, baseline failure → BASELINE_FAILED, cancellation → CANCELLED, timeout → TIMEOUT.
+- [x] 7.1 Implement the lifecycle state machine with an explicit transition table. Verify: unit tests (written first) for the happy-path transition sequence, terminal states rejecting further transitions, baseline failure → BASELINE_FAILED, cancellation → CANCELLED, timeout → TIMEOUT.
 - [ ] 7.2 Implement the orchestration skeleton over in-memory port fakes (source provider, workspace manager, gate runner, applicability evaluator). Verify: integration-style unit tests prove gates run on baseline before any mutation, failed baseline applies no mutations, per-scenario workspace isolation, and all gates run despite the first gate finding the defect.
 - [ ] 7.3 Implement typed progress events and the subscription interface. Verify: unit test that scenario completion emits an event with scenario identity and outcome to subscribers.
 
