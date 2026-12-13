@@ -18,4 +18,4 @@ credentials: synthetic secret-shaped strings only.
 ## 3. Cross-package verification
 
 - [ ] 3.1 Run `go test -race ./...` and the integration-tagged suites; run `go tool golangci-lint run`, the pinned `gitleaks detect`, `git diff --check` and `openspec validate --all --strict`. Review the diff against the `project-sources` delta and report any deviation.
-- [ ] 3.2 End-to-end proof: `gateproof scan` completes against a repository containing secret-shaped fixture content (previously `ErrSensitiveContent`), with the file present in the assessed workspace.
+- [x] 3.2 End-to-end proof: `gateproof scan` completes against a repository containing secret-shaped fixture content (previously `ErrSensitiveContent`), with the file present in the assessed workspace.
