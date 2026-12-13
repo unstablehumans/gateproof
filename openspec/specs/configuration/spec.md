@@ -1,0 +1,88 @@
+# configuration Specification
+
+## Purpose
+
+Define the shared input contract for choosing a project configuration and validating the requested assessment before execution.
+
+## Requirements
+
+### Requirement: Configuration precedence and template
+
+An explicit file SHALL take precedence over the project root's `.gateproof.yaml` without merging. Missing or unreadable input SHALL be reported. The embedded template SHALL be available on request without writing to the project or silently enabling gates.
+
+#### Scenario: Explicit file wins
+- **WHEN** a valid explicit file is supplied alongside an invalid default
+- **THEN** only the explicit file determines the configuration
+
+#### Scenario: Missing explicit file
+- **WHEN** an explicit file is missing and a valid default exists
+- **THEN** loading fails with a file error
+
+#### Scenario: Default file and template
+- **WHEN** no file is specified
+- **THEN** GateProof uses the root configuration or reports its absence
+- **AND** requesting the embedded template separately yields valid version 1 YAML with no active commands
+
+### Requirement: Strict versioned input
+
+The system SHALL accept one YAML mapping with integer `version: 1` and recognized, correctly typed fields. It SHALL reject duplicate keys, aliases, merges, unsupported versions and extra documents. Validation errors SHALL identify the field or input location and reason without disclosing raw values.
+
+#### Scenario: Invalid document
+- **WHEN** a document contains an unknown nested field, duplicate key, wrong scalar type, unsupported version, alias, merge or second document
+- **THEN** validation fails before execution with a diagnostic locating the problem
+
+#### Scenario: Redacted diagnostic
+- **WHEN** a malformed gate argument contains a synthetic secret
+- **THEN** the diagnostic identifies the offending location without displaying the argument or the YAML line
+
+### Requirement: Project and gate declarations
+
+Configuration SHALL accept optional targets with unique IDs, registered languages and unique language/path pairs. Repository and target gates SHALL carry the declared command, arguments, working scope, adapter, findings source, timeout and success and blocking criteria. Gate names SHALL be unique within each effective set.
+
+#### Scenario: Arguments and criteria survive loading
+- **WHEN** a valid definition contains an argument with spaces, a literal environment reference and distinct success and blocking exit codes
+- **THEN** the argument boundaries, literal text, findings source and both criteria are preserved
+
+#### Scenario: Invalid declarations
+- **WHEN** a target is duplicated, its language is unsupported, a required gate field is absent, a timeout is nonpositive or a target gate duplicates a repository gate name
+- **THEN** validation fails for the offending declaration
+
+#### Scenario: Portable paths
+- **WHEN** a target, gate scope or findings file specifies an absolute path, parent traversal or platform-specific escape
+- **THEN** validation rejects the path before accessing it
+
+### Requirement: Deterministic scenario selection
+
+The system SHALL support standard, extended and custom selection from the embedded catalog. It SHALL restrict the profile by the union of included categories and IDs when present, then subtract excluded categories and IDs. Custom selection SHALL require an inclusion and start from the whole catalog. Results SHALL be unique in scenario ID order.
+
+#### Scenario: Exclusion wins
+- **WHEN** an extended selection includes a category and a member ID and excludes that ID
+- **THEN** the remaining members appear once in ID order
+
+#### Scenario: Optional scenario
+- **WHEN** an optional ID is explicitly included
+- **THEN** custom selection can select it and standard selection cannot expand beyond its profile
+
+#### Scenario: Unknown selection
+- **WHEN** a profile, category or scenario ID is unknown or custom has no inclusions
+- **THEN** validation fails without silently expanding the requested selection
+
+### Requirement: Limits and presentation settings
+
+The configuration SHALL preserve positive assessment timeout and output byte limits, terminal or JSON reporting and a locale preference. Defaults SHALL be deterministic. A caller's stricter limits SHALL prevail over project settings.
+
+#### Scenario: Apply defaults
+- **WHEN** a configuration specifies only version 1
+- **THEN** the standard profile, bounded time and output, terminal reporting and default English locale apply without adding gates
+
+#### Scenario: Stricter caller limits
+- **WHEN** the project requests JSON, Russian messages and an output limit above the caller's ceiling
+- **THEN** the effective settings retain JSON and Russian and cap the output at the ceiling
+
+#### Scenario: Repository cannot raise an unspecified ceiling
+- **WHEN** the captured configuration requests 9000 hours and 4 MiB per gate and the caller sets only a 2 MiB output ceiling
+- **THEN** the effective timeout is 15 minutes and combined output is capped at 2 MiB per gate
+
+#### Scenario: Invalid settings
+- **WHEN** a limit is zero, negative or overflows, or an unsupported report format is specified
+- **THEN** validation identifies the invalid setting

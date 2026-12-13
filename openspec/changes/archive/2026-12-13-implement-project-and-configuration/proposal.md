@@ -27,7 +27,7 @@ GateProof has an assessment engine and language contracts, but it cannot yet ide
 
 Depends on archived change 01, `bootstrap-core-architecture`. Reuse its language and adapter registries, catalog queries, gate validation, workspace view, localization and engine ports. Add shared configuration and source packages, extend composition and preparation, and update architecture documentation and tests. Review any new Git dependency against the existing import boundaries.
 
-The agreed split assigns both source providers to 02 and workspace lifecycle to 03. See [MVP v1.1](../../../docs/product/gateproof-mvp-requirements.md) and the [implementation roadmap](../../../docs/product/implementation-roadmap.md).
+The agreed split assigns both source providers to 02 and workspace lifecycle to 03. See [MVP v1.1](../../../../docs/product/gateproof-mvp-requirements.md) and the [implementation roadmap](../../../../docs/product/implementation-roadmap.md).
 
 ## Non-Goals
 
