@@ -17,7 +17,7 @@ test("production preview serves neither mock API nor worker", async ({
 test("native replay, reload and isolation through the Web client", async ({
   page,
   browser,
-}) => {
+}, info) => {
   const requests: string[] = [];
   page.on("request", (req) => requests.push(req.url()));
   await page.goto(mockOrigin);
@@ -64,6 +64,10 @@ test("native replay, reload and isolation through the Web client", async ({
     expect(
       (await api.get(`${mockOrigin}/api/v1/assessments/${id}/report`)).status(),
     ).toBe(404);
+    const foreignPage = await foreign.newPage();
+    await foreignPage.goto(`${mockOrigin}/#/assessment/${id}/report`);
+    await expect(foreignPage.getByText("Report not found")).toBeVisible();
+    await expect(foreignPage.getByText("REL-001")).toHaveCount(0);
   } finally {
     await foreign.close();
   }
@@ -101,7 +105,7 @@ test("native replay, reload and isolation through the Web client", async ({
       });
       const final = await api.status(id);
       const report = await api.report(id);
-      await api.endSession();
+
       return [
         final.sequence === sequence,
         final.state,
@@ -112,6 +116,25 @@ test("native replay, reload and isolation through the Web client", async ({
     { ...paths, id },
   );
   expect(outcome).toEqual([true, "COMPLETED", id, "COMPLETED"]);
+  await page.goto(`${mockOrigin}/#/assessment/${id}/report`);
+  await expect(page.getByText(id)).toBeVisible();
+  const high = page.getByRole("region", { name: "High and critical escapes" });
+  await expect(high.getByRole("listitem")).toHaveText([
+    "REL-001DETECTEDhighIncomplete coverage",
+    "REL-002MISSEDhigh",
+  ]);
+  await expect(
+    page.getByRole("region", { name: "REL", exact: true }).getByText("50%"),
+  ).toHaveCount(2);
+  await expect(page.getByText("Incomplete report")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("w04.png"), fullPage: true });
+  await page.evaluate(async ({ client }) => {
+    const { createApi: factory }: { createApi: typeof createApi } =
+      await import(client);
+    await factory().endSession();
+  }, paths);
+  await page.reload();
+  await expect(page.getByText("Session unavailable")).toBeVisible();
   expect(
     (
       await page.request.get(`${mockOrigin}/api/v1/assessments/${id}/report`)

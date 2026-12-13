@@ -70,9 +70,9 @@ and eight simultaneous subscribers per run. Restart to reset all state.
 Use synthetic inputs only. No source is contacted and no command runs.
 The mock cannot establish backend safety or live assessment behavior.
 
-The shell makes no API calls. Try this in the browser developer console
-on the mock origin. All calls use the W03 client. W08 owns the eventual
-browser subscription and recovery logic.
+Home and the empty Online Assessment section make no API calls. Try this
+in the browser developer console on the mock origin. All calls use the
+W03 client. W08 owns the eventual browser subscription and recovery logic.
 
 ```js
 const { createApi } = await import("/src/shared/api/client.ts");
@@ -113,7 +113,8 @@ Save the ID before reloading. Recreate the client, call `api.session()` and
 `api.status(assessment_id)`, then subscribe after the returned sequence
 if still active. A disconnect leaves the run advancing every 500 ms.
 After completion use `await api.report(assessment_id)` for the same JSON
-used for display and download. End access with `await api.endSession()`.
+used for display and download. Open the [report overview](#report-overview)
+before ending access with `await api.endSession()`.
 
 ### Inputs
 
@@ -159,6 +160,39 @@ A terminal run with no report returns 409 REPORT_UNAVAILABLE. Optional
 report fields remain provisional as documented in the API notes.
 For precise timing, run `pnpm exec vitest run mock/http.test.ts` with
 its manual clock, including dropped connections and replay cursor tests.
+
+## Report overview
+
+Complete the [mock walkthrough](#local-mock-api) in a dedicated local browser
+profile. Once the final status appears in the console, open the report in
+the same tab with the ID from the walkthrough.
+
+```js
+location.hash = `/assessment/${assessment_id}/report`;
+```
+
+The direct link is `#/assessment/:id/report`. Only the owning session can
+read the assessment. Opening this link reads the current session, then the
+snapshot, then the report if available. The ID grants no access by itself.
+The time shown is the fixed session deadline in UTC. Reload before expiry
+to read the latest snapshot. A pending view does not poll. Expiry or a
+401 clears the results. After `await api.endSession()`, reload to verify
+that the session is unavailable. Another tab ending the session is detected
+on the next protected read.
+
+- In the default case expect REL-001 (DETECTED, incomplete) and REL-002
+  (MISSED), 50% detection and 100% scenario coverage. Switch theme or
+  language without reloading. See the [default run](docs/report.png) and
+  [single-scenario example in Russian](docs/report-mobile.png).
+- Repeat with the [cancellation case](#repeatable-cases) to compare N/A
+  effectiveness rates with 0% coverage. Start the server with
+  `GATEPROOF_MOCK_CASE=baseline pnpm dev:mock` and repeat the walkthrough
+  to inspect failed baseline gates without a report document.
+- Category summaries, high and critical escapes and completeness flags
+  remain provisional. Missing summaries stay unavailable. The UI never
+  recomputes them. Before live integration, the owners of changes 07 and
+  10 need to reconcile the empty root path in the Go report with the
+  nonempty target path required by Web v1.
 
 ## Development
 

@@ -1,0 +1,125 @@
+import { readFileSync } from "node:fs";
+import { expect, type Page, test } from "@playwright/test";
+import { matches } from "../src/shared/api/validate";
+import { checkLayout } from "./layout";
+
+const reports = JSON.parse(
+  readFileSync("../api/examples/reports.json", "utf8"),
+);
+const expires_at = "2038-01-02T03:04:05Z";
+async function open(
+  page: Page,
+  kind: "completed" | "partial" | "baseline" | "expired",
+) {
+  const report: unknown = structuredClone(
+    reports[kind === "partial" ? 1 : 0].response,
+  );
+  if (!matches("Report", report)) throw new Error("Missing report");
+  const { assessment_id, baseline } = report;
+  const failed = kind === "baseline";
+  if (failed) {
+    const first = baseline[0];
+    if (!first) throw new Error("Missing baseline");
+    Object.assign(first, { successful: false, blocking: true, exit_code: 1 });
+  }
+  const status = {
+    expires_at,
+    assessment_id,
+    baseline,
+    logs: [],
+    truncated: false,
+    total: 1,
+    sequence: 11,
+    completed: failed ? 0 : 1,
+    state: failed ? "BASELINE_FAILED" : report.state,
+    report: failed ? "unavailable" : "available",
+  };
+  const root = `/api/v1/assessments/${assessment_id}`;
+  const calls: string[] = [];
+  await page.route("**/api/**", (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    calls.push(`${request.method()} ${path}`);
+    if (kind === "expired")
+      return route.fulfill({
+        status: 401,
+        json: { code: "SESSION_UNAVAILABLE" },
+      });
+    if (path === "/api/v1/session")
+      return route.fulfill({ json: { expires_at } });
+    if (path === root) return route.fulfill({ json: status });
+    if (path === `${root}/report`) return route.fulfill({ json: report });
+    return route.abort();
+  });
+  await page.goto(`/#/assessment/${assessment_id}/report`);
+  return { calls, root, assessment_id };
+}
+
+for (const width of [320, 1280]) {
+  for (const locale of ["en", "ru"]) {
+    for (const theme of ["dark", "light"]) {
+      test(`overview ${width} ${locale} ${theme}`, async ({ page }, info) => {
+        await page.setViewportSize({ width, height: 800 });
+        const { calls, root, assessment_id } = await open(page, "completed");
+        await expect(page.getByText(assessment_id)).toBeVisible();
+        await page.keyboard.press("Tab");
+        await page.keyboard.press("Enter");
+        await expect(page.getByRole("main")).toBeFocused();
+        await page.keyboard.press("Shift+Tab");
+        const toggle = page.getByRole("button", { name: "Dark theme" });
+        await expect(toggle).toBeFocused();
+        if (theme === "light") await page.keyboard.press("Space");
+        await page.keyboard.press("Shift+Tab");
+        if (locale === "ru") await page.keyboard.press("Enter");
+        const ru = page.getByRole("button", { name: /Russian|Русский/ });
+        await expect(ru).toBeFocused();
+        await expect(ru).toHaveCSS("outline-style", "solid");
+        await expect(page.locator("html")).toHaveAttribute("lang", locale);
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        await expect(page.locator('nav [aria-current="page"]')).toHaveText(
+          locale === "ru" ? "Онлайн-оценка" : "Online Assessment",
+        );
+        await expect(page.getByText("DETECTED").first()).toBeVisible();
+        expect(calls).toEqual([
+          "GET /api/v1/session",
+          `GET ${root}`,
+          `GET ${root}/report`,
+        ]);
+        if (width === 320)
+          await expect(page.getByText("sample-1")).toBeInViewport();
+        await checkLayout(page);
+        await page.screenshot({
+          path: info.outputPath(`${width}-${locale}-${theme}.png`),
+          fullPage: true,
+        });
+      });
+    }
+  }
+}
+for (const kind of ["partial", "baseline", "expired"] as const) {
+  test(`overview ${kind}`, async ({ page }, info) => {
+    const { calls } = await open(page, kind);
+    const main = page.getByRole("main");
+    if (kind === "partial") {
+      await expect(main.getByText("CANCELLED").first()).toBeVisible();
+      await expect(main.getByText("N/A")).toHaveCount(4);
+      await expect(main.getByText("0%")).toBeVisible();
+      await expect(main.getByText("Completeness unknown")).toBeVisible();
+    } else {
+      await expect(
+        main.getByText(
+          kind === "baseline" ? "BASELINE_FAILED" : "Session unavailable",
+        ),
+      ).toBeVisible();
+      await expect(main.getByText("Effectiveness")).toHaveCount(0);
+      if (kind === "baseline")
+        await expect(main.getByText("Failed", { exact: true })).toBeVisible();
+      expect(calls).toHaveLength(kind === "baseline" ? 2 : 1);
+    }
+    await checkLayout(page);
+    await page.screenshot({
+      path: info.outputPath(`${kind}.png`),
+      fullPage: true,
+    });
+  });
+}
