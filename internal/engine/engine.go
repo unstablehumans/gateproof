@@ -131,7 +131,7 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 	machine := NewStateMachine()
 
 	fail := func(err error) Result {
-		_ = machine.TransitionTo(domain.StateFailed)
+		_ = transitionTo(machine, ports, domain.StateFailed)
 		result.State = machine.State()
 		result.Err = err
 		return result
@@ -140,7 +140,7 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 	if err := transitionTo(machine, ports, domain.StatePreparing); err != nil {
 		return fail(err)
 	}
-	if err := checkContext(ctx, machine, &result); err != nil {
+	if err := checkContext(ctx, ports, machine, &result); err != nil {
 		return result
 	}
 
@@ -167,11 +167,17 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 	if err := transitionTo(machine, ports, domain.StateBaseline); err != nil {
 		return fail(err)
 	}
-	if err := checkContext(ctx, machine, &result); err != nil {
+	if err := checkContext(ctx, ports, machine, &result); err != nil {
 		return result
 	}
 
 	result.Baseline = runGates(ctx, ports, assessment.Gates, baselineWorkspace, nil, "")
+	// Cancellation or deadline during the baseline gates maps to
+	// CANCELLED or TIMEOUT, not BASELINE_FAILED: partial baseline results
+	// are preserved.
+	if err := checkContext(ctx, ports, machine, &result); err != nil {
+		return result
+	}
 	if !baselineSucceeded(assessment.Gates, result.Baseline) {
 		if err := transitionTo(machine, ports, domain.StateBaselineFailed); err != nil {
 			return fail(err)
@@ -185,7 +191,7 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 	}
 	baselineByGate := gateRunIndex(result.Baseline)
 	for _, scenario := range assessment.Scenarios {
-		if err := checkContext(ctx, machine, &result); err != nil {
+		if err := checkContext(ctx, ports, machine, &result); err != nil {
 			return result
 		}
 
@@ -194,12 +200,22 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 			ScenarioID: scenario.ID,
 		})
 		run := runScenario(ctx, ports, assessment, scenario, target, files, baselineByGate)
+		// Cancellation or deadline during the scenario's gates interrupts
+		// the scenario: its verdict becomes CANCELLED or TIMEOUT and the
+		// partial results are preserved.
+		if cause := contextCause(ctx); cause != nil {
+			run.Verdict = contextVerdict(cause)
+		}
 		result.Scenarios = append(result.Scenarios, run)
 		ports.Progress.Emit(ProgressEvent{
 			Kind:       ProgressScenarioCompleted,
 			ScenarioID: scenario.ID,
 			Verdict:    run.Verdict,
 		})
+		if cause := contextCause(ctx); cause != nil {
+			_ = checkContext(ctx, ports, machine, &result)
+			return result
+		}
 	}
 
 	if err := transitionTo(machine, ports, domain.StateFinalizing); err != nil {
@@ -348,22 +364,43 @@ func selectTarget(targetID string, targets []language.Target) (language.Target, 
 	return language.Target{}, fmt.Errorf("engine: target %q not found", targetID)
 }
 
-// checkContext maps context cancellation and deadline to the CANCELLED
-// and TIMEOUT states. It returns a non-nil error when the assessment is
-// over.
-func checkContext(ctx context.Context, machine *StateMachine, result *Result) error {
-	err := ctx.Err()
-	if err == nil {
+// checkContext maps assessment-context cancellation and deadline expiry
+// to the CANCELLED and TIMEOUT terminal states, emitting the terminal
+// state event and preserving the collected partial results. It returns a
+// non-nil error when the assessment is over.
+func checkContext(ctx context.Context, ports Ports, machine *StateMachine, result *Result) error {
+	cause := contextCause(ctx)
+	if cause == nil {
 		return nil
 	}
-	if errors.Is(err, context.Canceled) {
-		_ = machine.TransitionTo(domain.StateCancelled)
+	if errors.Is(cause, context.DeadlineExceeded) {
+		_ = transitionTo(machine, ports, domain.StateTimeout)
 	} else {
-		_ = machine.TransitionTo(domain.StateTimeout)
+		_ = transitionTo(machine, ports, domain.StateCancelled)
 	}
 	result.State = machine.State()
-	result.Err = err
-	return err
+	result.Err = cause
+	return cause
+}
+
+// contextCause returns the effective reason the context is done: the
+// recorded cancellation cause when one exists (a deadline cause maps to
+// TIMEOUT, any other cause is a cancellation), otherwise the context
+// error itself. It returns nil while the context is still live.
+func contextCause(ctx context.Context) error {
+	if ctx.Err() == nil {
+		return nil
+	}
+	return context.Cause(ctx)
+}
+
+// contextVerdict maps the effective context cause of an interrupted
+// scenario to its verdict.
+func contextVerdict(cause error) evaluator.Verdict {
+	if errors.Is(cause, context.DeadlineExceeded) {
+		return evaluator.VerdictTimeout
+	}
+	return evaluator.VerdictCancelled
 }
 
 // releaseWorkspace releases a workspace, mapping release errors onto the

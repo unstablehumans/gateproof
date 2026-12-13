@@ -2,6 +2,7 @@ package engine_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -444,6 +445,127 @@ func (m *invalidatingMutator) Mutate(
 		DefectPresent: false,
 		Issues:        []language.ValidationIssue{},
 	}, nil
+}
+
+func TestRunCancelledDuringLastScenarioGates(t *testing.T) {
+	ports, _, _, mutator, _ := testPorts(t)
+	ctx, cancel := context.WithCancelCause(context.Background())
+	ports.Gates = &cancellingRunner{cancelOnCall: 2, cancel: cancel, cause: context.Canceled}
+	assessment := engine.Assessment{
+		Gates:     []gates.Gate{testGate("lint")},
+		Scenarios: []catalog.Scenario{testScenario("SECRET-001")},
+	}
+
+	result := engine.Run(ctx, assessment, ports)
+
+	if result.State != domain.StateCancelled {
+		t.Fatalf("state = %v, want CANCELLED (cancellation during the last scenario's gates)", result.State)
+	}
+	if !errors.Is(result.Err, context.Canceled) {
+		t.Errorf("result error = %v, want context.Canceled", result.Err)
+	}
+	if len(result.Baseline) != 1 {
+		t.Errorf("baseline partial results not preserved: %d runs", len(result.Baseline))
+	}
+	if len(result.Scenarios) != 1 {
+		t.Fatalf("interrupted scenario not preserved: %d runs", len(result.Scenarios))
+	}
+	if got := result.Scenarios[0].Verdict; got != evaluator.VerdictCancelled {
+		t.Errorf("interrupted scenario verdict = %v, want CANCELLED", got)
+	}
+	if len(mutator.calls) != 1 {
+		t.Errorf("mutator called %d times, want 1 (the scenario did start)", len(mutator.calls))
+	}
+}
+
+func TestRunDeadlineDuringBaseline(t *testing.T) {
+	ports, _, _, mutator, _ := testPorts(t)
+	ctx, cancel := context.WithCancelCause(context.Background())
+	ports.Gates = &cancellingRunner{cancelOnCall: 1, cancel: cancel, cause: context.DeadlineExceeded}
+	assessment := engine.Assessment{
+		Gates:     []gates.Gate{testGate("lint")},
+		Scenarios: []catalog.Scenario{testScenario("SECRET-001")},
+	}
+
+	result := engine.Run(ctx, assessment, ports)
+
+	if result.State != domain.StateTimeout {
+		t.Fatalf("state = %v, want TIMEOUT (deadline during the baseline gates)", result.State)
+	}
+	if result.State == domain.StateBaselineFailed {
+		t.Fatal("deadline during baseline mapped to BASELINE_FAILED, want TIMEOUT")
+	}
+	if !errors.Is(result.Err, context.DeadlineExceeded) {
+		t.Errorf("result error = %v, want context.DeadlineExceeded", result.Err)
+	}
+	if len(result.Baseline) != 1 {
+		t.Errorf("baseline partial results not preserved: %d runs", len(result.Baseline))
+	}
+	if len(result.Scenarios) != 0 {
+		t.Errorf("scenarios ran after a baseline-phase deadline: %d", len(result.Scenarios))
+	}
+	if len(mutator.calls) != 0 {
+		t.Errorf("mutator called %d times after a baseline deadline, want 0", len(mutator.calls))
+	}
+}
+
+func TestRunGateLocalTimeoutDoesNotStopAssessment(t *testing.T) {
+	ports, _, runner, _, _ := testPorts(t)
+	runner.results = map[string]gates.Result{}
+	ports.Gates = &timingOutRunner{}
+	assessment := engine.Assessment{
+		Gates:     []gates.Gate{testGate("lint")},
+		Scenarios: []catalog.Scenario{testScenario("SECRET-001")},
+	}
+
+	result := engine.Run(context.Background(), assessment, ports)
+
+	if result.State != domain.StateCompleted {
+		t.Fatalf("state = %v, want COMPLETED (gate-local timeout is not an assessment timeout)", result.State)
+	}
+	if got := result.Scenarios[0].Verdict; got != evaluator.VerdictTimeout {
+		t.Errorf("scenario verdict = %v, want TIMEOUT (gate-local)", got)
+	}
+}
+
+// cancellingRunner aborts the assessment context on a configured call.
+type cancellingRunner struct {
+	calls       int
+	cancelOnCall int
+	cancel      context.CancelCauseFunc
+	cause       error
+}
+
+func (r *cancellingRunner) RunGate(
+	_ context.Context,
+	gate gates.Gate,
+	_ *language.Workspace,
+) (gates.Result, error) {
+	r.calls++
+	if r.calls == r.cancelOnCall {
+		r.cancel(r.cause)
+		return gates.Result{Gate: gate.Name, Err: r.cause}, nil
+	}
+	return gates.NewResult(gate.Name, 0, "", "", time.Second, nil), nil
+}
+
+// timingOutRunner returns a timed-out result for scenario runs and a
+// clean result for the baseline run.
+type timingOutRunner struct {
+	calls int
+}
+
+func (r *timingOutRunner) RunGate(
+	_ context.Context,
+	gate gates.Gate,
+	_ *language.Workspace,
+) (gates.Result, error) {
+	r.calls++
+	result := gates.NewResult(gate.Name, 0, "", "", time.Second, nil)
+	if r.calls > 1 {
+		result.MarkTimedOut()
+	}
+	return result, nil
 }
 
 func TestRunCancelledBeforeScenarios(t *testing.T) {
