@@ -36,10 +36,10 @@ localization rules (`localization`) continue to apply.
 
 ## Impact
 
-- **Track.** [Phase 4A, W02](../../../docs/product/implementation-roadmap.md)
+- **Track.** [Phase 4A, W02](../../../../docs/product/implementation-roadmap.md)
   depends on archived W01 (`bootstrap-web-frontend`). It can proceed
   independently of Phase 2, W03, W04 and the backend.
-- **Requirements.** [MVP v1.1](../../../docs/product/gateproof-mvp-requirements.md)
+- **Requirements.** [MVP v1.1](../../../../docs/product/gateproof-mvp-requirements.md)
   §§2, 4, 8, 11, 16–18, 21 and 23 cover shared semantics, layout, status
   visibility, localization, privacy and verification.
 - **Ownership.** Phase 4A owns the Web presentation and its translations.
