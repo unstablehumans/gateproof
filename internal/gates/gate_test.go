@@ -1,6 +1,7 @@
 package gates_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,86 @@ func validGate() gates.Gate {
 		Timeout:    5 * time.Minute,
 		Success:    gates.Criteria{ExitCodes: []int{0}},
 		Blocking:   gates.Criteria{ExitCodes: []int{1}},
+	}
+}
+
+func TestGateIsBlocking(t *testing.T) {
+	tests := []struct {
+		name         string
+		blocking     gates.Criteria
+		result       func() gates.Result
+		wantBlocking bool
+	}{
+		{
+			name:         "declared blocking exit code blocks",
+			blocking:     gates.Criteria{ExitCodes: []int{1}},
+			result:       func() gates.Result { return gates.NewResult("lint", 1, "", "", time.Second, nil) },
+			wantBlocking: true,
+		},
+		{
+			name:         "nonzero exit without matching criteria is not blocking",
+			blocking:     gates.Criteria{ExitCodes: []int{2}},
+			result:       func() gates.Result { return gates.NewResult("lint", 1, "", "", time.Second, nil) },
+			wantBlocking: false,
+		},
+		{
+			name:         "success exit code is not blocking",
+			blocking:     gates.Criteria{ExitCodes: []int{1}},
+			result:       func() gates.Result { return gates.NewResult("lint", 0, "", "", time.Second, nil) },
+			wantBlocking: false,
+		},
+		{
+			name:         "any of several declared codes blocks",
+			blocking:     gates.Criteria{ExitCodes: []int{2, 3}},
+			result:       func() gates.Result { return gates.NewResult("lint", 3, "", "", time.Second, nil) },
+			wantBlocking: true,
+		},
+		{
+			name:     "timed-out result is never blocking",
+			blocking: gates.Criteria{ExitCodes: []int{1}},
+			result: func() gates.Result {
+				result := gates.NewResult("lint", 1, "", "", time.Second, nil)
+				result.MarkTimedOut()
+				return result
+			},
+			wantBlocking: false,
+		},
+		{
+			name:     "infrastructure error result is never blocking",
+			blocking: gates.Criteria{ExitCodes: []int{1}},
+			result: func() gates.Result {
+				result := gates.NewResult("lint", 1, "", "", time.Second, nil)
+				result.Err = errors.New("executable not found")
+				return result
+			},
+			wantBlocking: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			gate := validGate()
+			gate.Blocking = tt.blocking
+
+			if got := gate.IsBlocking(tt.result()); got != tt.wantBlocking {
+				t.Errorf("IsBlocking() = %t, want %t", got, tt.wantBlocking)
+			}
+		})
+	}
+}
+
+func TestGateIsSuccessful(t *testing.T) {
+	gate := validGate()
+	gate.Success = gates.Criteria{ExitCodes: []int{0}}
+
+	success := gates.NewResult("lint", 0, "", "", time.Second, nil)
+	if !gate.IsSuccessful(success) {
+		t.Error("IsSuccessful(exit 0) = false, want true")
+	}
+
+	failure := gates.NewResult("lint", 1, "", "", time.Second, nil)
+	if gate.IsSuccessful(failure) {
+		t.Error("IsSuccessful(exit 1) = true, want false")
 	}
 }
 

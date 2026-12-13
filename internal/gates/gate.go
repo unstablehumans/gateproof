@@ -7,6 +7,7 @@ package gates
 import (
 	"fmt"
 	"io/fs"
+	"slices"
 	"time"
 )
 
@@ -45,6 +46,29 @@ type Criteria struct {
 	// ExitCodes lists the exit codes that match the criteria. An empty
 	// list matches no result.
 	ExitCodes []int
+}
+
+// Matches reports whether a completed result satisfies the declared
+// criteria. Results that did not complete — timeouts and infrastructure
+// errors — match no criteria, because their exit code is not meaningful.
+func (c Criteria) Matches(result Result) bool {
+	if !result.Completed() {
+		return false
+	}
+	return slices.Contains(c.ExitCodes, result.ExitCode)
+}
+
+// IsSuccessful reports whether the result satisfies the gate's declared
+// success criteria.
+func (g Gate) IsSuccessful(result Result) bool {
+	return g.Success.Matches(result)
+}
+
+// IsBlocking reports whether the result satisfies the gate's declared
+// blocking criteria. Blocking is decided by the declared criteria only,
+// never inferred from a nonzero exit code.
+func (g Gate) IsBlocking(result Result) bool {
+	return g.Blocking.Matches(result)
 }
 
 // Validate checks a gate set: every gate must carry its required fields

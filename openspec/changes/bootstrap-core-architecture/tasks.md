@@ -24,7 +24,7 @@
 - [x] 4.1 Implement the gate model (name, executable, arguments, scope, adapter, timeout, declared success and blocking criteria) with validation. Verify: unit tests (written first) for valid definition accepted, duplicate name rejected, missing field error naming the field.
 - [x] 4.2 Implement gate result and findings models (exit code, stdout, stderr, duration, timed-out marking; findings with file, line, rule, message, severity, source). Verify: unit tests for result capture fields and timed-out marking pass.
 - [x] 4.3 Define the adapter contract and its registry. Verify: unit tests with a fake adapter prove normalization into findings and an explicit parse error on unparseable output (not silent zero findings).
-- [ ] 4.4 Implement blocking evaluation from declared criteria. Verify: table-driven unit tests for criteria satisfied → blocking, and nonzero exit without matching criteria → not blocking.
+- [x] 4.4 Implement blocking evaluation from declared criteria. Verify: table-driven unit tests for criteria satisfied → blocking, and nonzero exit without matching criteria → not blocking.
 
 ## 5. Mutation engine
 
