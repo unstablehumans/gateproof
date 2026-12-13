@@ -12,6 +12,10 @@ const states = {
   partial: "Completeness unknown",
   empty: "No category entries.",
   categories: "REL-099",
+  sparse: "Ambiguous gate",
+  wide: "integration-check-with-a-long-technical-name",
+  ungated: "No scenario gate runs recorded.",
+  unstarted: "No scenarios were reported.",
   baseline: "Report unavailable",
   stopped: "BASELINE_FAILED",
   failed: "FAILED",
@@ -59,7 +63,9 @@ const test = baseTest.extend({
   },
 });
 test("review every static case with no backend", async ({ page }, info) => {
-  const picker = page.getByRole("combobox");
+  const picker = page.getByRole("combobox", {
+    name: /Screen and state|Экран и состояние/,
+  });
   expect(
     await picker
       .locator("option")
@@ -76,6 +82,17 @@ test("review every static case with no backend", async ({ page }, info) => {
           main.getByText(value, { exact: true }).first(),
         ).toBeVisible();
     }
+    if (key === "sparse") {
+      const matrix = main.getByRole("table", { name: "Scenario × Gate" });
+      for (const value of [
+        "No run recorded",
+        "Ambiguous gate",
+        "Verdict unavailable",
+      ])
+        await expect(matrix.getByText(value, { exact: true })).toBeVisible();
+    }
+    if (key === "partial")
+      await expect(main.getByText("Verdict unavailable")).toBeVisible();
     if (key === "blocked") {
       const section = main.getByRole("region", {
         name: "High and critical escapes",
@@ -111,8 +128,10 @@ test("review every static case with no backend", async ({ page }, info) => {
         "expired",
         "failure",
       ].includes(key)
-    )
+    ) {
       await expect(main.getByText("Effectiveness")).toHaveCount(0);
+      await expect(main.getByRole("table")).toHaveCount(0);
+    }
     await page.screenshot({
       path: info.outputPath(`${key}.png`),
       fullPage: true,
@@ -123,7 +142,9 @@ test("links, history, keyboard and safe fallbacks", async ({ page }) => {
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("main")).toBeFocused();
-  const picker = page.getByRole("combobox");
+  const picker = page.getByRole("combobox", {
+    name: /Screen and state|Экран и состояние/,
+  });
   await page.getByRole("button", { name: "Next state" }).press("Enter");
   await expect(picker).toHaveValue("assessment");
   await page.getByRole("button", { name: "Previous state" }).press("Space");
@@ -140,7 +161,11 @@ test("links, history, keyboard and safe fallbacks", async ({ page }) => {
   await page.goForward();
   await expect(picker).toHaveValue("home");
   await page.goto(`${link}/`);
-  await expect(page.getByText("REL-001")).toBeVisible();
+  await expect(
+    page
+      .getByRole("table", { name: /Scenario results|Результаты сценариев/ })
+      .getByText("REL-001"),
+  ).toBeVisible();
   await expect(picker).toHaveValue("mixed");
   await page.goto(link.replace("face0001", "dead0001"));
   await expect(page.getByText("Report not found")).toBeVisible();
@@ -154,7 +179,9 @@ for (const width of [320, 1280])
     for (const theme of ["dark", "light"]) {
       test(`layout ${width} ${locale} ${theme}`, async ({ page }, info) => {
         await page.setViewportSize({ width, height: 800 });
-        const picker = page.getByRole("combobox");
+        const picker = page.getByRole("combobox", {
+          name: /Screen and state|Экран и состояние/,
+        });
         await picker.selectOption("mixed");
         if (locale === "ru")
           await page.getByRole("button", { name: /Russian/ }).click();
@@ -171,15 +198,38 @@ for (const width of [320, 1280])
             { exact: true },
           ),
         ).toBeVisible();
-        await expect(page.getByText("REL-002")).toBeVisible();
+        await expect(
+          page
+            .getByRole("table", {
+              name: /Scenario results|Результаты сценариев/,
+            })
+            .getByText("REL-002"),
+        ).toBeVisible();
         await checkLayout(page);
         await page.screenshot({
           path: info.outputPath(`${width}-${locale}-${theme}.png`),
           fullPage: true,
         });
+        await picker.selectOption("wide");
+        const matrix = page.getByRole("table", {
+          name: /Scenario × Gate|Сценарий × Проверка/,
+        });
+        await expect(
+          matrix.getByRole("columnheader", {
+            name: "integration-check-with-a-long-technical-name",
+          }),
+        ).toHaveCount(1);
+        await checkLayout(page);
+        await matrix.screenshot({ path: info.outputPath("wide.png") });
         if (width === 320) {
           await picker.selectOption("categories");
-          await expect(page.getByText("QLT-001")).toBeVisible();
+          await expect(
+            page
+              .getByRole("table", {
+                name: /Scenario results|Результаты сценариев/,
+              })
+              .getByText("QLT-001"),
+          ).toBeVisible();
           await checkLayout(page);
           const clipped = await picker.evaluate((select: HTMLSelectElement) => {
             const context = document.createElement("canvas").getContext("2d");
@@ -212,3 +262,52 @@ baseTest(
     );
   },
 );
+
+test("keyboard filter recovery, preference changes and new report lifetime", async ({
+  page,
+}, info) => {
+  const picker = page.getByRole("combobox", {
+    name: /Screen and state|Экран и состояние/,
+  });
+  await picker.selectOption("categories");
+  const status = page.getByRole("combobox", { name: "Status" });
+  const category = page.getByRole("combobox", { name: "Category" });
+  const feedback = page.getByRole("status");
+  await status.press("d");
+  await expect(status).toHaveValue("DETECTED");
+  await expect(status).toBeFocused();
+  await expect(status).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("Tab");
+  await expect(category).toBeFocused();
+  await category.press("q");
+  await expect(feedback).toContainText("0 of 2");
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await page
+    .getByRole("region", { name: "Scenario analysis" })
+    .screenshot({ path: info.outputPath("zero.png") });
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
+  const reset = page.getByRole("button", { name: "Reset filters" });
+  await expect(reset).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(reset).toBeFocused();
+  await expect(feedback).toContainText("2 of 2");
+  await status.selectOption("DETECTED");
+  await page.getByRole("combobox", { name: "Gate" }).selectOption("unit");
+  await page.getByRole("button", { name: /Russian/ }).click();
+  await page.getByRole("button", { name: "Тёмная тема" }).click();
+  await expect(feedback).toContainText("1 из 2");
+  const matrix = page.getByRole("table", { name: "Сценарий × Проверка" });
+  await expect(matrix.getByRole("cell")).toHaveText([
+    "DETECTEDНеполное покрытие",
+    "TIMEOUT",
+  ]);
+  await page
+    .getByRole("region", { name: "Анализ сценариев" })
+    .screenshot({ path: info.outputPath("filtered.png") });
+  await picker.selectOption("mixed");
+  await expect(feedback).toContainText("2 из 2");
+  await page.getByRole("combobox", { name: "Статус" }).selectOption("MISSED");
+  await page.reload();
+  await expect(feedback).toContainText("2 из 2");
+  await expect(picker).toHaveValue("mixed");
+});

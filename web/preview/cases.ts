@@ -126,6 +126,42 @@ split.high_critical = {
   escape_rate: { available: true, value: 1 },
 };
 
+// Explicit variants of the W04 report. Availability is independent of
+// the scenario verdict and the baseline is never a matrix input.
+const sparse = structuredClone(mixed);
+const [detected, missed] = sparse.scenarios;
+const vet = detected?.gates[0];
+const check = missed?.gates[1];
+if (!detected || !missed || !vet || !check)
+  throw Error("Missing sparse sample");
+detected.gates.push({ ...vet });
+delete check.verdict;
+missed.gates = [check];
+
+const wide = structuredClone(complete);
+const wideRow = wide.scenarios[0];
+if (!wideRow) throw Error("Missing wide sample");
+for (const name of [
+  "lint",
+  "audit",
+  "checks",
+  "integration-check-with-a-long-technical-name",
+]) {
+  wide.baseline.push({ ...unit, name });
+  wideRow.gates.push({ ...unit, name, verdict: "MISSED" });
+}
+
+const ungated = structuredClone(partial);
+const cancelled = ungated.scenarios[0];
+if (!cancelled) throw Error("Missing cancellation");
+cancelled.gates = [];
+
+const unstarted: Report = {
+  ...partial,
+  scenarios: [],
+  metrics: stopped.metrics,
+};
+
 function entry(
   n: number,
   key: string,
@@ -183,6 +219,12 @@ export const cases: Case[] = [
   entry(13, "expired", "Expired session", "Сессия истекла"),
   entry(14, "missing", "Missing report", "Отчёт не найден"),
   entry(15, "failure", "Read error", "Ошибка чтения"),
+  entry(17, "sparse", "Sparse gates", "Неполная матрица", { report: sparse }),
+  entry(18, "wide", "Many gates", "Много проверок", { report: wide }),
+  entry(19, "ungated", "No gate runs", "Нет запусков", { report: ungated }),
+  entry(20, "unstarted", "No scenarios", "Нет сценариев", {
+    report: unstarted,
+  }),
 ];
 
 export function validateCases(

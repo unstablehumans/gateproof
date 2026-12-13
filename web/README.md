@@ -60,6 +60,23 @@ through the W03 client. No API is served. Reload restarts the simulation.
 The synthetic access deadline is one day from opening a case. Loading
 waits until you navigate away. The expired case always denies access.
 
+### Review scenario analysis
+
+In **Incomplete report**, scroll to **Scenario analysis**. Set **Status**
+to `DETECTED` and **Gate** to `unit`. REL-001 remains in both tables,
+with an incomplete detection and a gate timeout. Switch to **Multiple
+categories** and choose `DETECTED` and `QLT` for zero matches. **Reset
+filters** restores REL-001 and QLT-001. Changing language or theme keeps
+filters. Switching cases or reloading a link clears them.
+
+В **Неполном отчёте** найдите **Анализ сценариев**. Выберите статус
+`DETECTED` и проверку `unit`. В обеих таблицах останется REL-001.
+Сценарий обнаружен, а проверка `unit` завершилась с вердиктом
+`TIMEOUT`. Перейдите к примеру **Несколько категорий** и выберите
+`DETECTED` и `QLT`. Совпадений нет. Нажмите **Сбросить фильтры**,
+чтобы увидеть REL-001 и QLT-001. При смене языка или темы фильтры
+сохраняются, при смене примера или перезагрузке страницы сбрасываются.
+
 ### Add a preview case
 
 The [case list](preview/cases.ts) covers Home, empty Online Assessment,
@@ -67,7 +84,11 @@ complete and incomplete results, no escapes, partial cancellation, empty
 summaries, multiple categories, baseline failure with and without a
 document, failure, timeout, cancellation, loading, pending, expired,
 missing and read failure. The multi-category case intentionally includes
-an unresolved escape and a literal markup-like label.
+an unresolved escape and a literal markup-like label. **Sparse gates**
+distinguishes duplicate names, missing runs and missing verdicts.
+**Many gates** exercises long names and wrapping. **No gate runs**
+retains a cancelled row with the gate control disabled. **No scenarios**
+omits filtering entirely. **Empty summaries** still has a scenario.
 
 1. For a new screen, register its path in [paths.ts](src/app/paths.ts)
    and use the real route in the shell. Keep both primary destinations.
@@ -77,7 +98,7 @@ an unresolved escape and a literal markup-like label.
 3. Add a row in `preview/cases.ts`. For another report use a fresh stable
    number, a unique key, EN/RU labels and a synthetic W03 report or
    snapshot. Preserve published IDs. For example, a timeout variant with
-   no gates could use `entry(17, "early-timeout", "Early timeout", "Ранний таймаут", { state: "TIMEOUT" })`.
+   no gates could use `entry(21, "early-timeout", "Early timeout", "Ранний таймаут", { state: "TIMEOUT" })`.
    Supply facts directly and avoid computing verdicts or rates. Never
    pass through unknown operations to the network.
 4. Rebuild and run all checks below. Inspect mobile and desktop screenshots
@@ -272,6 +293,27 @@ on the next protected read.
   recomputes them. Before live integration, the owners of changes 07 and
   10 need to reconcile the empty root path in the Go report with the
   nonempty target path required by Web v1.
+
+### Read the matrix and scenario table
+
+In the default mock, REL-001 has `vet` DETECTED and `unit` TIMEOUT.
+REL-002 has MISSED for both. Compare the [desktop](docs/analysis.png)
+and [mobile](docs/analysis-mobile.png) layouts. Use the same
+[filter steps](#review-scenario-analysis) as in the incomplete preview
+case. Add category `REL` and severity `high`. Only REL-001 remains.
+The overview still covers both scenarios. Reset to compare both gates.
+
+Status matches the scenario verdict. All four filters apply together.
+Gate matches an exact run name and limits the matrix to that column.
+The matching count uses the retained rows, even if the assessment ended
+early. Row numbers follow report order and stay stable during filtering.
+
+Only a unique run with an explicit provisional verdict can supply a cell.
+**No run recorded** means the scenario has no record for that gate.
+**Verdict unavailable** means the run lacks a verdict, as in the partial
+cancellation example. **Ambiguous gate** means several runs share the
+name within one scenario. The UI never infers a verdict from a baseline
+result, exit code, timeout flag or finding count.
 
 ## Development
 
