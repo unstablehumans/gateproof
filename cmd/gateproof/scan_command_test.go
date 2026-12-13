@@ -60,6 +60,38 @@ func TestScanRejectsInvalidInvocations(t *testing.T) {
 	}
 }
 
+func TestScanExplainsCaptureFailure(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module secretfixture\n\ngo 1.24\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".gateproof.yaml"),
+		[]byte("version: 1\ngates:\n  - {name: vet, executable: go, args: ['vet', './...'], adapter: text, timeout: 60s, findings: stderr, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A secret-like value in a selected file trips the fail-closed content
+	// check; the diagnostic must name the file without echoing the value.
+	if err := os.WriteFile(filepath.Join(dir, "config.go"),
+		[]byte("package main\n\nconst apiKey = \"sk-abcdef0123456789abcdef\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr strings.Builder
+	err := executeScan(t, context.Background(), &stdout, &stderr, "scan", "--config", filepath.Join(dir, ".gateproof.yaml"), dir)
+	if code := exitCodeOf(t, err); code != 4 {
+		t.Fatalf("exit code = %d, want 4 (stderr: %s)", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "suspected secret") {
+		t.Errorf("diagnostic does not explain the suspected secret:\n%s", stderr.String())
+	}
+	if strings.Contains(stderr.String(), "sk-abcdef0123456789abcdef") {
+		t.Error("diagnostic echoes the suspected secret value")
+	}
+	if !strings.Contains(stdout.String(), "Error: error") {
+		t.Errorf("report does not carry the error category:\n%s", stdout.String())
+	}
+}
+
 func TestScanPrintsLocalizedConfigDiagnostic(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, ".gateproof.yaml"), []byte("version: 9\n"), 0o600); err != nil {

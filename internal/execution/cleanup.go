@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 )
 
@@ -15,6 +17,45 @@ var ErrCleanupTimeout = fmt.Errorf("%w: cleanup deadline exceeded", ErrCleanup)
 
 // CleanupContext deliberately ignores parent cancellation and expiry. Cleanup
 // must still run after interruption, under a fresh deadline of its own.
+
+// RemoveTree removes a directory tree even when a tool left read-only
+// directories behind, the way the Go module cache does: write permission is
+// restored bottom-up and removal retries once. It is cleanup infrastructure,
+// not a general-purpose file helper.
+func RemoveTree(root string) error {
+	err := os.RemoveAll(root)
+	if err == nil || errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	paths := []string{}
+	walkErr := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			paths = append(paths, path)
+		}
+		return nil
+	})
+	if walkErr != nil {
+		return walkErr
+	}
+	for i := len(paths) - 1; i >= 0; i-- {
+		info, infoErr := os.Lstat(paths[i])
+		if infoErr != nil {
+			if errors.Is(infoErr, os.ErrNotExist) {
+				continue
+			}
+			return infoErr
+		}
+		if info.IsDir() && info.Mode().Perm()&0o200 == 0 {
+			if err := os.Chmod(paths[i], info.Mode().Perm()|0o200); err != nil {
+				return err
+			}
+		}
+	}
+	return os.RemoveAll(root)
+}
 func CleanupContext(parent context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.WithoutCancel(parent), CleanupWindow)
 }

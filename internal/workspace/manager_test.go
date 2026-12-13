@@ -142,6 +142,45 @@ func TestReleaseOwnershipAndCloseRetry(t *testing.T) {
 	}
 }
 
+func TestReleaseRemovesGateLeftReadOnlyTree(t *testing.T) {
+	// A gate can leave a read-only directory tree behind, the way the Go
+	// module cache does; release still removes the owned tree.
+	m, err := New(t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := m.Create(context.Background(), map[string][]byte{"file": []byte("x")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache := filepath.Join(w.Root(), "home", "go", "pkg", "mod", "cache")
+	dirs := []string{
+		filepath.Join(w.Root(), "home", "go", "pkg", "mod"),
+		filepath.Join(w.Root(), "home", "go", "pkg", "mod", "cache"),
+		cache,
+	}
+	for _, dir := range dirs {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(cache, "x.zip"), []byte("payload"), 0o444); err != nil { //nolint:gosec // G306: module cache files are read-only
+		t.Fatal(err)
+	}
+	for _, dir := range dirs {
+		if err := os.Chmod(dir, 0o555); err != nil { //nolint:gosec // G302: the module cache layout is read-only
+			t.Fatal(err)
+		}
+	}
+
+	if err := m.Release(context.Background(), w); err != nil {
+		t.Fatalf("release failed with a read-only tree: %v", err)
+	}
+	if _, err := os.Stat(w.Root()); !os.IsNotExist(err) {
+		t.Fatalf("release left workspace: %v", err)
+	}
+}
+
 func TestFilesRejectsLinkAndCopiesBytes(t *testing.T) {
 	m, err := New(t.TempDir(), "")
 	if err != nil {

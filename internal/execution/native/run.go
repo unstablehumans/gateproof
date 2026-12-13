@@ -116,7 +116,7 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 		return
 	}
 	removeScratch = func() error {
-		if err := os.RemoveAll(scratch); err != nil {
+		if err := execution.RemoveTree(scratch); err != nil {
 			return execution.ErrCleanup
 		}
 		return nil

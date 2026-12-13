@@ -143,6 +143,12 @@ func runScan(
 		return err
 	}
 	built := report.Build(result, assessmentID, time.Since(started))
+	if result.Err != nil {
+		// Engine errors are safe by construction: capture, preparation and
+		// gate failures carry categories or relative paths, never captured
+		// output or arguments.
+		_, _ = fmt.Fprintf(stderr, "%v\n", result.Err)
+	}
 	if err := renderReport(stdout, built, translator, locale, flags.format); err != nil {
 		return err
 	}
