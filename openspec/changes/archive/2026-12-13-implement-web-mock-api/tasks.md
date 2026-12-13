@@ -41,5 +41,5 @@ affected checks. Use only synthetic inputs.
 ## 6. Final verification
 
 - [x] 6.1 From a clean checkout run the pinned frozen install, API checks, Biome, strict type check, tests, production build and Chromium checks. Confirm no dependency on Go, external services or real credentials and no tracked build output.
-- [ ] 6.2 Check Web and existing Go CI, strict OpenSpec validation, Gitleaks and whitespace. Review the diff against the scenarios and record deviations in the implementation PR.
+- [x] 6.2 Check Web and existing Go CI, strict OpenSpec validation, Gitleaks and whitespace. Review the diff against the scenarios and record deviations in the implementation PR.
 - [x] 6.3 Obtain independent review from another agent before completing implementation. Resolve findings, rerun affected checks and record the outcome in the implementation PR.
