@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"path"
 	"slices"
 
 	"github.com/unstablehumans/gateproof/internal/domain"
@@ -180,6 +181,35 @@ func validateLocalizedText(scenarioID, field string, text LocalizedText) error {
 		)
 	}
 	return nil
+}
+
+// AnchoredEvidence returns the evidence specification with file predicates
+// anchored at the selected target's root. Implementation and evidence paths
+// are declared target-relative; an empty target root returns the
+// specification unchanged.
+func (s Scenario) AnchoredEvidence(targetPath string) EvidenceSpec {
+	return anchorEvidence(s.Evidence, targetPath)
+}
+
+// anchorEvidence joins one specification's file predicates with the target
+// root, recursing into per-gate overrides. Identity predicates are copied
+// unchanged.
+func anchorEvidence(spec EvidenceSpec, targetPath string) EvidenceSpec {
+	anchored := EvidenceSpec{
+		Files:    make([]string, len(spec.Files)),
+		Rules:    spec.Rules,
+		Messages: spec.Messages,
+	}
+	for i, file := range spec.Files {
+		anchored.Files[i] = path.Join(targetPath, file)
+	}
+	if len(spec.PerGate) > 0 {
+		anchored.PerGate = make(map[string]EvidenceSpec, len(spec.PerGate))
+		for gate, override := range spec.PerGate {
+			anchored.PerGate[gate] = anchorEvidence(override, targetPath)
+		}
+	}
+	return anchored
 }
 
 func (e EvidenceSpec) hasPredicate() bool {

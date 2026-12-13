@@ -433,7 +433,7 @@ func TestRunAllGatesRunDespiteFirstGateFindingDefect(t *testing.T) {
 			"",
 			"",
 			time.Second,
-			[]gates.Finding{{File: "crypto/weak_hash.go", Line: 12, Rule: "G401", Message: "weak hash"}},
+			[]gates.Finding{{File: "project/crypto/weak_hash.go", Line: 12, Rule: "G401", Message: "weak hash"}},
 		),
 		"gitleaks": gates.NewResult("gitleaks", 0, "", "", time.Second, nil),
 	}
@@ -470,7 +470,7 @@ func TestRunComputesScenarioVerdicts(t *testing.T) {
 			"",
 			"",
 			time.Second,
-			[]gates.Finding{{File: "crypto/weak_hash.go", Line: 12, Rule: "G401", Message: "weak hash"}},
+			[]gates.Finding{{File: "project/crypto/weak_hash.go", Line: 12, Rule: "G401", Message: "weak hash"}},
 		),
 	}
 	assessment := engine.Assessment{

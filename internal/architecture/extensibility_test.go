@@ -38,7 +38,7 @@ func TestSyntheticLanguageExtendsTheSystem(t *testing.T) {
 				"",
 				time.Second,
 				[]gates.Finding{{
-					File:    "mutations/secret-001.tl",
+					File:    "project/mutations/secret-001.tl",
 					Line:    1,
 					Rule:    "G101",
 					Message: "hardcoded credential",
@@ -106,7 +106,7 @@ func TestSyntheticLanguageExtendsTheSystem(t *testing.T) {
 		t.Fatalf("crypto scenario validation = %+v, want a present defect", cryptoRun.Validation)
 	}
 	scenarioWorkspace := manager.created[2]
-	content, readErr := fs.ReadFile(scenarioWorkspace.FS(), "mutations/secret-001.tl")
+	content, readErr := fs.ReadFile(scenarioWorkspace.FS(), "project/mutations/secret-001.tl")
 	if readErr != nil {
 		t.Fatalf("read mutated file: %v", readErr)
 	}
@@ -261,7 +261,7 @@ func (r *singleResultRunner) RunGate(
 	workspace *language.Workspace,
 ) (gates.Result, error) {
 	results := r.results
-	if mutated, _ := workspace.Exists("mutations/secret-001.tl"); !mutated {
+	if mutated, _ := workspace.Exists("project/mutations/secret-001.tl"); !mutated {
 		results = nil
 	}
 	result, ok := results[gate.Name]

@@ -368,7 +368,9 @@ func runScenario(
 		run.Verdict = contextVerdict(cause)
 		return run
 	}
-	run.Verdict = evaluator.DetermineVerdict(scenario.Evidence, run.GateRuns)
+	// Evidence file predicates are target-relative; anchor them at the
+	// selected target's root before matching findings.
+	run.Verdict = evaluator.DetermineVerdict(scenario.AnchoredEvidence(target.Path), run.GateRuns)
 	return run
 }
 

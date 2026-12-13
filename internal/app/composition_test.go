@@ -66,6 +66,25 @@ func (fakeGateRunner) RunGate(
 	return gates.NewResult(gate.Name, 0, "", "", time.Second, nil), nil
 }
 
+// mutatedGateRunner reports blocking evidence on the mutated workspace and
+// passes clean runs, emulating a gate that detects the injected defect.
+type mutatedGateRunner struct {
+	file string
+}
+
+func (r mutatedGateRunner) RunGate(
+	_ context.Context,
+	gate gates.Gate,
+	workspace *language.Workspace,
+) (gates.Result, error) {
+	if _, err := workspace.Lstat(r.file); err == nil {
+		return gates.NewResult(gate.Name, 1, "", "", time.Second, []gates.Finding{{
+			File: r.file, Line: 1, Rule: "test", Message: "injected defect",
+		}}), nil
+	}
+	return gates.NewResult(gate.Name, 0, "", "", time.Second, nil), nil
+}
+
 func TestNewAssemblesProductionStack(t *testing.T) {
 	application, err := app.New()
 	if err != nil {
@@ -203,6 +222,43 @@ func TestMutatorAnchorsImplementationPathsAtTargetRoot(t *testing.T) {
 	run := result.Scenarios[0]
 	if run.Validation == nil || !run.Validation.DefectPresent {
 		t.Fatalf("mutation did not validate: %+v", run.Validation)
+	}
+}
+
+func TestEvidenceAnchorsAtTargetRoot(t *testing.T) {
+	application, err := app.NewWithModules(testlang.Module{})
+	if err != nil {
+		t.Fatalf("NewWithModules failed: %v", err)
+	}
+
+	manager := &fakeWorkspaceManager{t: t}
+	runner := mutatedGateRunner{file: "services/api/mutations/secret-001.tl"}
+	ports := application.EnginePorts(
+		fakeSource{files: map[string][]byte{"services/api/testlang.project": []byte("demo\n")}},
+		manager,
+		runner,
+		engine.Publisher{},
+	)
+	assessment := engine.Assessment{
+		Gates: []gates.Gate{{
+			Name:       "lint",
+			Executable: "tool-lint",
+			Adapter:    "text",
+			Timeout:    time.Minute,
+			Success:    gates.Criteria{ExitCodes: []int{0}},
+			Blocking:   gates.Criteria{ExitCodes: []int{1}},
+		}},
+		Scenarios: []catalog.Scenario{testlangScenario()},
+	}
+
+	result := engine.Run(context.Background(), assessment, ports)
+
+	if result.State != domain.StateCompleted {
+		t.Fatalf("state = %v, want COMPLETED (err: %v)", result.State, result.Err)
+	}
+	run := result.Scenarios[0]
+	if run.Verdict != evaluator.VerdictBlocked {
+		t.Fatalf("verdict = %v with gate runs %+v, want BLOCKED through anchored evidence", run.Verdict, run.GateRuns)
 	}
 }
 

@@ -40,7 +40,7 @@ func TestRunEmitsScenarioCompletionEvent(t *testing.T) {
 			"",
 			"",
 			time.Second,
-			[]gates.Finding{{File: "crypto/weak_hash.go", Line: 12, Rule: "G401", Message: "weak hash"}},
+			[]gates.Finding{{File: "project/crypto/weak_hash.go", Line: 12, Rule: "G401", Message: "weak hash"}},
 		),
 	}
 	subscriber := &recordingSubscriber{}

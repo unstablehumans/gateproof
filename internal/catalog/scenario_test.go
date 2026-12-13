@@ -1,6 +1,7 @@
 package catalog_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -139,6 +140,33 @@ func TestValidateRejectsMissingRequiredFields(t *testing.T) {
 				t.Errorf("error %q does not name field %q", err.Error(), tt.wantField)
 			}
 		})
+	}
+}
+
+func TestAnchoredEvidenceJoinsTargetRoot(t *testing.T) {
+	scenario := validScenario()
+	scenario.Evidence = catalog.EvidenceSpec{
+		Files:    []string{"crypto/weak_hash.go"},
+		Rules:    []string{"G401"},
+		Messages: []string{"weak"},
+		PerGate:  map[string]catalog.EvidenceSpec{"lint": {Files: []string{"crypto/other.go"}, Rules: []string{"other"}}},
+	}
+
+	anchored := scenario.AnchoredEvidence("services/api")
+	if !slices.Equal(anchored.Files, []string{"services/api/crypto/weak_hash.go"}) {
+		t.Errorf("anchored files = %v, want the target root joined", anchored.Files)
+	}
+	if !slices.Equal(anchored.Rules, scenario.Evidence.Rules) || !slices.Equal(anchored.Messages, scenario.Evidence.Messages) {
+		t.Errorf("anchored identity predicates changed: %v %v", anchored.Rules, anchored.Messages)
+	}
+	override := anchored.PerGate["lint"]
+	if !slices.Equal(override.Files, []string{"services/api/crypto/other.go"}) || !slices.Equal(override.Rules, []string{"other"}) {
+		t.Errorf("per-gate override = %+v, want anchored files with unchanged identity", override)
+	}
+
+	root := scenario.AnchoredEvidence("")
+	if !slices.Equal(root.Files, scenario.Evidence.Files) || len(root.PerGate) != 1 {
+		t.Errorf("root anchoring changed the specification: %+v", root)
 	}
 }
 
