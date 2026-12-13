@@ -50,10 +50,17 @@ Use separate Web CI and `web-*` OpenSpec capabilities. Keep Go code,
 dependencies, Core specifications and Go CI unchanged. Building and testing
 the CLI must remain independent of Node.js, pnpm and built Web assets.
 
-W01 starts after 03. The list gives the planned order within Phase 4A.
-W02 and W03 each depend on W01. W04 follows W03. Once W02 and W04 are
-complete, build reporting and Home (W05a → W05b → W05c → W06) and
-assessment setup (W07a → W07b → W07c). W08 needs W05c and W07c.
+W01 starts after 03. W02 and W03 each depend on W01. W04 follows W03.
+W05a follows W02 and W04. W05b follows W05a.
+The remaining work runs in two independent subtracks. Each allows one
+active change from planning through archive. A pending review or approval
+in one subtrack does not block the other.
+
+Before work begins, the coordinator assigns owners for shared changes to
+routing, localization, UI components, the API and its client, and Preview.
+The coordinator checks compatibility across both subtracks.
+
+#### Archived foundation and reporting
 
 - [x] W01. `bootstrap-web-frontend` — SPA build, tests and independent Web CI.
 - [x] W02. `implement-web-design-system` — responsive layout, accessible components, light and dark themes, EN/RU.
@@ -61,11 +68,28 @@ assessment setup (W07a → W07b → W07c). W08 needs W05c and W07c.
 - [x] W04. `implement-web-mock-api` — deterministic fixtures checked against the contracts, simulated progress, failures, cancellation and expiry. Exclude mocks from production.
 - [x] W05a. `implement-web-report-overview` — revision, target, baseline, metrics, categories, completeness and high/critical escapes.
 - [x] W05b. `implement-web-report-analysis` — Scenario × Gate matrix, scenario table and filters.
+
+#### Track A — Reporting & Home
+
+Start W05c after W05b is archived and W06 after W05c is archived.
+
 - [ ] W05c. `implement-web-evidence-details` — gate results, evidence, recommendations and JSON download.
 - [ ] W06. `implement-web-home` — purpose, methodology, clearly labeled demo using the report views and entry to Online Assessment.
+
+#### Track B — Assessment Setup
+
+Start W07a after W02 and W04 are archived. W07b follows archived W07a
+and W07c follows archived W07b.
+
 - [ ] W07a. `implement-web-project-setup` — Git URL, ref, resolved revision and single target selection.
 - [ ] W07b. `implement-web-configuration-editor` — repository YAML, upload, template, editing and validation diagnostics.
 - [ ] W07c. `implement-web-scenario-selection` — catalog, profiles, categories, scenario selection and configuration review.
+
+#### Integration
+
+Start W08 only after both W05c and W07c are archived. W08 can run
+alongside W06. Phase 4A requires both W06 and W08.
+
 - [ ] W08. `implement-web-assessment-execution` — native execution warning, launch, baseline, progress, masked logs, cancellation, reconnect, refresh, session expiry and transition to Report.
 
 #### Frontend review tooling
@@ -74,6 +98,12 @@ W-P followed W05a in the Phase 4A track, before W05b. The
 [UI Preview](https://unstablehumans.github.io/gateproof/) uses the W02 design system, W04 synthetic
 cases and W05a–W05b report views. Product changes have no dependency on W-P.
 W06 retains ownership of the in-product Demo Report.
+
+Plan Preview coverage as a task in each Phase 4A change. Include new screens,
+states and tests in the same implementation PR using the product components
+and existing Pages workflow. Add a `web-ui-preview` spec delta only when
+Preview requirements change. Inspect Playwright screenshots and obtain
+independent review from an agent who did not implement the change.
 
 - [x] W-P. `implement-web-ui-preview` — interactive UI Preview on GitHub Pages for frontend review.
   Reuse the Web components and design system with synthetic data and no

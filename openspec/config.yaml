@@ -33,6 +33,7 @@ context: |
 
   Development principles:
     - Independent roadmap tracks may run in parallel with one active change per track.
+    - Phase 4A allows one active change per subtrack (A and B in parallel). W08 integration starts after W05c and W07c are archived.
     - Start dependent changes only after prerequisites are archived.
     - Each change requires an approved and merged planning PR before implementation in a separate PR.
     - Coordinate changes to another track's code, specifications or contracts with its owner.
