@@ -1,0 +1,7 @@
+version: "2"
+
+linters:
+  # Default linters (errcheck, govet, ineffassign, staticcheck, unused)
+  # stay enabled; gosec adds security scanning.
+  enable:
+    - gosec

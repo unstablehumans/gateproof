@@ -8,7 +8,7 @@ Evidence-based judgment: matching normalized findings to injected defects, deter
 
 ### Requirement: Evidence required for detection
 
-A defect SHALL count as detected by a gate only when a normalized finding matches the scenario's evidence specification. Exit code alone SHALL NOT count as detection or blocking evidence.
+A defect SHALL count as detected by a gate only when a normalized finding matches the scenario's evidence specification; when the specification declares both location and identity predicates, a matching finding SHALL satisfy both. Exit code alone SHALL NOT count as detection or blocking evidence.
 
 #### Scenario: Nonzero exit without findings
 - **WHEN** a gate exits nonzero and produces no findings matching the evidence specification
@@ -17,6 +17,14 @@ A defect SHALL count as detected by a gate only when a normalized finding matche
 #### Scenario: Matching finding confirms detection
 - **WHEN** a normalized finding matches the scenario's evidence specification
 - **THEN** the gate confirms detection of the defect
+
+#### Scenario: Location without defect identity is not evidence
+- **WHEN** a finding matches the declared file predicate but not the declared rule or message predicates
+- **THEN** the finding is not evidence for the defect
+
+#### Scenario: Defect identity in the wrong location is not evidence
+- **WHEN** a finding matches the declared rule or message predicates but references a file outside the declared file predicates
+- **THEN** the finding is not evidence for the defect
 
 ### Requirement: Baseline findings are not evidence
 
@@ -59,8 +67,12 @@ Metrics SHALL be computed as: Evaluated = BLOCKED + DETECTED + MISSED; Detection
 - **THEN** Detection Rate is 3/4 and Prevention Rate is 1/2
 
 #### Scenario: Zero denominator
-- **WHEN** no scenario is evaluated
-- **THEN** all rates are reported as N/A
+- **WHEN** a rate's denominator is zero (no evaluated scenarios for the effectiveness rates, no applicable scenarios for coverage)
+- **THEN** that rate is reported as N/A
+
+#### Scenario: Zero coverage with applicable scenarios
+- **WHEN** scenarios are applicable but none is evaluated
+- **THEN** scenario coverage is reported as 0% while the effectiveness rates are N/A
 
 #### Scenario: Errors do not inflate effectiveness
 - **WHEN** scenarios end in ERROR or TIMEOUT

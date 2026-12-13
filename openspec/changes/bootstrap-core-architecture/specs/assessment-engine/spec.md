@@ -44,11 +44,15 @@ Each scenario SHALL start from a clean baseline state of the workspace, and file
 
 ### Requirement: Independent gate runs within a scenario
 
-During a scenario, all configured gates SHALL run independently; an unsuccessful gate result or a finding SHALL NOT stop the remaining gates from running.
+During a scenario, all configured gates SHALL run independently; an unsuccessful gate result or a finding SHALL NOT stop the remaining gates from running, and file changes made by one gate SHALL NOT influence the remaining gates' runs.
 
 #### Scenario: All gates run despite first finding
 - **WHEN** the first gate in a scenario reports the defect
 - **THEN** the remaining configured gates still run and their results are collected
+
+#### Scenario: No file leakage between gates
+- **WHEN** one gate modifies files in its workspace during a baseline or scenario run
+- **THEN** the remaining gates run on workspaces unaffected by those modifications, while still seeing the run's own state (the unmodified baseline or the applied mutation)
 
 ### Requirement: Progress events
 

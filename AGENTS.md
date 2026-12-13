@@ -39,6 +39,15 @@ All product functionality must be implemented through OpenSpec changes.
 - Use synthetic secrets only.
 - Never classify unrelated execution failures as successful defect detection.
 
+## Tooling
+
+golangci-lint is pinned in `go.mod` with a `tool` directive. gitleaks is pinned in `internal/bootstrap` and installed with its own module resolution to avoid dependency conflicts with golangci-lint. Install all pinned tools with:
+
+    go install tool
+    go generate ./internal/bootstrap
+
+Run tools via `go tool <name>` (for example, `go tool golangci-lint run`) or directly from `$(go env GOPATH)/bin`. Do not install tools with ad-hoc `go install <pkg>@latest` — versions must match the pins.
+
 ## Quality
 
 - Follow test-driven development: write a failing test first, then implement until it passes.
