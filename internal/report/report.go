@@ -216,12 +216,15 @@ func scenarios(result engine.Result) []Scenario {
 		}
 		var validation *Validation
 		if run.Validation != nil {
-			issues := make([]ValidationIssue, len(run.Validation.Issues))
-			for j, issue := range run.Validation.Issues {
-				issues[j] = ValidationIssue{
-					File:            issue.File,
-					Message:         issue.Message,
-					InMutationFiles: issue.InMutationFiles,
+			var issues []ValidationIssue
+			if len(run.Validation.Issues) > 0 {
+				issues = make([]ValidationIssue, len(run.Validation.Issues))
+				for j, issue := range run.Validation.Issues {
+					issues[j] = ValidationIssue{
+						File:            issue.File,
+						Message:         issue.Message,
+						InMutationFiles: issue.InMutationFiles,
+					}
 				}
 			}
 			validation = &Validation{DefectPresent: run.Validation.DefectPresent, Issues: issues}

@@ -1,10 +1,32 @@
 package domain
 
-import "fmt"
+import (
+	"encoding/json"
+	"fmt"
+)
 
 // Severity classifies the impact of a defect scenario. Canonical names are
 // stable contract values and are never localized.
 type Severity int
+
+// MarshalJSON renders the canonical contract name.
+func (s Severity) MarshalJSON() ([]byte, error) {
+	return json.Marshal(s.String())
+}
+
+// UnmarshalJSON accepts the canonical contract name.
+func (s *Severity) UnmarshalJSON(data []byte) error {
+	var name string
+	if err := json.Unmarshal(data, &name); err != nil {
+		return err
+	}
+	parsed, err := ParseSeverity(name)
+	if err != nil {
+		return fmt.Errorf("domain: %w", err)
+	}
+	*s = parsed
+	return nil
+}
 
 // Severity levels. SeverityUnknown is the zero value and catches
 // uninitialized variables; it is not a parseable contract value.
@@ -32,10 +54,13 @@ func (s Severity) String() string {
 	}
 }
 
-// ParseSeverity converts a contract name into a Severity.
-// Unknown names are rejected.
+// ParseSeverity converts a contract name into a Severity. The name
+// "unknown" is the canonical name of unclassified severities; every other
+// unknown name is rejected.
 func ParseSeverity(name string) (Severity, error) {
 	switch name {
+	case "unknown":
+		return SeverityUnknown, nil
 	case "critical":
 		return SeverityCritical, nil
 	case "high":

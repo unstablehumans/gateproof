@@ -4,11 +4,49 @@
 // handling and no filesystem access, and takes completed inputs.
 package evaluator
 
-import "github.com/unstablehumans/gateproof/internal/language"
+import (
+	"encoding/json"
+	"fmt"
+
+	"github.com/unstablehumans/gateproof/internal/language"
+)
 
 // Verdict is the outcome of a scenario. Verdict names are stable
 // contract values and are never localized.
 type Verdict int
+
+// MarshalJSON renders the canonical contract name.
+func (v Verdict) MarshalJSON() ([]byte, error) {
+	return json.Marshal(v.String())
+}
+
+// UnmarshalJSON accepts the canonical contract name.
+func (v *Verdict) UnmarshalJSON(data []byte) error {
+	var name string
+	if err := json.Unmarshal(data, &name); err != nil {
+		return err
+	}
+	parsed, err := ParseVerdict(name)
+	if err != nil {
+		return fmt.Errorf("evaluator: %w", err)
+	}
+	*v = parsed
+	return nil
+}
+
+// ParseVerdict converts a canonical contract name into a Verdict. Unknown
+// names are rejected.
+func ParseVerdict(name string) (Verdict, error) {
+	for _, verdict := range []Verdict{
+		VerdictBlocked, VerdictDetected, VerdictMissed, VerdictNotApplicable,
+		VerdictInvalid, VerdictInconclusive, VerdictError, VerdictTimeout, VerdictCancelled,
+	} {
+		if verdict.String() == name {
+			return verdict, nil
+		}
+	}
+	return VerdictUnknown, fmt.Errorf("unknown verdict %q", name)
+}
 
 // Scenario verdicts. VerdictUnknown is the zero value and means no
 // verdict has been determined yet.

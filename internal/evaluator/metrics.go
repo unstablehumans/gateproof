@@ -3,10 +3,10 @@ package evaluator
 // Rate is a ratio that may be N/A when its denominator is zero.
 type Rate struct {
 	// Value is the ratio; meaningful only when IsAvailable is true.
-	Value float64
+	Value float64 `json:"value"`
 	// IsAvailable reports whether the rate is defined. A zero
 	// denominator yields N/A.
-	IsAvailable bool
+	IsAvailable bool `json:"available"`
 }
 
 func newRate(numerator, denominator int) Rate {
@@ -23,28 +23,28 @@ func newRate(numerator, denominator int) Rate {
 type Metrics struct {
 	// Evaluated is the number of evaluated scenarios: BLOCKED + DETECTED
 	// + MISSED.
-	Evaluated int
+	Evaluated int `json:"evaluated"`
 	// Blocked counts scenarios blocked with confirmed evidence.
-	Blocked int
+	Blocked int `json:"blocked"`
 	// Detected counts scenarios detected without confirmed blocking.
-	Detected int
+	Detected int `json:"detected"`
 	// Missed counts scenarios missed by all relevant gates.
-	Missed int
+	Missed int `json:"missed"`
 	// NotApplicable counts scenarios not applicable for the target.
-	NotApplicable int
+	NotApplicable int `json:"not_applicable"`
 	// Invalid counts scenarios whose mutation failed validation.
-	Invalid int
+	Invalid int `json:"invalid"`
 	// Inconclusive counts scenarios without a credible verdict.
-	Inconclusive int
+	Inconclusive int `json:"inconclusive"`
 	// Error counts scenarios that ended with execution errors.
-	Error int
+	Error int `json:"error"`
 	// Timeout counts scenarios that exceeded their time limit.
-	Timeout int
+	Timeout int `json:"timeout"`
 	// Cancelled counts scenarios cancelled mid-run.
-	Cancelled int
+	Cancelled int `json:"cancelled"`
 	// Applicable counts the selected applicable scenarios, including
 	// those not evaluated.
-	Applicable int
+	Applicable int `json:"applicable"`
 }
 
 // ComputeMetrics counts the verdicts of the scenario set. applicable is

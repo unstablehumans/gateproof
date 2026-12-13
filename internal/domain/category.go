@@ -1,11 +1,33 @@
 package domain
 
-import "fmt"
+import (
+	"encoding/json"
+	"fmt"
+)
 
 // Category is the defect category of a scenario. The MVP catalog defines
 // eight categories. Canonical names are stable contract values and are
 // never localized.
 type Category int
+
+// MarshalJSON renders the canonical contract name.
+func (c Category) MarshalJSON() ([]byte, error) {
+	return json.Marshal(c.String())
+}
+
+// UnmarshalJSON accepts the canonical contract name.
+func (c *Category) UnmarshalJSON(data []byte) error {
+	var name string
+	if err := json.Unmarshal(data, &name); err != nil {
+		return err
+	}
+	parsed, err := ParseCategory(name)
+	if err != nil {
+		return fmt.Errorf("domain: %w", err)
+	}
+	*c = parsed
+	return nil
+}
 
 // Scenario categories. CategoryUnknown is the zero value and catches
 // uninitialized variables; it is not a parseable contract value.
