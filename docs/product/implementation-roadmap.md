@@ -57,7 +57,7 @@ active change from planning through archive. A pending review or approval
 in one subtrack does not block the other.
 
 Before work begins, the coordinator assigns owners for shared changes to
-routing, localization, UI components, the API and its client, and Preview.
+routing, localization, UI components, the API and its client.
 The coordinator checks compatibility across both subtracks.
 
 #### Archived foundation and reporting
@@ -78,8 +78,8 @@ Start W05c after W05b is archived and W06 after W05c is archived.
 
 #### Track B — Assessment Setup
 
-Start W07a after W02 and W04 are archived. W07b follows archived W07a
-and W07c follows archived W07b.
+Start W07a after W02 and W04 are archived. W07b follows archived W07a.
+Start W07c after both W07b and `remove-web-ui-preview` are archived.
 
 - [x] W07a. `implement-web-project-setup` — Git URL, ref, resolved revision and single target selection.
 - [x] W07b. `implement-web-configuration-editor` — repository YAML, upload, template, editing and validation diagnostics.
@@ -94,26 +94,16 @@ alongside W06. Phase 4A requires both W06 and W08.
 
 #### Frontend review tooling
 
-W-P followed W05a in the Phase 4A track, before W05b. The
-[UI Preview](https://unstablehumans.github.io/gateproof/) uses the W02 design system, W04 synthetic
-cases and W05a–W05c report views. Product changes have no dependency on W-P.
-W06 retains ownership of the in-product Demo Report.
-W07a adds project setup with read-only synthetic examples.
+- [x] W-P. `implement-web-ui-preview` — historical review site introduced between W05a and W05b.
+- [ ] `remove-web-ui-preview` — retire W-P and disable GitHub Pages after the W06 and W07b archives, before W07c.
 
-Plan Preview coverage as a task in each Phase 4A change. Include new screens,
-states and tests in the same implementation PR using the product components
-and existing Pages workflow. Add a `web-ui-preview` spec delta only when
-Preview requirements change. Inspect Playwright screenshots and obtain
-independent review from an agent who did not implement the change.
-
-- [x] W-P. `implement-web-ui-preview` — interactive UI Preview on GitHub Pages for frontend review.
-  Reuse the Web components and design system with synthetic data and no
-  backend. Cover every implemented screen and state in EN/RU and both
-  themes. Extend the preview cases and tests as the UI evolves. Keep all
-  preview code, data and controls out of production builds. Require visual
-  inspection with Playwright and independent review by another agent before
-  completing implementation. Use GitHub Actions to build, test and publish
-  the separate static site on every push to `main`, then verify the deployed URL.
+Use [`pnpm dev:mock`](../../web/README.md#local-mock-api) for manual review.
+The Demo Report remains part of the application. Test changed screens
+and states directly in the product suites within the implementation PR.
+Inspect Playwright screenshots in both languages and themes at 320 and
+1280 CSS pixels. Verify keyboard interaction, focus, contrast and layout.
+Obtain independent review from an agent who did not implement the change,
+then fix and recheck findings. No separate site or deployment is required.
 
 ### Phase 4B — Assessment Backend
 
@@ -138,9 +128,9 @@ Mock results alone cannot satisfy the Web acceptance criteria in MVP
 - Change 07: Fully functional CLI.
 - W01 and W02 establish the Web build and design system respectively.
 - W04 enables independent development against the mock API.
-- W05c completes the reporting preview.
+- W05c completes report analysis, evidence and download.
 - W06 makes Home and the demo report available for review.
-- W07c completes the assessment setup preview.
+- W07c completes the assessment setup flow.
 - W08 completes the frontend flow against the mock API.
 - Change 12: MVP scope complete — CLI and Web with native execution, delivered from source.
 

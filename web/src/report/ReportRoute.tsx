@@ -18,23 +18,11 @@ type View =
   | "unavailable"
   | OverviewProps;
 
-export type ReportTransport = (
-  id: string,
-  signal: AbortSignal,
-) => (request: Request) => Promise<Response>;
-const network: ReportTransport = (_, signal) => (request) =>
-  fetch(request, { signal });
-
-function load(
-  id: string,
-  publish: (view: View) => void,
-  transport: ReportTransport,
-) {
+function load(id: string, publish: (view: View) => void) {
   const controller = new AbortController();
   const { signal } = controller;
-  const send = transport(id, signal);
   const api = createApi(async (request) => {
-    const response = await send(request);
+    const response = await fetch(request, { signal });
     // Access loss is definitive at headers, even if the body stalls or fails.
     const { status } = response;
     if (status === 401 || status === 404) {
@@ -168,17 +156,11 @@ function load(
   return { stop, active };
 }
 
-function ReportPage({
-  id,
-  transport,
-}: {
-  id: string;
-  transport: ReportTransport;
-}) {
+function ReportPage({ id }: { id: string }) {
   const { t } = useTranslation();
   const [view, setView] = useState<View>("loading");
   useLayoutEffect(() => {
-    let current = load(id, setView, transport);
+    let current = load(id, setView);
     function hide() {
       current.stop();
       // Discard the DOM before the browser freezes a back/forward cache entry.
@@ -188,7 +170,7 @@ function ReportPage({
       if (!event.persisted) return;
       current.stop();
       setView("loading");
-      current = load(id, setView, transport);
+      current = load(id, setView);
     }
     function resume() {
       current.active();
@@ -202,7 +184,7 @@ function ReportPage({
       window.removeEventListener("pageshow", restore);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [id, transport]);
+  }, [id]);
 
   if (typeof view === "object") return <Overview {...view} />;
   return (
@@ -215,14 +197,10 @@ function ReportPage({
   );
 }
 
-export function ReportRoute({
-  transport = network,
-}: {
-  transport?: ReportTransport | undefined;
-}) {
+export function ReportRoute() {
   const { id } = useParams();
   return matches("Id", id) ? (
-    <ReportPage key={id} id={id} transport={transport} />
+    <ReportPage key={id} id={id} />
   ) : (
     <Navigate to="/" replace />
   );

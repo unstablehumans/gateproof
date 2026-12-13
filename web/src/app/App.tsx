@@ -1,5 +1,5 @@
 import { House, ScanLine } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   HashRouter,
@@ -14,18 +14,12 @@ import {
 import { demoReport } from "../home/demoReport";
 import { Home } from "../home/Home";
 import { DemoOverview } from "../report/Overview";
-import { ReportRoute, type ReportTransport } from "../report/ReportRoute";
+import { ReportRoute } from "../report/ReportRoute";
 import { Assessment } from "../setup/Assessment";
 import { LanguageProvider, Preferences } from "./Preferences";
 import { paths } from "./paths";
 
-type AppProps = {
-  assessment?: ReactNode;
-  tools?: ReactNode;
-  transport?: ReportTransport | undefined;
-};
-
-function Shell({ assessment, tools, transport }: AppProps) {
+function Shell() {
   const { t } = useTranslation();
   const { pathname, search } = useLocation();
   const demo = useMatch(paths.demo);
@@ -79,7 +73,6 @@ function Shell({ assessment, tools, transport }: AppProps) {
           </nav>
           <Preferences />
         </div>
-        {tools}
       </header>
       <main id="main" className="shell" ref={main} tabIndex={-1}>
         <div
@@ -97,12 +90,9 @@ function Shell({ assessment, tools, transport }: AppProps) {
             />
             <Route
               path={paths.assessment}
-              element={assessment ?? <Assessment key={pathname + search} />}
+              element={<Assessment key={pathname + search} />}
             />
-            <Route
-              path={paths.report}
-              element={<ReportRoute transport={transport} />}
-            />
+            <Route path={paths.report} element={<ReportRoute />} />
             <Route path="*" element={<Navigate to={paths.home} replace />} />
           </Routes>
         </div>
@@ -111,11 +101,11 @@ function Shell({ assessment, tools, transport }: AppProps) {
   );
 }
 
-export function App(props: AppProps) {
+export function App() {
   return (
     <LanguageProvider>
       <HashRouter>
-        <Shell {...props} />
+        <Shell />
       </HashRouter>
     </LanguageProvider>
   );

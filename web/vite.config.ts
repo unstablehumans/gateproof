@@ -18,6 +18,6 @@ export default defineConfig(async ({ command, mode, isPreview }) => ({
   preview: { host: "127.0.0.1", strictPort: true },
   test: {
     environment: "jsdom",
-    include: ["src/**/*.test.{ts,tsx}", "mock/*.test.ts", "preview/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}", "mock/*.test.ts"],
   },
 }));

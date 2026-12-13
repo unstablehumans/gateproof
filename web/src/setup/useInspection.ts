@@ -1,10 +1,4 @@
-import {
-  type ReactNode,
-  useCallback,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiFailure, createApi } from "../shared/api/client";
 import { matches, type Wire } from "../shared/api/validate";
 
@@ -24,14 +18,9 @@ function failure(e: unknown) {
   return "setupFailure";
 }
 
-export function setupApi(
-  transport: ProjectInput["transport"],
-  signal: AbortSignal,
-) {
+export function setupApi(signal: AbortSignal) {
   return createApi(async (request) => {
-    const response = await (transport
-      ? transport(request, signal)
-      : fetch(request, { signal }));
+    const response = await fetch(request, { signal });
     // A denied response may have a broken body or never finish streaming.
     // The operation still checks its identity before clearing the current draft.
     if (response.status === 401) {
@@ -57,22 +46,13 @@ type View =
   | ReturnType<typeof failure>
   | InspectedProject;
 
-export type ProjectInput = {
-  source?: Wire["Source"];
-  documentInput?: {
-    read: (signal: AbortSignal) => Promise<File>;
-    hint: string;
-    actions: (edit: (text: string) => void) => ReactNode;
-  };
-  transport?: (request: Request, signal: AbortSignal) => Promise<Response>;
-};
-export function useInspection({ source, transport }: ProjectInput) {
+export function useInspection() {
   // HashRouter can commit navigation after an awaited response resolves.
   // Ignore the nested skip-link anchor when checking the original route.
   const route = useRef(location.hash.split("#")[1]);
   const onRoute = () => route.current === location.hash.split("#")[1];
-  const [url, setUrl] = useState(source?.url ?? "");
-  const [ref, setRef] = useState(source?.ref ?? "");
+  const [url, setUrl] = useState("");
+  const [ref, setRef] = useState("");
   const [view, setView] = useState<View>(null);
   const inspected = useRef<AbortController | null>(null);
   const pending = useRef<AbortController | null>(null);
@@ -138,7 +118,7 @@ export function useInspection({ source, transport }: ProjectInput) {
     const controller = new AbortController();
     pending.current = controller;
     const { signal } = controller;
-    const api = setupApi(transport, signal);
+    const api = setupApi(signal);
     setView("setupPending");
     // Delivery can race cancellation, including when a 401 arrives late.
     const current = () => !signal.aborted && onRoute() && live();

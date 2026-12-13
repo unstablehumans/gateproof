@@ -41,44 +41,6 @@ test("mock development cannot bind on a public interface", async () => {
     }).then((s) => s.close()),
   ).rejects.toThrow(/loopback/i);
 });
-test.each(["module", "worker", "asset"])(
-  "production guard rejects a contaminated %s even in mock mode",
-  async (kind) => {
-    const root = mkdtempSync(join(tmpdir(), "gateproof-build-"));
-    mkdirSync(join(root, "mock"));
-    const input = join(root, kind === "module" ? "mock/entry.js" : "entry.js");
-    writeFileSync(
-      input,
-      kind === "asset"
-        ? "console.log('https://git.example.test/team/sample.git')"
-        : "console.log('safe')",
-    );
-    try {
-      await expect(
-        build({
-          mode: "mock",
-          logLevel: "silent",
-          plugins: [
-            {
-              name: "contaminate",
-              generateBundle() {
-                if (kind === "worker")
-                  this.emitFile({
-                    type: "asset",
-                    fileName: "mockServiceWorker.js",
-                    source: "worker",
-                  });
-              },
-            },
-          ],
-          build: { outDir: join(root, "out"), rolldownOptions: { input } },
-        }),
-      ).rejects.toThrow(/mock contamination/i);
-    } finally {
-      rmSync(root, { force: true, recursive: true });
-    }
-  },
-);
 test("only trusted local mutations can start a session, with no CORS or forwarding", async () => {
   const server = await createServer({
     mode: "mock",
@@ -191,73 +153,57 @@ test("bootstrap refuses unexpected content and does not issue a cookie", async (
 });
 
 test.each([
-  "thread",
-  "direct",
-  "lazy",
-  "worker",
-  "message",
-  "fixture",
-  "style",
-  "copy",
+  ["direct import", 'import "./mock/data.js"'],
+  ["dynamic import", 'import("./mock/data.js")'],
+  [
+    "worker",
+    'new Worker(new URL("./mock/data.js", import.meta.url), {type: "module"})',
+  ],
+  ["API example", 'import "./api/examples/data.js"'],
+  ["event fixture", 'import "./api/events.sse?raw"'],
+  ["inline source", 'console.log("https://git.example.test/team/sample.git")'],
+  ["copied asset", "console.log(1)"],
+  ["emitted worker", "console.log(1)"],
 ])(
-  "production refuses preview %s even with preview mode selected",
-  async (kind) => {
+  "production rejects %s contamination even in mock mode",
+  async (kind, source) => {
     const root = mkdtempSync(join(tmpdir(), "gateproof-build-"));
     try {
-      mkdirSync(join(root, "preview"));
-      mkdirSync(join(root, "public"));
-      writeFileSync(join(root, "preview/cases.js"), "console.log(42)");
-      const entry = join(root, "entry.js");
-      writeFileSync(
-        entry,
-        kind === "direct"
-          ? 'import "./preview/cases.js"'
-          : kind === "lazy"
-            ? 'import("./preview/cases.js")'
-            : "console.log(1)",
-      );
-      if (kind === "thread")
+      mkdirSync(join(root, "mock"));
+      mkdirSync(join(root, "api/examples"), { recursive: true });
+      const publicDir = join(root, "public");
+      mkdirSync(publicDir);
+      writeFileSync(join(root, "mock/data.js"), "console.log(42)");
+      writeFileSync(join(root, "api/examples/data.js"), "console.log(42)");
+      writeFileSync(join(root, "api/events.sse"), "data: {}");
+      const input = join(root, "entry.js");
+      writeFileSync(input, source);
+      if (kind === "copied asset")
         writeFileSync(
-          entry,
-          'new Worker(new URL("./preview/cases.js", import.meta.url),{type:"module"})',
-        );
-      if (kind === "copy")
-        writeFileSync(
-          join(root, "public/sample.json"),
-          '{"assessment_id":"face0001-4123-4fdb-8f6e-0123456789ab"}',
+          join(publicDir, "data.json"),
+          '{"assessment_id":"deca0001-4123-4fdb-8f6e-0123456789ab"}',
         );
       await expect(
         build({
-          mode: "preview",
-          publicDir: join(root, "public"),
+          mode: "mock",
+          publicDir,
           logLevel: "silent",
           plugins: [
             {
               name: "contaminate",
               generateBundle() {
-                if (["worker", "message", "fixture", "style"].includes(kind))
+                if (kind === "emitted worker")
                   this.emitFile({
                     type: "asset",
-                    fileName:
-                      kind === "worker" ? "preview-worker.js" : "sample.txt",
-                    source:
-                      kind === "message"
-                        ? "Synthetic data"
-                        : kind === "fixture"
-                          ? "face0001-4123-4fdb-8f6e-0123456789ab"
-                          : kind === "style"
-                            ? ".ui-preview{display:grid}"
-                            : "worker",
+                    fileName: "mockServiceWorker.js",
+                    source: "worker",
                   });
               },
             },
           ],
-          build: {
-            outDir: join(root, "out"),
-            rolldownOptions: { input: entry },
-          },
+          build: { outDir: join(root, "out"), rolldownOptions: { input } },
         }),
-      ).rejects.toThrow(/contamination/i);
+      ).rejects.toThrow(/mock contamination/i);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
