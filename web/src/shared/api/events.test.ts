@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { decodeEvent, streamUrl } from "./events";
 
-const id = "deca0001-4123-4fdb-8f6e-0123456789ab";
+const id = "deca0002-4123-4fdb-8f6e-0123456789ab";
 const messages = readFileSync("../api/events.sse", "utf8")
   .split("\n\n")
   .filter((f) => !f.startsWith(":"))

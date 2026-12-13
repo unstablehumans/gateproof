@@ -152,6 +152,11 @@ test("the compiler rejects incomplete launches and invalid profiles", () => {
   expectTypeOf<{ profile: "magic" }>().not.toExtend<
     NonNullable<Parameters<typeof api.validate>[0]["selection"]>
   >();
+  expectTypeOf<{ profile: "custom" }>().not.toExtend<Wire["Selection"]>();
+  expectTypeOf<{
+    profile: "custom";
+    include: Record<string, never>;
+  }>().not.toExtend<Wire["Selection"]>();
   expectTypeOf(api.report).returns.resolves.toEqualTypeOf<Wire["Report"]>();
 });
 test("conflicts and review diagnostics are specific to their operation", async () => {

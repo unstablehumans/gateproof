@@ -299,7 +299,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Snapshot"
+                $ref: "#/components/schemas/TerminalSnapshot"
         "202":
           description: Requested
           headers:
@@ -308,7 +308,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Snapshot"
+                $ref: "#/components/schemas/ActiveSnapshot"
         "400":
           $ref: "#/components/responses/Error400"
         "401":
@@ -389,7 +389,7 @@ paths:
         "503":
           $ref: "#/components/responses/Error503"
       x-reconnect-example:
-        id: deca0001-4123-4fdb-8f6e-0123456789ab
+        id: deca0002-4123-4fdb-8f6e-0123456789ab
         after: 8
         Last-Event-ID: "11"
         next_sequence: 12
@@ -399,13 +399,14 @@ components:
       type: object
       additionalProperties: false
       required:
-        - timeout_seconds
+        - timeout_ns
         - output_bytes
       properties:
-        timeout_seconds:
+        timeout_ns:
           type: integer
           minimum: 1
           maximum: 9007199254740991
+          description: Effective timeout in nanoseconds within Web policy limits.
         output_bytes:
           type: integer
           minimum: 1
@@ -713,37 +714,67 @@ components:
             type: string
             minLength: 1
     Selection:
-      type: object
-      additionalProperties: false
-      required:
-        - profile
-      properties:
-        profile:
-          $ref: "#/components/schemas/Profile"
-        include:
-          $ref: "#/components/schemas/Filters"
-        exclude:
-          $ref: "#/components/schemas/Filters"
-      if:
-        properties:
-          profile:
-            const: custom
-      then:
-        required:
-          - include
-        properties:
-          include:
-            anyOf:
-              - required:
-                  - categories
-                properties:
-                  categories:
-                    minItems: 1
-              - required:
-                  - ids
-                properties:
-                  ids:
-                    minItems: 1
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+            - profile
+          properties:
+            profile:
+              type: string
+              enum:
+                - standard
+                - extended
+            include:
+              $ref: "#/components/schemas/Filters"
+            exclude:
+              $ref: "#/components/schemas/Filters"
+        - type: object
+          additionalProperties: false
+          required:
+            - profile
+            - include
+          properties:
+            profile:
+              type: string
+              enum:
+                - custom
+            include:
+              anyOf:
+                - type: object
+                  additionalProperties: false
+                  required:
+                    - categories
+                  properties:
+                    categories:
+                      type: array
+                      items:
+                        type: string
+                        minLength: 1
+                      minItems: 1
+                    ids:
+                      type: array
+                      items:
+                        type: string
+                        minLength: 1
+                - type: object
+                  additionalProperties: false
+                  required:
+                    - ids
+                  properties:
+                    categories:
+                      type: array
+                      items:
+                        type: string
+                        minLength: 1
+                    ids:
+                      type: array
+                      items:
+                        type: string
+                        minLength: 1
+                      minItems: 1
+            exclude:
+              $ref: "#/components/schemas/Filters"
     Setup:
       type: object
       additionalProperties: false
@@ -1004,6 +1035,23 @@ components:
             enum:
               - available
               - unavailable
+        if:
+          properties:
+            state:
+              const: BASELINE_FAILED
+        then:
+          properties:
+            completed:
+              const: 0
+            baseline:
+              minItems: 1
+              contains:
+                properties:
+                  successful:
+                    const: false
+          not:
+            required:
+              - current_scenario
       else:
         properties:
           report:
@@ -1339,6 +1387,20 @@ components:
         incomplete:
           type: boolean
           description: Provisional pending Phase 2 reconciliation.
+      if:
+        properties:
+          state:
+            const: BASELINE_FAILED
+      then:
+        properties:
+          baseline:
+            minItems: 1
+            contains:
+              properties:
+                successful:
+                  const: false
+          scenarios:
+            maxItems: 0
     Event:
       oneOf:
         - type: object
@@ -1481,6 +1543,30 @@ components:
         kind:
           type: string
           const: reset
+    TerminalSnapshot:
+      allOf:
+        - $ref: "#/components/schemas/Snapshot"
+        - type: object
+          properties:
+            state:
+              $ref: "#/components/schemas/Terminal"
+          required:
+            - state
+    ActiveSnapshot:
+      allOf:
+        - $ref: "#/components/schemas/Snapshot"
+        - type: object
+          properties:
+            state:
+              type: string
+              enum:
+                - QUEUED
+                - PREPARING
+                - BASELINE
+                - RUNNING
+                - FINALIZING
+          required:
+            - state
   headers:
     NoStore:
       required: true

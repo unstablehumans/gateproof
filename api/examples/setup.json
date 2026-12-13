@@ -229,7 +229,7 @@
         "unit"
       ],
       "limits": {
-        "timeout_seconds": 900,
+        "timeout_ns": 900000000000,
         "output_bytes": 1048576
       },
       "catalog_version": "sample-1",
@@ -274,7 +274,7 @@
       ],
       "gate_names": [],
       "limits": {
-        "timeout_seconds": 900,
+        "timeout_ns": 900000000000,
         "output_bytes": 1048576
       },
       "catalog_version": "sample-1"

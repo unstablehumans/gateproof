@@ -1,0 +1,92 @@
+[
+  {
+    "operation": "status",
+    "status": 200,
+    "response": {
+      "assessment_id": "deca0002-4123-4fdb-8f6e-0123456789ab",
+      "state": "RUNNING",
+      "baseline": [
+        {
+          "name": "vet",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        },
+        {
+          "name": "unit",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        }
+      ],
+      "completed": 0,
+      "total": 2,
+      "logs": [
+        {
+          "level": "info",
+          "message": "Target [masked] prepared"
+        }
+      ],
+      "truncated": true,
+      "expires_at": "2026-12-13T21:00:00Z",
+      "report": "pending",
+      "sequence": 8,
+      "current_scenario": "REL-001",
+      "current_gate": "vet"
+    }
+  },
+  {
+    "operation": "status",
+    "status": 200,
+    "response": {
+      "assessment_id": "deca0002-4123-4fdb-8f6e-0123456789ab",
+      "state": "TIMEOUT",
+      "baseline": [
+        {
+          "name": "vet",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        },
+        {
+          "name": "unit",
+          "executable": "go",
+          "exit_code": 0,
+          "duration": 1500000,
+          "version": "go1.24.2",
+          "successful": true,
+          "blocking": false,
+          "findings": 0
+        }
+      ],
+      "completed": 1,
+      "total": 2,
+      "logs": [
+        {
+          "level": "info",
+          "message": "Target [masked] prepared"
+        },
+        {
+          "level": "info",
+          "message": "Output [masked]"
+        }
+      ],
+      "truncated": true,
+      "expires_at": "2026-12-13T21:00:00Z",
+      "report": "unavailable",
+      "sequence": 13
+    }
+  }
+]

@@ -194,7 +194,8 @@ export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
     Limits: {
-      timeout_seconds: number;
+      /** @description Effective timeout in nanoseconds within Web policy limits. */
+      timeout_ns: number;
       output_bytes: number;
     };
     Capabilities: {
@@ -319,11 +320,27 @@ export interface components {
       categories?: string[];
       ids?: string[];
     };
-    Selection: {
-      profile: components["schemas"]["Profile"];
-      include?: components["schemas"]["Filters"];
-      exclude?: components["schemas"]["Filters"];
-    };
+    Selection:
+      | {
+          /** @enum {string} */
+          profile: "standard" | "extended";
+          include?: components["schemas"]["Filters"];
+          exclude?: components["schemas"]["Filters"];
+        }
+      | {
+          /** @enum {string} */
+          profile: "custom";
+          include:
+            | {
+                categories: string[];
+                ids?: string[];
+              }
+            | {
+                categories?: string[];
+                ids: string[];
+              };
+          exclude?: components["schemas"]["Filters"];
+        };
     Setup: {
       url: components["schemas"]["GitURL"];
       revision: components["schemas"]["Revision"];
@@ -569,6 +586,13 @@ export interface components {
     Reset: {
       /** @constant */
       kind: "reset";
+    };
+    TerminalSnapshot: components["schemas"]["Snapshot"] & {
+      state: components["schemas"]["Terminal"];
+    };
+    ActiveSnapshot: components["schemas"]["Snapshot"] & {
+      /** @enum {string} */
+      state: "QUEUED" | "PREPARING" | "BASELINE" | "RUNNING" | "FINALIZING";
     };
   };
   responses: {
@@ -1021,7 +1045,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["Snapshot"];
+          "application/json": components["schemas"]["TerminalSnapshot"];
         };
       };
       /** @description Requested */
@@ -1031,7 +1055,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["Snapshot"];
+          "application/json": components["schemas"]["ActiveSnapshot"];
         };
       };
       400: components["responses"]["Error400"];

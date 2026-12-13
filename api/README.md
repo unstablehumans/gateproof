@@ -55,7 +55,10 @@ and foreign IDs. Apply ownership checks before disclosing resource state.
    text replace the entire default. Missing or invalid input fails. Keep
    repository YAML private. A supplied selection replaces just that section.
    Apply the [shared selection rules](../openspec/specs/configuration/spec.md)
-   and cap timeout and output under server policy.
+   and cap timeout and output under server policy. Capabilities and review
+   use integer `timeout_ns` and `output_bytes` within the safe integer range.
+   A 500 ms timeout is 500000000 ns. Custom selection requires at least one
+   included category or ID.
 3. Review eligible targets, scenario IDs, gate names, effective limits and
    catalog version. Only a launch-ready review with one resolved target
    issues a prospective UUID. Bind it to this session and a digest of
@@ -97,7 +100,8 @@ partial results before terminal status. A failed baseline preserves separate
 gate outcomes and stops before mutation.
 
 [Stream samples](events.sse) illustrate default SSE messages after sequence
-8 and a separate reset control example. Each decimal event ID equals its
+8 for the [two-scenario run](examples/replay.json) and a separate reset
+control example. Each decimal event ID equals its
 JSON sequence. Heartbeat comments and reset have no ID. The stream media
 type points to the payload schemas through `x-data-schema`.
 

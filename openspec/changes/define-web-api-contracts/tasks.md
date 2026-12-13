@@ -41,4 +41,4 @@ Regenerate the client types with each contract edit.
 ## 6. Integration verification
 
 - [x] 6.1 From a clean checkout run the documented frozen install, contract checks, Biome, strict type check, unit and integration tests, production build and Chromium checks. Confirm no live server dependency, bundled contract examples or tracked file changes.
-- [ ] 6.2 Verify Web and Go CI, strict OpenSpec validation, Gitleaks and whitespace checks. Review the diff against the scenarios and record any provisional mappings or deviations in the implementation PR.
+- [x] 6.2 Verify Web and Go CI, strict OpenSpec validation, Gitleaks and whitespace checks. Review the diff against the scenarios and record any provisional mappings or deviations in the implementation PR.

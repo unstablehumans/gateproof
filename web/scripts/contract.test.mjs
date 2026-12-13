@@ -24,7 +24,7 @@ test("capabilities resolve offline and accept new registered languages", async (
     response: {
       languages: ["test-language"],
       adapters: ["test-adapter"],
-      limits: { timeout_seconds: 60, output_bytes: 1024 },
+      limits: { timeout_ns: 60000000000, output_bytes: 1024 },
     },
   };
   checkExchange(spec, sample);
@@ -125,7 +125,7 @@ test("inspection and validation model pinned sources, discovery and exclusive co
   const input = validation.request;
   assert.equal(input.revision, inspect.response.revision);
   assert.deepEqual(validation.response.scenario_ids, ["REL-001"]);
-  assert.equal(validation.response.limits.timeout_seconds, 900);
+  assert.equal(validation.response.limits.timeout_ns, 900000000000);
   for (const patch of [
     { config: { source: "repository", yaml: "version: 1" } },
     { selection: { profile: "custom" } },
@@ -333,4 +333,77 @@ test("reject invalid OpenAPI structures", async () => {
   const copy = document();
   delete copy.paths["/api/v1/session"].get.responses;
   await assert.rejects(checkContract(copy));
+});
+
+test("failed baseline cannot carry mutation progress or results", () => {
+  const failed = examples("runs").find(
+    (x) => x.response.state === "BASELINE_FAILED",
+  );
+  for (const changes of [
+    { completed: 1 },
+    { current_scenario: "REL-001" },
+    { baseline: [] },
+  ]) {
+    assert.throws(
+      () =>
+        checkExchange(spec, {
+          ...failed,
+          response: { ...failed.response, ...changes },
+        }),
+      /status/,
+    );
+  }
+  const full = examples("reports")[0];
+  assert.throws(
+    () =>
+      checkExchange(spec, {
+        ...full,
+        response: { ...full.response, state: "BASELINE_FAILED" },
+      }),
+    /report/,
+  );
+});
+
+test("validation preserves a positive fractional timeout without rounding", () => {
+  const review = examples("setup").find((e) => e.operation === "validate");
+  review.request.config = {
+    source: "explicit",
+    yaml: "version: 1\nlimits:\n  timeout: 500ms\n",
+  };
+  review.response.limits = { timeout_ns: 500000000, output_bytes: 1024 };
+  checkExchange(spec, review);
+  review.response.limits.timeout_ns = 0;
+  assert.throws(() => checkExchange(spec, review), /validate/);
+});
+
+test("cancellation separates pending and terminal responses", () => {
+  for (const sample of examples("runs").filter(
+    (x) => x.operation === "cancel" && x.status < 300,
+  )) {
+    assert.throws(
+      () =>
+        checkExchange(spec, {
+          ...sample,
+          status: sample.status === 200 ? 202 : 200,
+        }),
+      /cancel/,
+    );
+  }
+});
+
+test("replay recovers a two-scenario run through its final REST snapshot", () => {
+  const [initial, final] = examples("replay").map((x) => x.response);
+  const messages = readFileSync("../api/events.sse", "utf8")
+    .split("\n\n")
+    .filter((f) => f.startsWith("id: "))
+    .map((f) => JSON.parse(f.split("data: ")[1]));
+  assert.ok(messages.every((m) => m.assessment_id === initial.assessment_id));
+  assert.equal(messages[0].sequence, initial.sequence + 1);
+  assert.equal(initial.total, 2);
+  assert.equal(initial.current_scenario, messages[0].payload.scenario_id);
+  assert.equal(final.assessment_id, initial.assessment_id);
+  assert.equal(final.completed, 1);
+  assert.equal(final.total, initial.total);
+  assert.equal(final.sequence, messages.at(-1).sequence);
+  assert.equal(final.state, messages.at(-1).payload.state);
 });

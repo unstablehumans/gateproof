@@ -82,8 +82,8 @@
       "503": ["SERVICE_UNAVAILABLE"]
     },
     "cancel": {
-      "200": "Snapshot",
-      "202": "Snapshot",
+      "200": "TerminalSnapshot",
+      "202": "ActiveSnapshot",
       "400": ["BAD_REQUEST"],
       "401": ["SESSION_UNAVAILABLE"],
       "403": ["POLICY_DENIED"],
@@ -110,12 +110,13 @@
     "Limits": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["timeout_seconds", "output_bytes"],
+      "required": ["timeout_ns", "output_bytes"],
       "properties": {
-        "timeout_seconds": {
+        "timeout_ns": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 9007199254740991
+          "maximum": 9007199254740991,
+          "description": "Effective timeout in nanoseconds within Web policy limits."
         },
         "output_bytes": {
           "type": "integer",
@@ -377,32 +378,63 @@
       }
     },
     "Selection": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["profile"],
-      "properties": {
-        "profile": { "$ref": "#/$defs/Profile" },
-        "include": { "$ref": "#/$defs/Filters" },
-        "exclude": { "$ref": "#/$defs/Filters" }
-      },
-      "if": { "properties": { "profile": { "const": "custom" } } },
-      "then": {
-        "required": ["include"],
-        "properties": {
-          "include": {
-            "anyOf": [
-              {
-                "required": ["categories"],
-                "properties": { "categories": { "minItems": 1 } }
-              },
-              {
-                "required": ["ids"],
-                "properties": { "ids": { "minItems": 1 } }
-              }
-            ]
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["profile"],
+          "properties": {
+            "profile": { "type": "string", "enum": ["standard", "extended"] },
+            "include": { "$ref": "#/$defs/Filters" },
+            "exclude": { "$ref": "#/$defs/Filters" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["profile", "include"],
+          "properties": {
+            "profile": { "type": "string", "enum": ["custom"] },
+            "include": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["categories"],
+                  "properties": {
+                    "categories": {
+                      "type": "array",
+                      "items": { "type": "string", "minLength": 1 },
+                      "minItems": 1
+                    },
+                    "ids": {
+                      "type": "array",
+                      "items": { "type": "string", "minLength": 1 }
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["ids"],
+                  "properties": {
+                    "categories": {
+                      "type": "array",
+                      "items": { "type": "string", "minLength": 1 }
+                    },
+                    "ids": {
+                      "type": "array",
+                      "items": { "type": "string", "minLength": 1 },
+                      "minItems": 1
+                    }
+                  }
+                }
+              ]
+            },
+            "exclude": { "$ref": "#/$defs/Filters" }
           }
         }
-      }
+      ]
     },
     "Setup": {
       "type": "object",
@@ -610,6 +642,17 @@
       "then": {
         "properties": {
           "report": { "type": "string", "enum": ["available", "unavailable"] }
+        },
+        "if": { "properties": { "state": { "const": "BASELINE_FAILED" } } },
+        "then": {
+          "properties": {
+            "completed": { "const": 0 },
+            "baseline": {
+              "minItems": 1,
+              "contains": { "properties": { "successful": { "const": false } } }
+            }
+          },
+          "not": { "required": ["current_scenario"] }
         }
       },
       "else": {
@@ -905,6 +948,16 @@
           "type": "boolean",
           "description": "Provisional pending Phase 2 reconciliation."
         }
+      },
+      "if": { "properties": { "state": { "const": "BASELINE_FAILED" } } },
+      "then": {
+        "properties": {
+          "baseline": {
+            "minItems": 1,
+            "contains": { "properties": { "successful": { "const": false } } }
+          },
+          "scenarios": { "maxItems": 0 }
+        }
       }
     },
     "Event": {
@@ -1020,6 +1073,37 @@
       "additionalProperties": false,
       "required": ["kind"],
       "properties": { "kind": { "type": "string", "const": "reset" } }
+    },
+    "TerminalSnapshot": {
+      "allOf": [
+        { "$ref": "#/$defs/Snapshot" },
+        {
+          "type": "object",
+          "properties": { "state": { "$ref": "#/$defs/Terminal" } },
+          "required": ["state"]
+        }
+      ]
+    },
+    "ActiveSnapshot": {
+      "allOf": [
+        { "$ref": "#/$defs/Snapshot" },
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "QUEUED",
+                "PREPARING",
+                "BASELINE",
+                "RUNNING",
+                "FINALIZING"
+              ]
+            }
+          },
+          "required": ["state"]
+        }
+      ]
     }
   }
 }
