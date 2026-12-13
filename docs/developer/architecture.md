@@ -30,6 +30,7 @@ Implementation roadmap: `docs/product/implementation-roadmap.md`.
 | `internal/language/contract` | The exported contract test kit every language module runs from its own tests. |
 | `internal/language/golang` | Go manifest discovery, toolchain facts, applicability and mutation checks. |
 | `internal/language/testlang` | The synthetic language module used by architecture tests. |
+| `internal/workspace` | Private working copies, contained materialization and release. |
 | `internal/mutation` | Deterministic template rendering, synthetic secrets, and add-only mutation application. |
 
 ## Boundary Rules
