@@ -2,19 +2,19 @@
 
 ## Context
 
-The [shell](../../../web/src/app/App.tsx) currently renders the GateProof
-heading and a verdict key at the root. The [Preview contract](../../specs/web-ui-preview/spec.md)
-relies on that key. The [assessment entry](../../specs/web-project-setup/spec.md)
-waits for explicit input. [ReportRoute](../../../web/src/report/ReportRoute.tsx)
+The [shell](../../../../web/src/app/App.tsx) currently renders the GateProof
+heading and a verdict key at the root. The [Preview contract](../../../specs/web-ui-preview/spec.md)
+relies on that key. The [assessment entry](../../../specs/web-project-setup/spec.md)
+waits for explicit input. [ReportRoute](../../../../web/src/report/ReportRoute.tsx)
 owns session reads, expiry, authorization and downloads. Its
-[overview](../../../web/src/report/Overview.tsx) currently requires an
+[overview](../../../../web/src/report/Overview.tsx) currently requires an
 expiry timestamp even when it renders a snapshot.
 
 ## Goals and non-goals
 
 Make the first visit useful on a static host. Show how to interpret one
-illustrative finding using the [existing report views](../../specs/web-report-analysis/spec.md)
-and [evidence interactions](../../specs/web-evidence-details/spec.md).
+illustrative finding using the [existing report views](../../../specs/web-report-analysis/spec.md)
+and [evidence interactions](../../../specs/web-evidence-details/spec.md).
 Keep production assessment data private. No service, launch simulation,
 new API operation, catalog browser, design system or runtime dependency
 is needed.
@@ -44,11 +44,11 @@ Allow actions and translated text to wrap. Style router links as links
 with visible focus, without nesting buttons or adding landmarks for
 primary navigation. Give the assessment action a distinct accessible
 name so the existing primary link stays unambiguous in keyboard tests
-and [deployment verification](../../../web/e2e/verify.ts).
+and [deployment verification](../../../../web/e2e/verify.ts).
 
 ### A fixed route under Online Assessment
 
-Add `paths.demo` to [paths](../../../web/src/app/paths.ts) for
+Add `paths.demo` to [paths](../../../../web/src/app/paths.ts) for
 `#/assessment/demo`. This is a leaf alongside the protected
 `#/assessment/:id/report`. It matches the existing section indicator
 and report width. Keep both primary destinations and the existing
@@ -68,7 +68,7 @@ Online Assessment section and complicate direct links.
 
 Author one fictional, versioned report in the product source under
 `web/src/`. Give it a distinct example identity, revision and target.
-Use a typed [W03 report](../../../web/src/shared/api/validate.ts) value
+Use a typed [W03 report](../../../../web/src/shared/api/validate.ts) value
 and validate the complete document with `matches("Report", ...)` in
 automated tests before shipping. This closed, local input needs no
 runtime loading state. Do not copy or import W04 data, API examples,
@@ -87,7 +87,7 @@ catalog lookup or inference belongs in the browser.
 
 The example is intentionally shipped as public content in both builds.
 A mock transport would introduce synthetic API responses in production.
-The [production guard](../../../web/scripts/production.ts) must stay
+The [production guard](../../../../web/scripts/production.ts) must stay
 intact. Use original product copy for the demo label and explanation,
 distinct from the Preview notice and its reserved identifiers.
 
@@ -98,7 +98,7 @@ Extract shared presentation within the report feature so a separate
 demo entry renders the same report body with a localized Demo Report
 heading and visible explanation that no actual project was assessed.
 Share state, completeness, scope, baseline, metrics, category and escape
-views, [analysis](../../../web/src/report/Analysis.tsx) and details.
+views, [analysis](../../../../web/src/report/Analysis.tsx) and details.
 Keep the demo identification visible in the report header through
 filtering, expansion and preference changes. Pass a presentation label
 to the shared details heading in the demo so readers deep in a narrow
@@ -119,9 +119,9 @@ Existing locale and theme preferences still apply.
 
 ### Preview and parallel ownership
 
-Append one bilingual `demo` destination to the [case registry](../../../web/preview/cases.ts)
+Append one bilingual `demo` destination to the [case registry](../../../../web/preview/cases.ts)
 using `paths.demo` without `id`, `report` or `setup`. The current
-[controls](../../../web/preview/main.tsx) can match static paths. Keep
+[controls](../../../../web/preview/main.tsx) can match static paths. Keep
 the Home key, existing Home-to-Assessment arrow order, report IDs and
 setup links. The demo remains distinct from the Preview notice and
 simulated assessment states. Exercise filtering, empty matches, reset

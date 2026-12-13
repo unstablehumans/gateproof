@@ -74,7 +74,7 @@ The coordinator checks compatibility across both subtracks.
 Start W05c after W05b is archived and W06 after W05c is archived.
 
 - [x] W05c. `implement-web-evidence-details` — gate results, evidence, recommendations and JSON download.
-- [ ] W06. `implement-web-home` — purpose, methodology, clearly labeled demo using the report views and entry to Online Assessment.
+- [x] W06. `implement-web-home` — purpose, methodology, clearly labeled demo using the report views and entry to Online Assessment.
 
 #### Track B — Assessment Setup
 
