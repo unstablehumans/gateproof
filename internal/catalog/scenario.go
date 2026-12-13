@@ -94,6 +94,24 @@ type EvidenceSpec struct {
 	PerGate map[string]EvidenceSpec
 }
 
+// ImplementationFor selects the implementation for a target language:
+// the language-specific implementation when present, otherwise the
+// language-agnostic implementation, otherwise none. When none exists the
+// scenario is not applicable for that target.
+func (s Scenario) ImplementationFor(target domain.LanguageID) (Implementation, bool) {
+	for _, implementation := range s.Implementations {
+		if implementation.Language == target {
+			return implementation, true
+		}
+	}
+	for _, implementation := range s.Implementations {
+		if implementation.Language.IsAgnostic() {
+			return implementation, true
+		}
+	}
+	return Implementation{}, false
+}
+
 // Validate checks a scenario set for load-time validity: every scenario
 // must carry its required fields, implementation languages must be unique
 // within a scenario with at most one language-agnostic implementation, and

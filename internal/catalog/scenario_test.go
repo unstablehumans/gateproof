@@ -254,6 +254,59 @@ func TestValidateAcceptsSingleAgnosticImplementation(t *testing.T) {
 	}
 }
 
+func TestImplementationForPrefersLanguageSpecific(t *testing.T) {
+	scenario := validScenario()
+	scenario.Implementations = append(
+		scenario.Implementations,
+		catalog.Implementation{
+			Language:      domain.LanguageAgnostic,
+			Files:         []catalog.FileSpec{{Path: "agnostic/defect.md", Content: "defect\n"}},
+			Applicability: func(language.Facts) (bool, string) { return true, "" },
+		},
+	)
+
+	got, ok := scenario.ImplementationFor(domain.LanguageID("go"))
+	if !ok {
+		t.Fatal("ImplementationFor(go) not found, want the language-specific implementation")
+	}
+	if got.Language != domain.LanguageID("go") {
+		t.Errorf("ImplementationFor(go) returned language %q, want go", string(got.Language))
+	}
+}
+
+func TestImplementationForFallsBackToAgnostic(t *testing.T) {
+	scenario := validScenario()
+	scenario.Implementations = []catalog.Implementation{
+		{
+			Language:      domain.LanguageID("javascript"),
+			Files:         []catalog.FileSpec{{Path: "js/defect.js", Content: "defect\n"}},
+			Applicability: func(language.Facts) (bool, string) { return true, "" },
+		},
+		{
+			Language:      domain.LanguageAgnostic,
+			Files:         []catalog.FileSpec{{Path: "agnostic/defect.md", Content: "defect\n"}},
+			Applicability: func(language.Facts) (bool, string) { return true, "" },
+		},
+	}
+
+	got, ok := scenario.ImplementationFor(domain.LanguageID("go"))
+	if !ok {
+		t.Fatal("ImplementationFor(go) not found, want the agnostic fallback")
+	}
+	if !got.Language.IsAgnostic() {
+		t.Errorf("ImplementationFor(go) returned language %q, want agnostic", string(got.Language))
+	}
+}
+
+func TestImplementationForReturnsNoneWhenUnavailable(t *testing.T) {
+	scenario := validScenario() // only a go implementation
+
+	got, ok := scenario.ImplementationFor(domain.LanguageID("javascript"))
+	if ok {
+		t.Fatalf("ImplementationFor(javascript) found language %q, want none", string(got.Language))
+	}
+}
+
 func TestValidateRejectsDuplicateImplementationLanguages(t *testing.T) {
 	scenario := validScenario()
 	scenario.Implementations = append(
