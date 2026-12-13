@@ -36,7 +36,7 @@ func (p progressPrinter) OnProgress(event engine.ProgressEvent) {
 	if line == "" {
 		return
 	}
-	fmt.Fprintln(p.w, line)
+	_, _ = fmt.Fprintln(p.w, line)
 }
 
 // message resolves the key in the active locale and formats it.

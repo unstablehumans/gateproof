@@ -18,7 +18,7 @@ func toolOnPath(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "tool")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o700); err != nil {
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o700); err != nil { //nolint:gosec // G306: the fixture tool needs the execute bit
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)

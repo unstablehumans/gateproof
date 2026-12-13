@@ -48,7 +48,7 @@ func assertFixtureUntouched(t *testing.T, dir string, before map[string]string) 
 	}
 	after := map[string]string{}
 	for _, entry := range entries {
-		data, readErr := os.ReadFile(filepath.Join(dir, entry.Name()))
+		data, readErr := os.ReadFile(filepath.Join(dir, entry.Name())) //nolint:gosec // G304: fixture entries from ReadDir
 		if readErr != nil {
 			t.Fatalf("read %s: %v", entry.Name(), readErr)
 		}
@@ -74,7 +74,7 @@ func readFixture(t *testing.T, dir string) map[string]string {
 	}
 	before := map[string]string{}
 	for _, entry := range entries {
-		data, readErr := os.ReadFile(filepath.Join(dir, entry.Name()))
+		data, readErr := os.ReadFile(filepath.Join(dir, entry.Name())) //nolint:gosec // G304: fixture entries from ReadDir
 		if readErr != nil {
 			t.Fatal(readErr)
 		}

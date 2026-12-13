@@ -181,11 +181,11 @@ func renderReport(
 func reportDiagnostic(w io.Writer, translator *i18n.Translator, locale string, err error) {
 	var diagnostic *config.Diagnostic
 	if !errors.As(err, &diagnostic) {
-		fmt.Fprintln(w, err)
+		_, _ = fmt.Fprintln(w, err)
 		return
 	}
 	message := translator.Message(locale, "config."+diagnostic.Reason)
-	fmt.Fprintf(w, "%s (%s)\n", message, diagnostic.Field)
+	_, _ = fmt.Fprintf(w, "%s (%s)\n", message, diagnostic.Field)
 }
 
 // invocationError prints one localized invocation failure and exits 2.
@@ -194,7 +194,7 @@ func invocationError(w io.Writer, translator *i18n.Translator, locale, key strin
 	if detail != nil {
 		message = fmt.Sprintf(message, detail)
 	}
-	fmt.Fprintln(w, message)
+	_, _ = fmt.Fprintln(w, message)
 	return exitError{2}
 }
 

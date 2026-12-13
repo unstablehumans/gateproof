@@ -118,7 +118,7 @@ func TestScanRunsRealGoScenarios(t *testing.T) {
 		}
 	}
 
-	if result.Baseline[0].Result.Findings != nil && len(result.Baseline[0].Result.Findings) != 0 {
+	if len(result.Baseline[0].Result.Findings) != 0 {
 		t.Errorf("baseline findings = %+v, want a clean fixture", result.Baseline[0].Result.Findings)
 	}
 }

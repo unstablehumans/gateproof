@@ -39,7 +39,7 @@ func TestTerminalRendersInBothLocales(t *testing.T) {
 		t.Run(tc.locale, func(t *testing.T) {
 			out := r.Terminal(translator, tc.locale)
 			if *update {
-				if err := os.MkdirAll(filepath.Dir(tc.golden), 0o755); err != nil {
+				if err := os.MkdirAll(filepath.Dir(tc.golden), 0o750); err != nil {
 					t.Fatal(err)
 				}
 				if err := os.WriteFile(tc.golden, []byte(out), 0o600); err != nil {
