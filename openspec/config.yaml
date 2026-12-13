@@ -1,0 +1,73 @@
+schema: spec-driven
+
+context: |
+  Project: GateProof
+
+  Domain:
+    DevSecOps, Quality Gate Assurance,
+    agentic software development.
+
+  Product requirements:
+    docs/product/gateproof-mvp-requirements.md
+
+  Implementation roadmap:
+    docs/product/implementation-roadmap.md
+
+  Read both documents before proposing,
+  designing or implementing any change.
+
+  Product scope:
+    Deterministic defect injection for evaluating
+    existing development quality gates.
+
+  Architecture principles:
+    - Language-agnostic Core Engine.
+    - Go as the first supported language.
+    - JavaScript and TypeScript after MVP.
+    - Independent language modules.
+    - Independent quality gate adapters.
+    - Shared engine for CLI, TUI and Web.
+    - Evidence-based result evaluation.
+    - Secure execution by default.
+    - No LLM dependency in MVP.
+
+  Development principles:
+    - Implement one approved change at a time.
+    - Do not implement future roadmap items.
+    - Do not modify approved product requirements.
+    - Avoid speculative abstractions.
+    - Include automated tests.
+    - Preserve existing behavior.
+
+  Language:
+    Write specifications and technical artifacts
+    in English.
+    Product UI and documentation support EN and RU.
+
+rules:
+  proposal:
+    - Reference relevant product requirements.
+    - Define explicit scope and non-goals.
+    - Identify affected capabilities.
+    - Identify dependencies on previous changes.
+
+  design:
+    - Document architectural decisions.
+    - Explain alternatives and trade-offs.
+    - Preserve language extensibility.
+    - Define security boundaries.
+    - Do not introduce unnecessary complexity.
+
+  specs:
+    - Use SHALL for mandatory requirements.
+    - Include testable acceptance scenarios.
+    - Include negative and failure scenarios.
+    - Separate requirements from implementation.
+
+  tasks:
+    - Use small independently verifiable tasks.
+    - Include unit and integration tests.
+    - Include security validation where applicable.
+    - Preserve dependency order.
+    - Do not implement out-of-scope functionality.
+

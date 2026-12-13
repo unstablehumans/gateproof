@@ -1,0 +1,61 @@
+# GateProof — Agent Instructions
+
+## Project Context
+
+GateProof is a language-agnostic Quality Gate Assurance platform.
+
+Before making changes, read:
+
+- `docs/product/gateproof-mvp-requirements.md`
+- `docs/product/implementation-roadmap.md`
+- `openspec/config.yaml`
+
+## Development Workflow
+
+All product functionality must be implemented through OpenSpec changes.
+
+- Work on one approved change at a time.
+- Read the active change artifacts before implementation.
+- Do not implement future roadmap items.
+- Do not expand the approved scope.
+- Do not modify approved product requirements without explicit permission.
+- Ask for clarification when requirements conflict.
+
+## Architecture
+
+- Keep the Core Engine language-agnostic.
+- Implement language-specific behavior through language modules.
+- Keep quality gate adapters independent of language modules.
+- Share business logic across CLI, TUI and Web.
+- Prefer simple, maintainable solutions.
+- Avoid speculative abstractions and premature optimization.
+
+## Security
+
+- Treat repository code and dependencies as potentially untrusted.
+- Never execute untrusted code outside the approved execution environment.
+- Never expose host credentials to assessment processes.
+- Never modify the original assessed project.
+- Use synthetic secrets only.
+- Never classify unrelated execution failures as successful defect detection.
+
+## Quality
+
+- Implement automated tests alongside functionality.
+- Run relevant quality gates before completing tasks.
+- Do not disable checks to make tests pass.
+- Do not mark incomplete tasks as completed.
+- Report unresolved issues and deviations from specifications.
+
+## Completion
+
+A change is complete only when:
+
+- All approved requirements are implemented.
+- Acceptance scenarios are verified.
+- Relevant automated tests pass.
+- Security requirements are satisfied.
+- Documentation is updated.
+- No out-of-scope functionality has been introduced.
+
+Do not archive changes without explicit user approval.
