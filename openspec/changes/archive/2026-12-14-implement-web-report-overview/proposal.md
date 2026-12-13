@@ -32,10 +32,10 @@ None. Consume `web-frontend`, `web-design-system`, `web-localization`,
 
 ## Impact
 
-- [Phase 4A, W05a](../../../docs/product/implementation-roadmap.md) follows
+- [Phase 4A, W05a](../../../../docs/product/implementation-roadmap.md) follows
   archived W02 and W04. W01 and W03 are archived too. Phase 2 progresses
   independently.
-- [MVP v1.1](../../../docs/product/gateproof-mvp-requirements.md) §§4–5,
+- [MVP v1.1](../../../../docs/product/gateproof-mvp-requirements.md) §§4–5,
   8, 11–13, 16–18, 21, 23 and 25 guide this change. Live acceptance belongs
   to integration changes 11–12.
 - Phase 4A owns `web/` and owns `api/` until Phase 4B starts, then both
