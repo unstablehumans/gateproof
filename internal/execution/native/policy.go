@@ -2,9 +2,11 @@
 package native
 
 import (
+	"github.com/unstablehumans/gateproof/internal/workspace"
 	"path/filepath"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/i18n"
@@ -27,12 +29,16 @@ type Policy struct {
 
 // Executor belongs to a single assessment.
 type Executor struct {
-	Policy     Policy
-	Translator *i18n.Translator
-	Scratch    string
-	Locale     string
-	warned     sync.Once
-	delivered  bool
+	// Internal tool operations use fresh copies and the effective assessment limits.
+	Workspaces  *workspace.Manager
+	Timeout     time.Duration
+	OutputBytes int64
+	Policy      Policy
+	Translator  *i18n.Translator
+	Scratch     string
+	Locale      string
+	warned      sync.Once
+	delivered   bool
 }
 
 func (e *Executor) authorize(r execution.Request) (Command, error) {

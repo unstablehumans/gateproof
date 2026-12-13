@@ -4,9 +4,10 @@ import (
 	"context"
 	"fmt"
 	"go/version"
+	"io/fs"
+	"os"
 	"path"
 	"regexp"
-
 	"strings"
 
 	"golang.org/x/mod/modfile"
@@ -22,6 +23,7 @@ type NativeTools struct {
 }
 
 var versionPattern = regexp.MustCompile(`^go version go(\d+)\.(\d+)(?:\.(\d+))?(?:\s|$)`)
+var diagnosticPattern = regexp.MustCompile(`^(.+):(\d+):(\d+): (.+)$`)
 
 func (n NativeTools) Version(ctx context.Context, w *language.Workspace, target language.Target) (string, error) {
 	if n.Executor == nil {
@@ -31,8 +33,8 @@ func (n NativeTools) Version(ctx context.Context, w *language.Workspace, target 
 		return "", err
 	}
 	out := n.Executor.Run(ctx, execution.Request{
-		Program: "go", Arguments: []string{"version"}, Scope: targetScope(target),
-		Workspace: w, Internal: true, Env: goEnvironment(true),
+		Program: "go", Arguments: VersionArgs(), Scope: targetScope(target),
+		Workspace: w, Internal: true, Env: goEnvironment(),
 	})
 	if out.Err != nil {
 		return "", fmt.Errorf("golang: version probe failed: %w", out.Err)
@@ -56,19 +58,80 @@ func (n NativeTools) Version(ctx context.Context, w *language.Workspace, target 
 			return "", ErrUnavailable
 		}
 	}
-	if required != "" && version.Compare("go"+installed, "go"+required) < 0 {
+	if required != "" && lessGoVersion(installed, required) {
 		return "", fmt.Errorf("golang: local Go version is below the target requirement")
 	}
 	return "go" + installed, nil
 }
 
-func goEnvironment(offline bool) map[string]string {
-	env := map[string]string{"GOTOOLCHAIN": "local", "GOENV": "off", "GOWORK": "off"}
-	if offline {
-		env["GOPROXY"] = "off"
-		env["GOSUMDB"] = "off"
+func (n NativeTools) Check(ctx context.Context, w *language.Workspace, target language.Target) ([]language.ValidationIssue, error) {
+	if n.Executor == nil {
+		return nil, ErrUnavailable
 	}
-	return env
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	moduleDir := target.Path
+	modName := path.Join(moduleDir, "go.mod")
+	if moduleDir == "" {
+		modName = "go.mod"
+	}
+	data, err := w.ReadFile(modName)
+	if err != nil {
+		return nil, fmt.Errorf("golang: cannot read selected module manifest")
+	}
+	parsed, err := modfile.Parse(modName, data, nil)
+	if err != nil {
+		return nil, fmt.Errorf("golang: invalid selected module manifest")
+	}
+	if err := validateReplacements(w, moduleDir, parsed); err != nil {
+		return nil, err
+	}
+
+	vendor := path.Join(moduleDir, "vendor")
+	if moduleDir == "" {
+		vendor = "vendor"
+	}
+	useVendor, _ := w.Exists(vendor)
+	args := CheckArgs(useVendor)
+	env := goEnvironment()
+	out := n.Executor.Run(ctx, execution.Request{
+		Program: "go", Arguments: args, Scope: targetScope(target), Workspace: w,
+		Internal: true, Env: env,
+	})
+	if out.Err != nil {
+		return nil, fmt.Errorf("golang: mutation check interrupted: %w", out.Err)
+	}
+	issues, parseErr := parseDiagnostics(w, moduleDir, out.Stdout+"\n"+out.Stderr)
+	if parseErr != nil {
+		return nil, parseErr
+	}
+	if out.ExitCode != 0 && len(issues) == 0 {
+		return nil, fmt.Errorf("golang: mutation check failed without reliable diagnostics")
+	}
+	if out.ExitCode == 0 && len(issues) > 0 {
+		return nil, fmt.Errorf("golang: successful mutation check returned diagnostics")
+	}
+	return issues, nil
+}
+
+func goEnvironment() map[string]string {
+	return map[string]string{
+		"GOTOOLCHAIN": "local", "GOENV": "off", "GOWORK": "off",
+		"GOPROXY": "off", "GOSUMDB": "off",
+	}
+}
+
+// VersionArgs returns the fixed arguments used for the trusted local probe.
+func VersionArgs() []string { return []string{"version"} }
+
+// CheckArgs returns the fixed arguments used to compile package and test sources.
+func CheckArgs(vendor bool) []string {
+	mode := "-mod=readonly"
+	if vendor {
+		mode = "-mod=vendor"
+	}
+	return []string{"test", mode, "-c", "-vet=off", "-o", os.DevNull, "./..."}
 }
 
 func requiredGoVersion(w *language.Workspace, target language.Target) (string, error) {
@@ -85,6 +148,66 @@ func requiredGoVersion(w *language.Workspace, target language.Target) (string, e
 		return "", err
 	}
 	return f.Go.Version, nil
+}
+
+func lessGoVersion(installed, required string) bool {
+	installed = strings.TrimPrefix(installed, "go")
+	required = strings.TrimPrefix(required, "go")
+	return !version.IsValid("go"+installed) || !version.IsValid("go"+required) ||
+		version.Compare("go"+installed, "go"+required) < 0
+}
+
+func validateReplacements(w *language.Workspace, moduleDir string, f *modfile.File) error {
+	for _, replacement := range f.Replace {
+		newPath := replacement.New.Path
+		if replacement.New.Version != "" || newPath == "" {
+			continue
+		}
+		if path.IsAbs(newPath) {
+			return language.ErrEscapesWorkspace
+		}
+		if newPath != ".." && !strings.HasPrefix(newPath, "../") && !strings.HasPrefix(newPath, "./") {
+			continue
+		}
+		local := path.Clean(path.Join(moduleDir, newPath))
+		if local == ".." || strings.HasPrefix(local, "../") {
+			return language.ErrEscapesWorkspace
+		}
+		if _, err := fs.Stat(w.FS(), local); err != nil {
+			return fmt.Errorf("golang: local replacement is unavailable")
+		}
+	}
+	return nil
+}
+
+func parseDiagnostics(w *language.Workspace, moduleDir, output string) ([]language.ValidationIssue, error) {
+	var issues []language.ValidationIssue
+	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "# ") || strings.HasPrefix(line, "FAIL\t") || strings.HasPrefix(line, "?") {
+			continue
+		}
+		match := diagnosticPattern.FindStringSubmatch(line)
+		if match == nil {
+			return nil, fmt.Errorf("golang: mutation check returned unclassified diagnostics")
+		}
+		name := strings.TrimPrefix(match[1], "./")
+		if path.IsAbs(name) {
+			return nil, language.ErrEscapesWorkspace
+		}
+		full := path.Clean(path.Join(moduleDir, name))
+		if full == ".." || strings.HasPrefix(full, "../") {
+			return nil, language.ErrEscapesWorkspace
+		}
+		if _, err := w.Resolve(full); err != nil {
+			return nil, fmt.Errorf("golang: diagnostic path is outside workspace: %w", err)
+		}
+		if _, err := w.Lstat(full); err != nil {
+			return nil, fmt.Errorf("golang: diagnostic file is unavailable")
+		}
+		issues = append(issues, language.ValidationIssue{File: full, Message: match[4]})
+	}
+	return issues, nil
 }
 
 func targetScope(target language.Target) string {

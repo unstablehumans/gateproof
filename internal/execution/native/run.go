@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/unstablehumans/gateproof/internal/execution"
+	"github.com/unstablehumans/gateproof/internal/workspace"
 )
 
 // capture shares a single budget across two independently drained pipes.
@@ -45,6 +46,10 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 		out.Err = context.Cause(ctx)
 		return
 	}
+	if r.Internal {
+		r.Timeout = e.Timeout
+		r.OutputBytes = e.OutputBytes
+	}
 	if r.OutputBytes <= 0 || r.Timeout <= 0 || e.Scratch == "" {
 		out.Err = execution.ErrDenied
 		return
@@ -59,6 +64,31 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 	defer stop()
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
+	if r.Internal {
+		if e.Workspaces == nil {
+			out.Err = execution.ErrDenied
+			return
+		}
+		files, err := workspace.Files(ctx, r.Workspace)
+		if err != nil {
+			out.Err = execution.ErrStart
+			return
+		}
+		copy, err := e.Workspaces.Create(ctx, files)
+		if err != nil {
+			out.Err = execution.ErrStart
+			if errors.Is(err, execution.ErrCleanup) {
+				out.Err = errors.Join(out.Err, execution.ErrCleanup)
+			}
+			return
+		}
+		defer func() {
+			if e.Workspaces.Release(context.WithoutCancel(ctx), copy) != nil {
+				out.Err = errors.Join(out.Err, execution.ErrCleanup)
+			}
+		}()
+		r.Workspace = copy
+	}
 	scratch, err := os.MkdirTemp(e.Scratch, "command-")
 	if err != nil {
 		out.Err = execution.ErrStart

@@ -30,7 +30,7 @@ For each behavior below, start with a failing test, implement the smallest chang
 ## 4. Go toolchain provider
 
 - [x] 4.1 Add the local version probe behind the Go tools port. Test compatible and insufficient versions, malformed responses, missing tools and timeouts with an injected executor.
-- [ ] 4.2 Implement offline compilation of the selected target in a disposable copy. Use real local Go fixtures to verify test files compile, test bodies never run and no artifacts reach gate inputs.
+- [x] 4.2 Implement offline compilation of the selected target in a disposable copy. Use real local Go fixtures to verify test files compile, test bodies never run and no artifacts reach gate inputs.
 - [ ] 4.3 Enforce local dependency and toolchain settings. Test vendored inputs, missing dependencies and escaping replacements without network requests or ambient cache writes.
 - [ ] 4.4 Resolve compiler diagnostics to workspace-relative files. Test nested modules, mixed mutation and unrelated errors, unrecognized failures, incomplete output and cancellation against the Go validation contract.
 - [ ] 4.5 Document the supported offline inputs and failure modes in the architecture notes. Rerun the Go and synthetic language contract tests to verify module independence.
