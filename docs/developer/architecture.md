@@ -32,6 +32,7 @@ Implementation roadmap: `docs/product/implementation-roadmap.md`.
 | `internal/language/testlang` | The synthetic language module used by architecture tests. |
 | `internal/workspace` | Private working copies, contained materialization and release. |
 | `internal/mutation` | Deterministic template rendering, synthetic secrets, and add-only mutation application. |
+| `internal/report` | The versioned assessment report model built from engine results, with terminal and JSON renderings. Gate arguments never enter the report. |
 
 ## Boundary Rules
 
