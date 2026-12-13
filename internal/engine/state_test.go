@@ -110,6 +110,16 @@ func TestStateMachineCancellation(t *testing.T) {
 				domain.StateCancelled,
 			},
 		},
+		{
+			name: "cancel while finalizing",
+			steps: []domain.AssessmentState{
+				domain.StatePreparing,
+				domain.StateBaseline,
+				domain.StateRunning,
+				domain.StateFinalizing,
+				domain.StateCancelled,
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -145,6 +155,16 @@ func TestStateMachineTimeout(t *testing.T) {
 				domain.StatePreparing,
 				domain.StateBaseline,
 				domain.StateRunning,
+				domain.StateTimeout,
+			},
+		},
+		{
+			name: "timeout while finalizing",
+			steps: []domain.AssessmentState{
+				domain.StatePreparing,
+				domain.StateBaseline,
+				domain.StateRunning,
+				domain.StateFinalizing,
 				domain.StateTimeout,
 			},
 		},
@@ -197,16 +217,6 @@ func TestStateMachineRejectsIllegalTransitions(t *testing.T) {
 				domain.StateBaseline,
 				domain.StateRunning,
 				domain.StateBaselineFailed,
-			},
-		},
-		{
-			name: "finalizing cannot be cancelled",
-			steps: []domain.AssessmentState{
-				domain.StatePreparing,
-				domain.StateBaseline,
-				domain.StateRunning,
-				domain.StateFinalizing,
-				domain.StateCancelled,
 			},
 		},
 	}

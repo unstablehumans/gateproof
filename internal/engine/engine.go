@@ -253,6 +253,9 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 	if err := transitionTo(machine, ports, domain.StateFinalizing); err != nil {
 		return fail(err)
 	}
+	if ctx.Err() != nil {
+		return fail(ctx.Err())
+	}
 	if err := transitionTo(machine, ports, domain.StateCompleted); err != nil {
 		return fail(err)
 	}
@@ -287,6 +290,9 @@ func runScenario(
 		return run
 	}
 
+	if ctx.Err() != nil {
+		return run
+	}
 	scenarioWorkspace, err := ports.Workspaces.Create(ctx, files)
 	if err != nil {
 		run.Verdict = evaluator.VerdictError
@@ -295,6 +301,9 @@ func runScenario(
 	}
 	defer releaseWorkspace(ctx, ports, scenarioWorkspace)
 
+	if ctx.Err() != nil {
+		return run
+	}
 	applicability, err := ports.Applicability.Applicable(ctx, scenario, target, scenarioWorkspace)
 	if err != nil {
 		run.Verdict = evaluator.VerdictError
@@ -307,6 +316,9 @@ func runScenario(
 		return run
 	}
 
+	if ctx.Err() != nil {
+		return run
+	}
 	validation, err := ports.Mutator.Mutate(ctx, scenario, target, scenarioWorkspace)
 	if err != nil {
 		run.Verdict = evaluator.VerdictError
@@ -320,6 +332,10 @@ func runScenario(
 	}
 
 	run.GateRuns = runGates(ctx, ports, assessment.Gates, scenarioWorkspace, baselineByGate, scenario.ID)
+	if cause := contextCause(ctx); cause != nil {
+		run.Verdict = contextVerdict(cause)
+		return run
+	}
 	run.Verdict = evaluator.DetermineVerdict(scenario.Evidence, run.GateRuns)
 	return run
 }
@@ -340,8 +356,17 @@ func runGates(
 ) []evaluator.GateRun {
 	runs := make([]evaluator.GateRun, 0, len(gateDefs))
 	for _, gate := range gateDefs {
+		if ctx.Err() != nil {
+			break
+		}
 		result := gates.Result{Gate: gate.Name}
 		gateWorkspace, snapshotErr := snapshotWorkspace(ctx, ports, base)
+		if ctx.Err() != nil {
+			if gateWorkspace != nil {
+				releaseWorkspace(ctx, ports, gateWorkspace)
+			}
+			break
+		}
 		if snapshotErr != nil {
 			result.Err = fmt.Errorf("engine: snapshot workspace for gate %q: %w", gate.Name, snapshotErr)
 		} else {
