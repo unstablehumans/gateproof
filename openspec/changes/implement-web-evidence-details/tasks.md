@@ -20,7 +20,7 @@ Use synthetic inputs throughout.
 - [ ] 2.1 Test document-only availability, including retained partial, empty and failed-baseline documents. Verify snapshot-only, pending, expired, missing and malformed states have no action.
 - [ ] 2.2 Unit test document equality across object key ordering, array order, missing fields and changed evidence. Test the fresh typed report read, concurrent activation guard and unchanged original deadline.
 - [ ] 2.3 Test and implement complete JSON handoff, safe filename and temporary URL cleanup. Check preparation failures, transport errors, 503, accessible progress and explicit retry.
-- [ ] 2.4 Exercise 401, 404, both 409 codes, invalid bodies, mismatched IDs or states and changed data. Verify safe replacement, no file, no cached fallback and no session bootstrap.
+- [ ] 2.4 Test 401 and 404 separately with valid bodies, malformed JSON, unexpected Content-Type and invalid error structures. Verify each current status takes precedence, clears the report and shows expired or missing respectively without retry. Ignore late denials from a previous page. Cover both 409 codes, invalid reports, mismatched IDs or states and changed data. Check no file, cached fallback or session bootstrap.
 - [ ] 2.5 Simulate expiry during a delayed read, navigation, replacement, pagehide and history restoration. Assert no stale downloads, errors or data and no payloads in logs, history or application storage.
 - [ ] 2.6 Extend the W04 browser flow to inspect REL-001, filter, switch language and compare a Playwright download with the full original response. Verify revoked and foreign access and retained partial results.
 

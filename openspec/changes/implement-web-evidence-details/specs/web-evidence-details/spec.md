@@ -98,15 +98,18 @@ The view SHALL prevent download on access loss, expiry, departure, an
 invalid or changed response or any failure. It SHALL discard protected
 data on known access loss, expiry or departure. It SHALL NOT save a cached
 copy on failure, start a new session or deliver late results.
+For the current download before expiry, HTTP 401 and 404 SHALL take
+precedence over response format and body validation errors.
 
 #### Scenario: Revoked or foreign access
-- **WHEN** a download read returns 401 or 404
+- **WHEN** the current download returns 401 or 404, including with malformed JSON, an unexpected Content-Type or an invalid error structure
 - **THEN** no file is offered and the overview, analysis, details and download action disappear
 - **AND** 401 shows the localized session message and 404 gives the same missing message for foreign and unknown assessments
+- **AND** neither result offers a retry against the old document
 
 #### Scenario: Interrupted request
 - **WHEN** the deadline passes, the user leaves, the page is hidden for history restoration or the assessment changes during download
-- **THEN** a late response cannot save a file, restore prior content or alter the next report
+- **THEN** a late response, including 401 or 404, cannot save a file, restore prior content or alter the next report
 - **AND** restoring the page requires fresh authorized reads
 
 #### Scenario: Report no longer matches
