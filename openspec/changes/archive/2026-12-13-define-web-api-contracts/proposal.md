@@ -31,10 +31,10 @@ localization requirements continue to apply.
 
 ## Impact
 
-- **Track.** [Phase 4A, W03](../../../docs/product/implementation-roadmap.md)
+- **Track.** [Phase 4A, W03](../../../../docs/product/implementation-roadmap.md)
   depends on archived W01. W02 is also archived. W04 and Phase 4B change 10
   will consume the contract. Change 10 also depends on Phase 2 change 07.
-- **Requirements.** [MVP v1.1](../../../docs/product/gateproof-mvp-requirements.md)
+- **Requirements.** [MVP v1.1](../../../../docs/product/gateproof-mvp-requirements.md)
   §§2, 4–6, 8–13, 16–18, 21, 23 and 25 cover the shared model, Web flow,
   native execution, privacy, localization and verification.
 - **Ownership.** Phase 4A owns `api/` until Phase 4B starts, then the tracks
