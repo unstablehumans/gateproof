@@ -10,6 +10,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/app"
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/engine"
+	"github.com/unstablehumans/gateproof/internal/source"
 )
 
 // TestScanHelperProcess is the controlled gate binary the scan test
@@ -50,9 +51,11 @@ func TestScanRunsNativelyAndCleansUp(t *testing.T) {
 
 	warnings := []string{}
 	parent := t.TempDir()
+	provider := source.Local{Dir: dir, Policy: source.Policy{Include: func(string) bool { return true }}}
 	result := application.Scan(t.Context(), app.ScanOptions{
 		Path:   dir,
 		Parent: parent,
+		Source: provider,
 		Warn: func(message string) error {
 			warnings = append(warnings, message)
 			return nil

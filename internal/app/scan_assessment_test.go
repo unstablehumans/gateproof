@@ -14,6 +14,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/evaluator"
 	"github.com/unstablehumans/gateproof/internal/execution/native"
 	"github.com/unstablehumans/gateproof/internal/gates"
+	"github.com/unstablehumans/gateproof/internal/source"
 )
 
 // TestScanRunsRealGoScenarios assesses a real Go fixture through the whole
@@ -60,7 +61,8 @@ func TestScanRunsRealGoScenarios(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AuthorizeGates failed: %v", err)
 	}
-	result := application.RunNative(t.Context(), engine.Assessment{}, ScanSource(dir), NativeOptions{
+	source := source.Local{Dir: dir, Policy: source.Policy{Include: func(string) bool { return true }}}
+	result := application.RunNative(t.Context(), engine.Assessment{}, source, NativeOptions{
 		Parent:   t.TempDir(),
 		GoPath:   goPath,
 		Adapters: application.adapters,

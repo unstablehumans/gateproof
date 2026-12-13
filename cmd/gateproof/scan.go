@@ -20,6 +20,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/engine"
 	"github.com/unstablehumans/gateproof/internal/i18n"
 	"github.com/unstablehumans/gateproof/internal/report"
+	"github.com/unstablehumans/gateproof/internal/source"
 )
 
 // exitError carries a scan exit code through cobra to main. Its message
@@ -27,6 +28,18 @@ import (
 type exitError struct{ code int }
 
 func (e exitError) Error() string { return fmt.Sprintf("scan exit code %d", e.code) }
+
+// scanSource is the documented source selection for scan: every regular
+// file of the project is eligible except what the capture policy itself
+// prunes (repository administration data, recognized sensitive names,
+// files and content) under the default entry, byte and time limits. The
+// source package's policy is supplied by the trusted caller, so the
+// selection lives with the CLI.
+func scanSource(dir string) source.Local {
+	return source.Local{Dir: dir, Policy: source.Policy{
+		Include: func(string) bool { return true },
+	}}
+}
 
 // scanFlags holds the parsed scan invocation.
 type scanFlags struct {
@@ -121,6 +134,7 @@ func runScan(
 		Locale:     flags.locale,
 		Timeout:    flags.timeout,
 		Parent:     parent,
+		Source:     scanSource(path),
 		Warn:       warnOnce(stderr),
 	}, progress)
 

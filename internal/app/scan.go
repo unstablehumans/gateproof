@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,7 +15,6 @@ import (
 	"github.com/unstablehumans/gateproof/internal/engine"
 	"github.com/unstablehumans/gateproof/internal/execution/native"
 	"github.com/unstablehumans/gateproof/internal/gates"
-	"github.com/unstablehumans/gateproof/internal/source"
 )
 
 // AuthorizeGates approves the exact commands of every declared gate: each
@@ -55,19 +55,12 @@ func (a *App) AuthorizeGates(cfg *config.Config) ([]native.Command, error) {
 	return commands, nil
 }
 
-// ScanSource is the documented source selection for scan: every regular
-// file of the project is eligible except what the capture policy itself
-// prunes (repository administration data, recognized sensitive names,
-// files and content) under the default entry, byte and time limits.
-func ScanSource(dir string) source.Local {
-	return source.Local{Dir: dir, Policy: source.Policy{
-		Include: func(string) bool { return true },
-	}}
-}
-
-// ScanOptions carries the caller decisions for one local scan. Parent is a
-// trusted temporary directory outside the source; Warn receives the
-// localized native-execution warning.
+// ScanOptions carries the caller decisions for one local scan. Source is
+// the caller-assembled project selection: the source package's policy is
+// supplied by the trusted caller, and scan's documented selection lives
+// with the CLI that owns it. Parent is a trusted temporary directory
+// outside the source; Warn receives the localized native-execution
+// warning.
 type ScanOptions struct {
 	Path       string
 	ConfigFile string
@@ -75,6 +68,7 @@ type ScanOptions struct {
 	Locale     string
 	Timeout    time.Duration
 	Parent     string
+	Source     engine.SourceProvider
 	Warn       func(string) error
 }
 
@@ -86,14 +80,17 @@ type ScanOptions struct {
 // output.
 func (a *App) Scan(ctx context.Context, opts ScanOptions, progress engine.Publisher) engine.Result {
 	cfg, err := ReadScanConfig(opts)
-	if err == nil {
-		var commands []native.Command
-		commands, err = a.AuthorizeGates(cfg)
-		if err == nil {
-			return a.runScan(ctx, opts, cfg, commands, progress)
-		}
+	if err != nil {
+		return engine.Result{State: domain.StateFailed, Err: err}
 	}
-	return engine.Result{State: domain.StateFailed, Err: err}
+	commands, err := a.AuthorizeGates(cfg)
+	if err != nil {
+		return engine.Result{State: domain.StateFailed, Err: err}
+	}
+	if opts.Source == nil {
+		return engine.Result{State: domain.StateFailed, Err: errors.New("app: scan source is missing")}
+	}
+	return a.runScan(ctx, opts, commands, progress)
 }
 
 // runScan assembles the native run after the configuration and its gate
@@ -101,7 +98,6 @@ func (a *App) Scan(ctx context.Context, opts ScanOptions, progress engine.Publis
 func (a *App) runScan(
 	ctx context.Context,
 	opts ScanOptions,
-	cfg *config.Config,
 	commands []native.Command,
 	progress engine.Publisher,
 ) engine.Result {
@@ -117,7 +113,7 @@ func (a *App) runScan(
 			Limits:     config.Limits{Timeout: opts.Timeout},
 		},
 	}
-	return a.RunNative(ctx, assessment, ScanSource(opts.Path), NativeOptions{
+	return a.RunNative(ctx, assessment, opts.Source, NativeOptions{
 		Parent:   opts.Parent,
 		GoPath:   goPath,
 		Adapters: a.adapters,

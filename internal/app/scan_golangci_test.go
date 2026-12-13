@@ -16,6 +16,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/evaluator"
 	"github.com/unstablehumans/gateproof/internal/execution/native"
 	"github.com/unstablehumans/gateproof/internal/gates"
+	"github.com/unstablehumans/gateproof/internal/source"
 )
 
 // resolveGolangCILint locates the pinned golangci-lint: on PATH first,
@@ -68,7 +69,8 @@ func TestScanRunsGolangCILint(t *testing.T) {
 		if err != nil {
 			t.Fatalf("AuthorizeGates failed: %v", err)
 		}
-		return application.RunNative(t.Context(), engine.Assessment{}, ScanSource(dir), NativeOptions{
+		provider := source.Local{Dir: dir, Policy: source.Policy{Include: func(string) bool { return true }}}
+		return application.RunNative(t.Context(), engine.Assessment{}, provider, NativeOptions{
 			Parent:   t.TempDir(),
 			GoPath:   goPath,
 			Adapters: application.adapters,
