@@ -4,7 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
+	"math"
+	"os"
+	"path/filepath"
 
+	"strings"
+
+	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/language"
 )
@@ -31,6 +39,29 @@ func (r Runner) RunGate(ctx context.Context, gate Gate, workspace *language.Work
 		result.TerminationReason = "execution"
 		return result, nil
 	}
+	if gate.Findings.File != "" {
+		file, err := gateOutputPath(gate.Scope, gate.Findings.File)
+		if err != nil {
+			result.Err = fmt.Errorf("gates: invalid findings file: %w", err)
+			result.TerminationReason = "findings"
+			return result, nil
+		}
+		if err := rejectLinks(workspace, file); err != nil {
+			result.Err = fmt.Errorf("gates: findings preflight: %w", err)
+			result.TerminationReason = "findings"
+			return result, nil
+		}
+		exists, err := workspace.Exists(file)
+		if err != nil || exists {
+			if err == nil {
+				err = fs.ErrExist
+			}
+			result.Err = fmt.Errorf("gates: findings preflight: %w", err)
+			result.TerminationReason = "findings"
+			return result, nil
+		}
+	}
+
 	outcome := r.Executor.Run(ctx, execution.Request{
 		Program: gate.Executable, Arguments: append([]string(nil), gate.Arguments...),
 		Scope: gate.Scope, Workspace: workspace, Timeout: gate.Timeout,
@@ -50,18 +81,34 @@ func (r Runner) RunGate(ctx context.Context, gate Gate, workspace *language.Work
 		return result, nil
 	}
 
-	var stdout, stderr string
-	switch gate.Findings.Stream {
-	case "stdout":
-		stdout = outcome.Stdout
-	case "stderr":
-		stderr = outcome.Stderr
-	case "both":
-		stdout, stderr = outcome.Stdout, outcome.Stderr
-	default:
-		result.Err = errors.New("unsupported findings source")
-		result.TerminationReason = "findings"
-		return result, nil
+	stdout, stderr := "", ""
+	if gate.Findings.File != "" {
+		file, _ := gateOutputPath(gate.Scope, gate.Findings.File)
+		remaining := gate.OutputBytes - int64(len(outcome.Stdout)+len(outcome.Stderr))
+		data, err := readNewReport(workspace, file, remaining)
+		if err != nil {
+			result.Err = fmt.Errorf("gates: read findings file: %w", err)
+			if errors.Is(err, execution.ErrOverflow) {
+				result.TerminationReason = "overflow"
+			} else {
+				result.TerminationReason = "findings"
+			}
+			return result, nil
+		}
+		stdout = string(data)
+	} else {
+		switch gate.Findings.Stream {
+		case "stdout":
+			stdout = outcome.Stdout
+		case "stderr":
+			stderr = outcome.Stderr
+		case "both":
+			stdout, stderr = outcome.Stdout, outcome.Stderr
+		default:
+			result.Err = fmt.Errorf("gates: unsupported findings stream %q", gate.Findings.Stream)
+			result.TerminationReason = "findings"
+			return result, nil
+		}
 	}
 	if r.Adapters == nil {
 		result.Err = errors.New("gates: adapter registry unavailable")
@@ -99,4 +146,92 @@ func terminationReason(err error) string {
 	default:
 		return "execution"
 	}
+}
+
+func gateOutputPath(scope, file string) (string, error) {
+	if !domain.ValidPath(file) || filepath.IsAbs(file) || file == "." {
+		return "", fs.ErrInvalid
+	}
+	if scope == "" || scope == "." {
+		return file, nil
+	}
+	if !domain.ValidPath(scope) {
+		return "", fs.ErrInvalid
+	}
+	return filepath.ToSlash(filepath.Join(filepath.FromSlash(scope), filepath.FromSlash(file))), nil
+}
+
+func rejectLinks(workspace *language.Workspace, path string) error {
+	root, err := os.OpenRoot(workspace.Root())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	parts := strings.Split(path, "/")
+	current := ""
+	for _, part := range parts {
+		if part == "" || part == "." || part == ".." {
+			return fs.ErrInvalid
+		}
+		current = filepath.ToSlash(filepath.Join(filepath.FromSlash(current), filepath.FromSlash(part)))
+		info, err := root.Lstat(current)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+		if info.Mode()&fs.ModeSymlink != 0 {
+			return fs.ErrPermission
+		}
+		if current != path && !info.IsDir() {
+			return fs.ErrInvalid
+		}
+	}
+	return nil
+}
+
+func readNewReport(workspace *language.Workspace, path string, limit int64) ([]byte, error) {
+	if err := rejectLinks(workspace, path); err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(workspace.Root())
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	info, err := root.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fs.ErrInvalid
+	}
+	if limit < 0 {
+		return nil, execution.ErrOverflow
+	}
+	f, err := root.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	openedInfo, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !os.SameFile(info, openedInfo) || !openedInfo.Mode().IsRegular() || hasMultipleLinks(openedInfo) {
+		return nil, fs.ErrInvalid
+	}
+	probe := limit
+	if limit < math.MaxInt64 {
+		probe++
+	}
+	data, err := io.ReadAll(io.LimitReader(f, probe))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, execution.ErrOverflow
+	}
+	return data, nil
 }

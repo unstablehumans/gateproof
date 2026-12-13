@@ -23,7 +23,7 @@ For each behavior below, start with a failing test, implement the smallest chang
 
 - [x] 3.1 Connect the gate runner to the executor. Test prepared repository and nested scopes, timing, verified and unknown versions, nonzero exits and declared criteria with a controlled helper.
 - [x] 3.2 Route stdout, stderr and both to a recording adapter. Verify unselected content is excluded and both original streams are retained.
-- [ ] 3.3 Add scope-relative file selection with safe preflight and bounded reading. Test a new valid report, stale and missing files, links, special files and combined stream and report overflow.
+- [x] 3.3 Add scope-relative file selection with safe preflight and bounded reading. Test a new valid report, stale and missing files, links, special files and combined stream and report overflow.
 - [ ] 3.4 Map execution and adapter errors to incomplete results. Verify matching text before interruption, a start failure, an abnormal exit and parse errors cannot produce evidence or a clean miss.
 - [ ] 3.5 Update the architecture notes for adapter input, version provenance and output accounting. Verify the documented examples against the recording adapter tests.
 

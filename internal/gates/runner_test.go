@@ -17,10 +17,14 @@ import (
 type recordingExecutor struct {
 	request execution.Request
 	outcome execution.Outcome
+	run     func(execution.Request) execution.Outcome
 }
 
 func (e *recordingExecutor) Run(_ context.Context, request execution.Request) execution.Outcome {
 	e.request = request
+	if e.run != nil {
+		return e.run(request)
+	}
 	return e.outcome
 }
 
@@ -165,6 +169,88 @@ func TestRunnerRoutesOnlyDeclaredStreamAndRetainsRawStreams(t *testing.T) {
 			}
 			if result.Stdout != "selected stdout" || result.Stderr != "selected stderr" {
 				t.Fatalf("raw streams not retained: %#v", result)
+			}
+		})
+	}
+}
+
+func TestRunnerReadsOnlyNewContainedRegularReportWithinRemainingBudget(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		streams     string
+		report      string
+		link        bool
+		directory   bool
+		preexisting bool
+		limit       int64
+		wantErr     error
+		wantInput   string
+	}{
+		{name: "new report", streams: "console", report: "report data", limit: 32, wantInput: "report data"},
+		{name: "combined overflow", streams: "123456", report: "12345", limit: 10, wantErr: execution.ErrOverflow},
+		{name: "missing report", streams: "", wantErr: fs.ErrNotExist},
+		{name: "stale report", report: "stale", preexisting: true, wantErr: fs.ErrExist},
+		{name: "linked report", link: true, wantErr: fs.ErrPermission},
+		{name: "non-regular report", directory: true, wantErr: fs.ErrInvalid},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			workspace := testWorkspace(t)
+			if tc.preexisting {
+				if err := workspace.WriteFile("nested/report.json", []byte(tc.report), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			outside := filepath.Join(t.TempDir(), "outside")
+			if tc.link {
+				if err := os.WriteFile(outside, []byte("secret"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(outside, filepath.Join(workspace.Root(), "nested", "report.json")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			adapter := &recordingAdapter{}
+			registry, _ := gates.NewRegistry(adapter)
+			executor := &recordingExecutor{run: func(request execution.Request) execution.Outcome {
+				if tc.preexisting || tc.link {
+					t.Fatal("unsafe report launched")
+				}
+				if tc.directory {
+					if err := os.Mkdir(filepath.Join(request.Workspace.Root(), "nested", "report.json"), 0o700); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if tc.report != "" {
+					if err := os.WriteFile(filepath.Join(request.Workspace.Root(), "nested", "report.json"), []byte(tc.report), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return execution.Outcome{ExitCode: 0, Stdout: tc.streams}
+			}}
+			gate := testGate("nested")
+			gate.Findings = gates.FindingsSource{File: "report.json"}
+			gate.OutputBytes = tc.limit
+			if gate.OutputBytes == 0 {
+				gate.OutputBytes = 10
+			}
+			result, err := (gates.Runner{Executor: executor, Adapters: registry}).RunGate(context.Background(), gate, workspace)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.wantErr != nil && !errors.Is(result.Err, tc.wantErr) {
+				t.Fatalf("error = %v, want %v", result.Err, tc.wantErr)
+			}
+			if tc.wantErr == nil && result.Err != nil {
+				t.Fatalf("unexpected error: %v", result.Err)
+			}
+			if tc.wantInput != "" && adapter.stdout != tc.wantInput {
+				t.Fatalf("adapter input = %q", adapter.stdout)
+			}
+			if tc.wantErr != nil && adapter.stdout != "" {
+				t.Fatalf("adapter received incomplete report: %q", adapter.stdout)
+			}
+			if result.Stdout != tc.streams {
+				t.Fatalf("console stream not retained: %q", result.Stdout)
 			}
 		})
 	}
