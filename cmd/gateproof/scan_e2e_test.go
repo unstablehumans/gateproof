@@ -357,7 +357,7 @@ func TestScanFetchesToolchainAndModulesOnce(t *testing.T) {
 			"golang.org/x/mod v0.43.0/go.mod h1:4ec1JnuyBz5+FIVhg86UsA39YG8BpnrZdJYSNHmGzHY=\n",
 		"lib.go": "package fetchfixture\n\nimport \"golang.org/x/mod/modfile\"\n\nvar _ = modfile.Parse\n",
 		".gateproof.yaml": "version: 1\n" + originalSelection + "gates:\n" +
-			"  - {name: noop, executable: /bin/true, args: [], adapter: text, timeout: 60s, findings: stdout, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}\n",
+			"  - {name: noop, executable: 'true', args: [], adapter: text, timeout: 60s, findings: stdout, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}\n",
 	}
 	for name, content := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
