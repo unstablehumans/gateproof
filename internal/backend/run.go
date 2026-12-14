@@ -54,7 +54,10 @@ func (j *run) snapshot() object {
 			status = "available"
 		}
 	}
-	data := object{"assessment_id": j.id, "state": j.state, "sequence": j.sequence, "total": j.total, "completed": j.done, "expires_at": j.expires, "report": status, "logs": append([]object{}, j.logs...), "truncated": j.truncated, "baseline": append([]report.GateRun{}, j.baseline...)}
+	data := object{"assessment_id": j.id, "state": j.state, "sequence": j.sequence, "total": j.total, "completed": j.done, "report": status, "logs": append([]object{}, j.logs...), "truncated": j.truncated, "baseline": append([]report.GateRun{}, j.baseline...)}
+	if j.state.IsTerminal() {
+		data["expires_at"] = j.expires
+	}
 	if len(j.active) > 0 {
 		data["active_scenarios"] = j.orderedActive()
 	}
@@ -139,10 +142,10 @@ func (j *run) progress(u Update) {
 }
 func (s *Server) admit(v *session, in launch, job Job, review object) (int, object, *failure) {
 	key := digest(in)
-	b := binding{digest(in.Setup), digest(review)}
+	input, effective := digest(in.Setup), digest(review)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !v.live() {
+	if !v.prune(time.Now()) {
 		return 0, nil, lost
 	}
 	if prev := v.runs[in.ID]; prev != nil {
@@ -151,7 +154,26 @@ func (s *Server) admit(v *session, in launch, job Job, review object) (int, obje
 		}
 		return 0, nil, stale
 	}
-	if v.reviews[in.ID] != b || in.Catalog != review["catalog_version"] {
+	b, ok := v.reviews[in.ID]
+	if !ok || b.input != input {
+		return 0, nil, stale
+	}
+	if review == nil {
+		// Only an expired reserved launch may record a timeout without a
+		// completed second review. Never dispatch or expose an unverified job.
+		if b.pending == nil || b.pending.request != key || time.Now().Before(job.Deadline) {
+			return 0, nil, stale
+		}
+		if len(v.runs) >= 16 {
+			return 0, nil, &failure{429, "QUEUE_FULL", nil}
+		}
+		delete(v.reviews, in.ID)
+		j := &run{id: in.ID, request: key, total: b.total, changed: make(chan struct{}), stop: func() {}}
+		v.runs[in.ID] = j
+		s.finish(j, domain.StateTimeout)
+		return 202, j.snapshot(), nil
+	}
+	if b.effective != effective || in.Catalog != review["catalog_version"] {
 		return 0, nil, stale
 	}
 	if len(v.runs) >= 16 || s.active+len(s.queue) >= s.o.Workers+s.o.Pending {
@@ -160,7 +182,7 @@ func (s *Server) admit(v *session, in launch, job Job, review object) (int, obje
 	delete(v.reviews, in.ID)
 	ctx, stop := context.WithDeadline(v.ctx, job.Deadline)
 	ids, _ := review["scenario_ids"].([]string)
-	j := &run{id: in.ID, request: key, job: &job, ctx: ctx, stop: stop, expires: v.expires, total: len(ids), selection: ids, changed: make(chan struct{})}
+	j := &run{id: in.ID, request: key, job: &job, ctx: ctx, stop: stop, total: len(ids), selection: ids, changed: make(chan struct{})}
 	v.runs[in.ID] = j
 	j.transition(domain.StateQueued)
 	snapshot := j.snapshot()
@@ -182,7 +204,7 @@ func (s *Server) cancel(j *run) {
 			s.queue = slices.Delete(s.queue, i, i+1)
 		}
 		j.job = nil
-		j.transition(interrupted(j.ctx))
+		s.finish(j, interrupted(j.ctx))
 	}
 }
 func interrupted(ctx context.Context) domain.AssessmentState {
@@ -237,7 +259,13 @@ func (s *Server) execute(j *run, job Job) {
 	if cleanupFailed {
 		j.log("error", "cleanup_failed")
 	}
-	j.transition(state)
+	s.finish(j, state)
 	s.active--
 	s.dispatch()
+}
+
+// finish publishes the retention cutoff and terminal state under the same lock.
+func (s *Server) finish(j *run, state domain.AssessmentState) {
+	j.expires = time.Now().UTC().Add(s.o.ReportRetention)
+	j.transition(state)
 }

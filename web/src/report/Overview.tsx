@@ -264,6 +264,7 @@ function Results({
 export type OverviewProps = {
   expires: string;
   download?: () => void;
+  downloadHTML?: () => void;
   feedback?: "preparingDownload" | "downloadFailure";
   result: Report | Pick<Wire["Snapshot"], "state" | "baseline">;
 };
@@ -271,6 +272,7 @@ export function Overview({
   expires,
   result,
   download,
+  downloadHTML,
   feedback,
 }: OverviewProps) {
   const { t, i18n } = useTranslation();
@@ -286,6 +288,21 @@ export function Overview({
         <CalendarClock size={15} aria-hidden="true" />
         {t("expires")} <time dateTime={expires}>{time} UTC</time>
       </div>
+      {download && (
+        <p className="order-last basis-full text-xs text-secondary sm:text-right">
+          {t("savedCopy")}
+        </p>
+      )}
+      {downloadHTML && (
+        <Button
+          aria-disabled={feedback === "preparingDownload"}
+          className="gap-2 border border-control bg-panel"
+          onClick={downloadHTML}
+        >
+          <Download aria-hidden size={15} />
+          {t("downloadHTML")}
+        </Button>
+      )}
     </ReportView>
   );
 }

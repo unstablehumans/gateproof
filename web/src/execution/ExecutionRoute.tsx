@@ -21,17 +21,6 @@ function Progress({ run }: { run: Snapshot }) {
             <TechnicalLabel>{run.assessment_id}</TechnicalLabel>
           </dd>
         </div>
-        <div>
-          <dt className="text-secondary">{t("expires")}</dt>
-          <dd>
-            <time dateTime={run.expires_at}>
-              {new Date(run.expires_at)
-                .toISOString()
-                .replace("T", " ")
-                .replace(/\.\d+Z$/, " UTC")}
-            </time>
-          </dd>
-        </div>
       </dl>
       <div className="mt-5 flex items-center justify-between gap-3">
         <span>{t("finishedCount")}</span>

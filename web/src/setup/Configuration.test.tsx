@@ -49,7 +49,7 @@ function set(node: HTMLElement, value: string) {
 const edit = (value: string) => set(text(), value);
 async function open(hasRepository = true, entries = targets) {
   const replies: unknown[] = [
-    { expires_at: new Date(Date.now() + 60_000).toISOString() },
+    { setup_expires_at: new Date(Date.now() + 60_000).toISOString() },
     { languages: ["go", "future"], adapters: [], limits },
     { revision, has_repository_config: hasRepository, targets: entries },
   ];
@@ -437,7 +437,7 @@ for (const action of [template, validate]) {
               });
       await run(action, replies, response);
       expect(source.value + ref.value).toBe("");
-      expect(screen.getByText(/Session unavailable/)).toBeTruthy();
+      expect(screen.getByText(/Access ended/)).toBeTruthy();
       expect(screen.queryByText(revision)).toBeNull();
       expect(calls).toHaveLength(4);
     },
@@ -591,7 +591,7 @@ for (const action of [template, validate]) {
       } else {
         await run(action, replies, response);
         expect(source.value).toBe("");
-        expect(screen.getByText(/Session unavailable/)).toBeTruthy();
+        expect(screen.getByText(/Access ended/)).toBeTruthy();
       }
       if (mode !== "error") expect(cancel).toHaveBeenCalledOnce();
     },
@@ -626,13 +626,14 @@ test("immediate reinspection of the same commit drops all editor data without re
   fireEvent.click(radio(/^worker/));
   await run(validate, replies, { ...review, target_id: "worker" });
   replies.push(
+    { setup_expires_at: new Date(Date.now() + 60000).toISOString() },
     { languages: ["future", "go"], adapters: [], limits },
     { revision, has_repository_config: true, targets },
   );
   await act(async () => {
     click("Inspect project");
   });
-  expect(calls).toHaveLength(6);
+  expect(calls).toHaveLength(7);
   expect(radio(/worker/).checked).toBe(false);
   expect(screen.queryByText("Configuration validated.")).toBeNull();
   click(explicit);

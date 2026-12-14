@@ -121,7 +121,7 @@ async function open(
   await page.route("/api/v1/session", (route) =>
     kind === "expired"
       ? reply(route, "ApiError", { code: "SESSION_UNAVAILABLE" }, 401)
-      : reply(route, "Session", { expires_at }),
+      : reply(route, "Session", { setup_expires_at: expires_at }),
   );
   await page.route(root, (route) => reply(route, "Snapshot", status));
   await page.route(`${root}/report`, (route) => reply(route, "Report", report));
@@ -242,9 +242,7 @@ for (const kind of ["partial", "baseline", "stopped", "expired"] as const) {
       expect(await saveJSON(page)).toEqual(reports[1].response);
     } else {
       await expect(
-        main.getByText(
-          kind === "expired" ? "Session unavailable" : "BASELINE_FAILED",
-        ),
+        main.getByText(kind === "expired" ? "Access ended" : "BASELINE_FAILED"),
       ).toBeVisible();
       await expect(main.getByText("Effectiveness")).toHaveCount(0);
       await expect(main.getByRole("table")).toHaveCount(0);
@@ -284,7 +282,7 @@ test("production never grants a sample link access from storage or query paramet
   await page.goto(
     "/?preview=true#/assessment/face0001-4123-4fdb-8f6e-0123456789ab/report?case=mixed",
   );
-  await expect(page.getByText("Session unavailable")).toBeVisible();
+  await expect(page.getByText("Access ended")).toBeVisible();
   await expect(page.getByRole("combobox")).toHaveCount(0);
   await expect(page.getByText("REL-001")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Demo Report" })).toHaveCount(
@@ -369,7 +367,7 @@ test("keyboard filter recovery, preference changes and new report lifetime", asy
 });
 
 for (const [failure, message] of [
-  ["denied", "Session unavailable"],
+  ["denied", "Access ended"],
   ["changed", "Could not load report"],
   ["retry", "Could not download the report. Try again."],
 ] as const) {
@@ -496,7 +494,7 @@ test("schema 2 preserves a partial blocked verdict and timeout through export", 
   const { assessment_id, state, baseline } = document;
   const root = `/api/v1/assessments/${assessment_id}`;
   await page.route("/api/v1/session", (route) =>
-    reply(route, "Session", { expires_at }),
+    reply(route, "Session", { setup_expires_at: expires_at }),
   );
   await page.route(root, (route) =>
     reply(route, "Snapshot", {

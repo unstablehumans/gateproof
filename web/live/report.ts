@@ -88,6 +88,20 @@ export async function inspectReport(
   const path = test.info().outputPath("download.json");
   await file.saveAs(path);
   expect(JSON.parse(readFileSync(path, "utf8"))).toEqual(report);
+  const htmlRead = page.waitForResponse(
+    (r) => r.url() === url && r.status() === 200,
+  );
+  const htmlSaving = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Скачать HTML" }).press("Enter");
+  expect(await (await htmlRead).json()).toEqual(report);
+  const html = await htmlSaving;
+  expect(html.suggestedFilename()).toBe(`gateproof-${id}.html`);
+  const portable = test.info().outputPath("download.html");
+  await html.saveAs(portable);
+  const data = readFileSync(portable, "utf8").match(
+    /<script type="application\/json" id="report">([\s\S]*?)<\/script>/,
+  )?.[1];
+  expect(JSON.parse(data ?? "null")).toEqual(report);
   await page.getByRole("button", { name: /Английский/ }).press("Enter");
   const other = await page.context().browser()?.newContext();
   if (!other) throw Error("Missing browser");
@@ -104,7 +118,7 @@ export async function inspectReport(
     await expect(foreign.getByText("Report not found")).toBeVisible();
     await expect(foreign.locator("main")).not.toContainText(id);
     await expect(
-      foreign.getByRole("button", { name: "Download JSON" }),
+      foreign.getByRole("button", { name: /Download (HTML|JSON)/ }),
     ).toHaveCount(0);
     expect(
       (

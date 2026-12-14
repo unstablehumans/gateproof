@@ -33,10 +33,10 @@ type Command struct {
 type Runner func(context.Context, Job, func(Update)) (*Result, error)
 
 type Options struct {
-	Translator       *i18n.Translator
-	Origin, Root     string
-	TTL              time.Duration
-	Workers, Pending int
+	Translator           *i18n.Translator
+	Origin, Root         string
+	TTL, ReportRetention time.Duration
+	Workers, Pending     int
 	// ScenarioConcurrency is the operator's per-assessment limit on
 	// scenarios executing at once; zero runs scenarios sequentially.
 	ScenarioConcurrency int
@@ -64,9 +64,24 @@ type session struct {
 	reviews map[string]binding
 	runs    map[string]*run
 }
-type binding struct{ input, effective [32]byte }
+type binding struct {
+	input, effective [32]byte
+	until            time.Time
+	pending          *reservation
+	budget           time.Duration
+	total            int
+}
+
+type reservation struct {
+	request [32]byte
+	done    chan struct{}
+	failure *failure
+}
 
 func New(o Options) *Server {
+	if o.ReportRetention == 0 {
+		o.ReportRetention = 24 * time.Hour
+	}
 	s := &Server{o: o, sessions: map[string]*session{}, acquisitions: make(chan struct{}, 4), stop: make(chan struct{})}
 	s.wg.Go(func() {
 		tick := time.NewTicker(time.Second)
@@ -77,18 +92,42 @@ func New(o Options) *Server {
 				return
 			case <-tick.C:
 				s.mu.Lock()
-				for key, v := range s.sessions {
-					if !v.live() {
-						s.revoke(key)
-					}
-				}
+				s.sweep()
 				s.mu.Unlock()
 			}
 		}
 	})
 	return s
 }
-func (v *session) live() bool { return v != nil && v.ctx.Err() == nil && time.Now().Before(v.expires) }
+
+// prune runs under Server.mu, including on reads between sweeps.
+// A reserved review keeps its owner alive until the admission decision.
+func (v *session) prune(now time.Time) bool {
+	if v.ctx.Err() != nil {
+		return false
+	}
+	for id, b := range v.reviews {
+		if b.pending == nil && !now.Before(b.until) {
+			delete(v.reviews, id)
+		}
+	}
+	for id, j := range v.runs {
+		if !j.expires.IsZero() && !now.Before(j.expires) {
+			delete(v.runs, id)
+		}
+	}
+	return now.Before(v.expires) || len(v.reviews) > 0 || len(v.runs) > 0
+}
+
+func (s *Server) sweep() {
+	now := time.Now()
+	for key, v := range s.sessions {
+		if !v.prune(now) {
+			s.revoke(key)
+		}
+	}
+}
+
 func (s *Server) revoke(key string) {
 	v := s.sessions[key]
 	v.cancel()
@@ -150,7 +189,7 @@ func loopbackAuthority(host string) bool {
 		addr.Port() != 0 && addr.String() == host
 }
 
-func (s *Server) access(w http.ResponseWriter, r *http.Request, route string) *session {
+func (s *Server) access(w http.ResponseWriter, r *http.Request, route string) (*session, time.Time) {
 	cookies := r.CookiesNamed(cookieName)
 	key := ""
 	if len(cookies) == 1 {
@@ -161,11 +200,14 @@ func (s *Server) access(w http.ResponseWriter, r *http.Request, route string) *s
 	case <-s.stop:
 		s.mu.Unlock()
 		unavailable.send(w)
-		return nil
+		return nil, time.Time{}
 	default:
 	}
+	if route == "POST /api/v1/session" {
+		s.sweep()
+	}
 	v := s.sessions[key]
-	if v != nil && !v.live() {
+	if v != nil && !v.prune(time.Now()) {
 		s.revoke(key)
 		v = nil
 	}
@@ -174,14 +216,20 @@ func (s *Server) access(w http.ResponseWriter, r *http.Request, route string) *s
 		if len(s.sessions) >= 64 {
 			s.mu.Unlock()
 			unavailable.send(w)
-			return nil
+			return nil, time.Time{}
 		}
 		key = hex.EncodeToString(randomKey())
-		expiry := time.Now().UTC().Add(s.o.TTL)
-		ctx, cancel := context.WithDeadline(context.Background(), expiry)
-		v = &session{ctx: ctx, cancel: cancel, expires: expiry, runs: map[string]*run{}, reviews: make(map[string]binding)}
+		ctx, cancel := context.WithCancel(context.Background())
+		v = &session{ctx: ctx, cancel: cancel, runs: map[string]*run{}, reviews: make(map[string]binding)}
 		s.sessions[key] = v
 		status = 201
+	}
+	var cutoff time.Time
+	if v != nil {
+		if route == "POST /api/v1/session" {
+			v.expires = time.Now().UTC().Add(s.o.TTL)
+		}
+		cutoff = v.expires
 	}
 	if v != nil && route == "DELETE /api/v1/session" {
 		s.revoke(key)
@@ -190,7 +238,7 @@ func (s *Server) access(w http.ResponseWriter, r *http.Request, route string) *s
 	s.mu.Unlock()
 	if v == nil {
 		lost.send(w)
-		return nil
+		return nil, time.Time{}
 	}
 	if status != 200 {
 		c := &http.Cookie{Name: cookieName, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, Value: key}
@@ -207,11 +255,11 @@ func (s *Server) access(w http.ResponseWriter, r *http.Request, route string) *s
 		if status == 204 {
 			respond(w, 204, nil)
 		} else {
-			respond(w, status, object{"expires_at": v.expires})
+			respond(w, status, object{"setup_expires_at": cutoff})
 		}
-		return nil
+		return nil, time.Time{}
 	}
-	return v
+	return v, cutoff
 }
 func randomKey() []byte { b := make([]byte, 32); _, _ = rand.Read(b); return b }
 
@@ -289,8 +337,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		bad.send(w)
 		return
 	}
-	v := s.access(w, r, route)
+	v, cutoff := s.access(w, r, route)
 	if v == nil {
+		return
+	}
+	launching := route == "POST /api/v1/assessments"
+	if !launching && !strings.HasPrefix(r.URL.Path, "/api/v1/assessments/") && !time.Now().Before(cutoff) {
+		stale.send(w)
 		return
 	}
 	switch route {
@@ -309,7 +362,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.mu.Lock()
-		if !v.live() {
+		if !v.prune(time.Now()) {
 			s.mu.Unlock()
 			lost.send(w)
 			return
@@ -317,7 +370,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.wg.Add(1)
 		s.mu.Unlock()
 		defer s.wg.Done()
-		ctx, cancel := context.WithCancel(v.ctx)
+		if launching {
+			cutoff = time.Now().Add(config.Limits{}.RepositoryCeilings().Timeout)
+		}
+		ctx, cancel := context.WithDeadline(v.ctx, cutoff)
 		defer cancel()
 		stop := context.AfterFunc(r.Context(), cancel)
 		defer stop()

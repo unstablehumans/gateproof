@@ -86,8 +86,8 @@ func TestLiveWeb(t *testing.T) {
 		}
 		return capture(ctx, repo, ref)
 	}
-	regular := liveService(t, private, acquire, 900)
-	short := liveService(t, private, acquire, 60)
+	regular := liveService(t, private, acquire, 900, 86400)
+	short := liveService(t, private, acquire, 5, 60)
 	cmd := exec.CommandContext(t.Context(), "pnpm", "exec", "playwright", "test", "--config", "live.config.ts")
 	cmd.Dir = "../../web"
 	cmd.Env = append(os.Environ(), "GATEPROOF_LIVE_ORIGIN="+regular, "GATEPROOF_EXPIRING_ORIGIN="+short, "GATEPROOF_PRIVATE_REVISION="+revision)
@@ -96,7 +96,7 @@ func TestLiveWeb(t *testing.T) {
 		t.Error(err)
 	}
 }
-func liveService(t *testing.T, private source.Repository, acquire func(context.Context, source.Repository, string) (domain.Snapshot, error), ttl int) string {
+func liveService(t *testing.T, private source.Repository, acquire func(context.Context, source.Repository, string) (domain.Snapshot, error), ttl, retention int) string {
 	t.Helper()
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -112,7 +112,7 @@ func liveService(t *testing.T, private source.Repository, acquire func(context.C
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	p := policy{Address: listener.Addr().String(), Go: goPath, Assets: assets, Workers: 1, Pending: 2, SessionSeconds: ttl,
+	p := policy{Address: listener.Addr().String(), Go: goPath, Assets: assets, Workers: 1, Pending: 2, ScenarioWorkers: 1, SessionSeconds: ttl, ReportRetentionSeconds: retention,
 		Repositories: []source.Repository{private, {URL: "https://github.com/unstablehumans/gateproof.git"}},
 		Commands:     []backend.Command{{Program: "go", Path: goPath, Arguments: []string{"vet", "./..."}}}}
 	server, api, err := service(p, root, acquire)

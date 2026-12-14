@@ -20,10 +20,9 @@ afterEach(() => {
 const id = "deca0001-4123-4fdb-8f6e-0123456789ab";
 const path = `#/assessment/${id}/execution`;
 const foreign = id.replace("0001", "0002");
-const session = { expires_at: "2090-01-01T00:00:00Z" };
+const session = { setup_expires_at: "2090-01-01T00:00:00Z" };
 const marker = "<img src='/probe'>";
 const active: Wire["Snapshot"] = {
-  ...session,
   assessment_id: id,
   state: "RUNNING",
   completed: 1,
@@ -48,6 +47,7 @@ const active: Wire["Snapshot"] = {
   report: "pending",
 };
 const terminal = {
+  expires_at: "2090-01-02T00:00:00Z",
   ...active,
   current_gate: undefined,
   active_scenarios: undefined,
@@ -148,7 +148,7 @@ test.each(["QUEUED", "PREPARING", "BASELINE", "RUNNING", "FINALIZING"])(
     expect(stream().url).toBe(`/api/v1/assessments/${id}/events?after=8`);
     for (const value of [
       id,
-      "UTC",
+
       state,
       "1 / 2",
       "REL-001",
@@ -319,7 +319,7 @@ test.each([401, 404, 200])(
       expect(document.body.textContent).not.toContain(marker);
       expect(
         screen.getByText(
-          status === 401 ? "Session unavailable" : "Assessment not found",
+          status === 401 ? "Access ended" : "Assessment not found",
         ),
       ).toBeTruthy();
     } else await step(active, () => click(retry));
@@ -387,7 +387,7 @@ test("pagehide discards protected data before a persisted restore", async () => 
   expect(screen.getByText("COMPLETED")).toBeTruthy();
 });
 test.each(["active", "terminal", "cancel", "status"])(
-  "fixed expiry during %s stops work even after delayed callbacks",
+  "setup cutoff does not interrupt %s and result cutoff clears terminal data",
   async (phase) => {
     vi.useFakeTimers();
     const { stream, step, requests } = await open(
@@ -397,13 +397,24 @@ test.each(["active", "terminal", "cancel", "status"])(
     if (phase === "cancel") await step(wait.promise, () => click(cancel));
     if (phase === "status")
       await step(wait.promise, () => stream().onerror?.());
-    vi.setSystemTime(new Date(session.expires_at));
+    vi.setSystemTime(
+      new Date(
+        phase === "terminal" ? terminal.expires_at : session.setup_expires_at,
+      ),
+    );
     await act(async () => {
       document.dispatchEvent(new Event("visibilitychange"));
       wait.resolve(terminal);
     });
-    expect(screen.getByText("Session unavailable")).toBeTruthy();
-    expect(document.body.textContent).not.toContain(marker);
+    if (phase === "terminal") {
+      expect(screen.getByText("Access ended")).toBeTruthy();
+      expect(document.body.textContent).not.toContain(marker);
+    } else {
+      expect(
+        screen.getByText(phase === "active" ? "RUNNING" : "COMPLETED"),
+      ).toBeTruthy();
+      expect(document.body.textContent).not.toMatch(/session|UTC/i);
+    }
     expect(
       requests.every((r) => !r.url.endsWith("/session") || r.method === "GET"),
     ).toBe(true);
@@ -509,7 +520,7 @@ test("cancellation access loss with an unreadable body clears data at headers", 
   await step(new Response(new ReadableStream(), { status: 401 }), () =>
     click(cancel),
   );
-  expect(screen.getByText("Session unavailable")).toBeTruthy();
+  expect(screen.getByText("Access ended")).toBeTruthy();
   expect(stream().closed).toBe(true);
   expect(requests).toHaveLength(3);
   expect(document.body.textContent).not.toContain(marker);

@@ -22,17 +22,33 @@ Never put credentials in the URL or application storage.
 
 | Exchange under /api/v1 | Result |
 | --- | --- |
-| POST /session | Explicit bootstrap creates (201) or resumes (200) with a fixed UTC expiry |
-| GET /session | Read current expiry without extending it |
+| POST /session | Create (201) or renew (200) setup on explicit inspection |
+| GET /session | Read the current setup cutoff without renewal |
 | DELETE /session | Revoke access, close streams, cancel work and initiate cleanup (204) |
 | GET /capabilities and GET /scenarios | Server limits, language and adapter IDs, versioned catalog, profiles and translations |
 | POST /projects/inspect | Resolve a Git revision and discover targets and repository configuration |
 | GET /config/template and POST /config/validate | Obtain an inert template or review effective settings |
 | POST /assessments | Accept once (202) or return the existing snapshot on identical replay (200) |
-| GET /assessments/{id} | Read authoritative status and expiry |
+| GET /assessments/{id} | Read authoritative status and terminal result expiry |
 | POST /assessments/{id}/cancel | Request cancellation (202) or return the unchanged terminal snapshot (200) |
 | GET /assessments/{id}/events | Replay and stream progress |
 | GET /assessments/{id}/report | Read or download the same session-bound JSON document |
+
+Deploy matching SPA and server builds together. The session exchange now
+returns `setup_expires_at` instead of `expires_at`. Only POST renews setup.
+The UTC value can be in the past while an authorized launch, queued or
+active work, or retained results keep the owner alive. Setup operations
+(capabilities, inspection, catalog, template and validation) then return
+409 STALE_SETUP. Reinspect explicitly. A later inspection cannot extend
+an earlier review binding.
+
+Snapshot `expires_at` is absent during execution and required on every
+terminal outcome, including one without a report. The server retains
+each result from that transition for `report_retention_seconds` (default
+86400). No request renews it. With a live owner, expired IDs return the
+same 404 as foreign and unknown IDs. At last-owner cleanup the old
+cookie loses access. Both downloads require a fresh JSON read. The
+browser can package schema 2 as a self-contained offline HTML file.
 
 After refresh, read the session and recover status using the route ID.
 An expired, ended or lost session returns 401 on all protected calls.
@@ -61,7 +77,7 @@ and foreign IDs. Apply ownership checks before disclosing resource state.
    catalog version. Only a launch-ready review with one resolved target
    issues a prospective UUID. Bind it to this session and a digest of
    the reviewed input and effective setup. Limit unused bindings by count
-   and session expiry. Validation alone creates no run.
+   and their original setup cutoff. Validation alone creates no run.
 4. Send that ID, the reviewed setup with explicit target, catalog version
    and native execution acknowledgment. The server rechecks policy, pins
    the reviewed SHA even if the ref moved, and rejects changed inputs or
@@ -84,7 +100,7 @@ Never echo values, YAML lines, secrets, gate arguments, raw output or exceptions
 | 400 | Malformed request |
 | 401 | Session unavailable, including after restart |
 | 403 | Origin, request header or policy denial, even if the review is stale |
-| 404 | Unknown or foreign resource |
+| 404 | Unknown, expired or foreign resource |
 | 409 | Stale setup, pending report or permanently unavailable report |
 | 422 | Invalid configuration, selection, target, language or missing acknowledgment |
 | 429 | Queue full |

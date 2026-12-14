@@ -83,8 +83,8 @@ test("native replay, reload and isolation through the Web client", async ({
       const api = factory();
       const session = await api.session();
       const status = await api.status(id);
-      if (session.expires_at !== status.expires_at)
-        throw new Error("Session changed");
+      if (!session.setup_expires_at || status.expires_at !== undefined)
+        throw new Error("Unexpected setup or active result deadline");
       let sequence = 0;
       await new Promise<void>((resolve, reject) => {
         const stream = new EventSource(streamUrl(id, 0));
@@ -172,10 +172,10 @@ test("native replay, reload and isolation through the Web client", async ({
     await factory().endSession();
   }, paths);
   await page.getByRole("button", { name: "Download JSON" }).click();
-  await expect(page.getByText("Session unavailable")).toBeVisible();
+  await expect(page.getByText("Access ended")).toBeVisible();
   await expect(page.getByText("REL-001")).toHaveCount(0);
   await page.reload();
-  await expect(page.getByText("Session unavailable")).toBeVisible();
+  await expect(page.getByText("Access ended")).toBeVisible();
   expect(
     (
       await page.request.get(`${mockOrigin}/api/v1/assessments/${id}/report`)

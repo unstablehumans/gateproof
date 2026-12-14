@@ -39,7 +39,6 @@
       "total": 1,
       "logs": [],
       "truncated": false,
-      "expires_at": "2026-12-13T21:00:00Z",
       "report": "pending",
       "sequence": 0
     }
@@ -110,10 +109,12 @@
         }
       ],
       "truncated": true,
-      "expires_at": "2026-12-13T21:00:00Z",
       "report": "pending",
       "sequence": 8,
-      "active_scenarios": ["REL-001", "REL-002"],
+      "active_scenarios": [
+        "REL-001",
+        "REL-002"
+      ],
       "current_gate": "vet"
     }
   },
@@ -273,7 +274,6 @@
       "total": 1,
       "logs": [],
       "truncated": false,
-      "expires_at": "2026-12-13T21:00:00Z",
       "report": "pending",
       "sequence": 0
     }
@@ -289,7 +289,6 @@
       "total": 1,
       "logs": [],
       "truncated": false,
-      "expires_at": "2026-12-13T21:00:00Z",
       "report": "pending",
       "sequence": 1
     }
@@ -305,7 +304,6 @@
       "total": 1,
       "logs": [],
       "truncated": false,
-      "expires_at": "2026-12-13T21:00:00Z",
       "report": "pending",
       "sequence": 2
     }
@@ -347,10 +345,12 @@
         }
       ],
       "truncated": true,
-      "expires_at": "2026-12-13T21:00:00Z",
       "report": "pending",
       "sequence": 8,
-      "active_scenarios": ["REL-001", "REL-002"],
+      "active_scenarios": [
+        "REL-001",
+        "REL-002"
+      ],
       "current_gate": "vet"
     }
   },
@@ -386,7 +386,6 @@
       "total": 1,
       "logs": [],
       "truncated": false,
-      "expires_at": "2026-12-13T21:00:00Z",
       "report": "pending",
       "sequence": 13
     }
@@ -423,7 +422,7 @@
       "total": 1,
       "logs": [],
       "truncated": false,
-      "expires_at": "2026-12-13T21:00:00Z",
+      "expires_at": "2026-12-14T21:00:00Z",
       "report": "available",
       "sequence": 14
     }
@@ -460,7 +459,7 @@
       "total": 1,
       "logs": [],
       "truncated": false,
-      "expires_at": "2026-12-13T21:00:00Z",
+      "expires_at": "2026-12-14T21:00:00Z",
       "report": "unavailable",
       "sequence": 4
     }
@@ -476,7 +475,7 @@
       "total": 1,
       "logs": [],
       "truncated": false,
-      "expires_at": "2026-12-13T21:00:00Z",
+      "expires_at": "2026-12-14T21:00:00Z",
       "report": "unavailable",
       "sequence": 2
     }
@@ -513,7 +512,7 @@
       "total": 1,
       "logs": [],
       "truncated": false,
-      "expires_at": "2026-12-13T21:00:00Z",
+      "expires_at": "2026-12-14T21:00:00Z",
       "report": "available",
       "sequence": 11
     }
@@ -550,7 +549,7 @@
       "total": 1,
       "logs": [],
       "truncated": false,
-      "expires_at": "2026-12-13T21:00:00Z",
+      "expires_at": "2026-12-14T21:00:00Z",
       "report": "unavailable",
       "sequence": 6
     }
@@ -592,10 +591,12 @@
         }
       ],
       "truncated": true,
-      "expires_at": "2026-12-13T21:00:00Z",
       "report": "pending",
       "sequence": 8,
-      "active_scenarios": ["REL-001", "REL-002"],
+      "active_scenarios": [
+        "REL-001",
+        "REL-002"
+      ],
       "current_gate": "vet"
     }
   },
@@ -631,7 +632,7 @@
       "total": 1,
       "logs": [],
       "truncated": false,
-      "expires_at": "2026-12-13T21:00:00Z",
+      "expires_at": "2026-12-14T21:00:00Z",
       "report": "available",
       "sequence": 14
     }
