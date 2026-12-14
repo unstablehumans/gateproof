@@ -63,13 +63,23 @@ func TestLiveScanProgress(t *testing.T) {
 			t.Error("redrew a line that would wrap")
 		}
 		width.Store(80)
+		advance()
+		width.Store(0)
+		advance()
+		start = len(snapshot())
 		p.OnProgress(engine.ProgressEvent{Kind: engine.ProgressScenarioCompleted, ScenarioID: "QLT-001", Verdict: evaluator.VerdictBlocked})
+		if got := snapshot()[start:]; got != "Сценарий QLT-001 завершён, вердикт: BLOCKED\n" {
+			t.Errorf("expected plain verdict after failed width probe, got %q", got)
+		}
+		width.Store(80)
+		p.OnProgress(engine.ProgressEvent{Kind: engine.ProgressScenarioStarted, ScenarioID: "QLT-002"})
+		p.OnProgress(engine.ProgressEvent{Kind: engine.ProgressScenarioCompleted, ScenarioID: "QLT-002", Verdict: evaluator.VerdictBlocked})
 		advance()
 		p.OnProgress(stateEvent(domain.StateCompleted))
 		p.finish("ru")
 		text := out.String()
-		requireText(t, text, "Состояние: PREPARING", "\r\x1b[2Knative warning\nСостояние: BASELINE", "\x1b[32mBLOCKED\x1b[0m", "Завершено: 2", "\r\x1b[2KСостояние: COMPLETED\n")
-		if strings.Count(text, "\n") != 9 || strings.Contains(text, "\nforged") || strings.Contains(text, "\x1b[31m") {
+		requireText(t, text, "Состояние: PREPARING", "\r\x1b[2Knative warning\nСостояние: BASELINE", "\x1b[32mBLOCKED\x1b[0m", "Завершено: 3", "\r\x1b[2KСостояние: COMPLETED\n")
+		if strings.Count(text, "\n") != 11 || strings.Contains(text, "\nforged") || strings.Contains(text, "\x1b[31m") {
 			t.Errorf("log corruption: %q", text)
 		}
 		advance()

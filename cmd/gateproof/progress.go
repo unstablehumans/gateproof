@@ -33,7 +33,7 @@ func (p progressPrinter) OnProgress(event engine.ProgressEvent) {
 		line = p.message("progress.scenario.started", event.ScenarioID)
 	case engine.ProgressScenarioCompleted:
 		verdict := event.Verdict.String()
-		if p.live != nil {
+		if p.live != nil && p.live.width.columns() > 0 {
 			verdict = report.StyledVerdict(event.Verdict)
 		}
 		line = p.message("progress.scenario.completed", event.ScenarioID, verdict)
