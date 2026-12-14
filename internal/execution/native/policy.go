@@ -40,8 +40,14 @@ type Executor struct {
 	Translator  *i18n.Translator
 	Scratch     string
 	Locale      string
-	warned      sync.Once
-	delivered   bool
+	// GateEnvironment supplies environment values that every gate command
+	// receives in addition to its private home and temporary storage, for
+	// example dependency cache locations and offline policy settings. The
+	// trusted composition supplies them; requests, project input and the
+	// parent environment never do. Reserved keys are denied.
+	GateEnvironment map[string]string
+	warned          sync.Once
+	delivered       bool
 }
 
 func (e *Executor) authorize(r execution.Request) (Command, error) {

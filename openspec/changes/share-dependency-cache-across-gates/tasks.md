@@ -2,13 +2,13 @@
 
 ## 1. Language module contract
 
-- [ ] 1.1 Write failing contract test kit tests in `internal/language/contract`: the kit exercises dependency preparation, and a module whose preparation fails or changes a workspace file violates the contract. Verify the new cases fail before task 1.2.
-- [ ] 1.2 Add `PrepareDependencies(ctx, workspace, target) error` to `language.Module`, implement it without work in the synthetic test language and in every test double the compiler reports (`internal/language/registry_test.go`, `internal/architecture/extensibility_test.go`, `internal/engine/project_test.go`, the contract kit doubles), and extend the kit's `Check` to call it and compare the workspace files before and after. Verify with `go test ./internal/language/... ./internal/architecture/... ./internal/engine/...`.
+- [x] 1.1 Write failing contract test kit tests in `internal/language/contract`: the kit exercises dependency preparation, and a module whose preparation fails or changes a workspace file violates the contract. Verify the new cases fail before task 1.2.
+- [x] 1.2 Add `PrepareDependencies(ctx, workspace, target) error` to `language.Module`, implement it without work in the synthetic test language and in every test double the compiler reports (`internal/language/registry_test.go`, `internal/architecture/extensibility_test.go`, `internal/engine/project_test.go`, the contract kit doubles), and extend the kit's `Check` to call it and compare the workspace files before and after. Verify with `go test ./internal/language/... ./internal/architecture/... ./internal/engine/...`.
 
 ## 2. Executor gate environment policy
 
-- [ ] 2.1 Write failing executor tests in `internal/execution/native`: with `GateEnvironment` configured, a gate command receives exactly its private home and temporary directories plus the configured values and no other parent variable; a reserved key (`PATH`, `HOME`, `TMPDIR`, `XDG_CACHE_HOME`, `LANG`, `LC_ALL`), an empty name or a name containing `=` is denied before a process starts and the returned error is only the `ErrDenied` sentinel; an internal request never receives the gate environment and keeps its request environment. Verify the new cases fail before task 2.2.
-- [ ] 2.2 Add a characterization test that a non-internal request carrying `Env` is denied before a process starts, then implement `Executor.GateEnvironment` in `command()` for non-internal commands only, validated like the internal environment. Verify with `go test -race ./internal/execution/...`.
+- [x] 2.1 Write failing executor tests in `internal/execution/native`: with `GateEnvironment` configured, a gate command receives exactly its private home and temporary directories plus the configured values and no other parent variable; a reserved key (`PATH`, `HOME`, `TMPDIR`, `XDG_CACHE_HOME`, `LANG`, `LC_ALL`), an empty name or a name containing `=` is denied before a process starts and the returned error is only the `ErrDenied` sentinel; an internal request never receives the gate environment and keeps its request environment. Verify the new cases fail before task 2.2.
+- [x] 2.2 Add a characterization test that a non-internal request carrying `Env` is denied before a process starts, then implement `Executor.GateEnvironment` in `command()` for non-internal commands only, validated like the internal environment. Verify with `go test -race ./internal/execution/...`.
 
 ## 3. Go module preparation and gate environment
 

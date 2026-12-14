@@ -4,6 +4,7 @@ package native
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -104,6 +105,57 @@ func TestRunRemovesReadOnlyModuleCache(t *testing.T) {
 	files, err := os.ReadDir(e.Scratch)
 	if err != nil || len(files) != 0 {
 		t.Fatal("scratch leaked after removing a read-only module cache tree")
+	}
+}
+
+func TestRunDeliversGateEnvironment(t *testing.T) {
+	e, r := helperRequest(t, "environ")
+	e.GateEnvironment = map[string]string{"GOMODCACHE": "/synthetic/mod", "GOPROXY": "off"}
+	got := e.Run(t.Context(), r)
+	if got.Err != nil || got.ExitCode != 0 {
+		t.Fatalf("run: %+v", got)
+	}
+	var environ []string
+	if err := json.Unmarshal([]byte(got.Stdout), &environ); err != nil {
+		t.Fatal(err)
+	}
+	tool, err := filepath.EvalSymlinks(e.Policy.Commands[0].Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := map[string]string{}
+	for _, entry := range environ {
+		key, value, _ := strings.Cut(entry, "=")
+		values[key] = value
+	}
+	// Six private variables plus the two composition-supplied values.
+	if len(values) != 8 || values["GOMODCACHE"] != "/synthetic/mod" || values["GOPROXY"] != "off" ||
+		values["LANG"] != "C" || values["LC_ALL"] != "C" || values["PATH"] != filepath.Dir(tool) {
+		t.Fatalf("gate environment = %q", environ)
+	}
+	for key, name := range map[string]string{"HOME": "home", "TMPDIR": "tmp", "XDG_CACHE_HOME": "cache"} {
+		sep := string(os.PathSeparator)
+		if dir := values[key]; !strings.HasPrefix(dir, e.Scratch+sep) || !strings.HasSuffix(dir, sep+name) {
+			t.Fatalf("%s = %q, want a private directory under the scratch root", key, dir)
+		}
+	}
+}
+
+// TestRunRejectsGateRequestEnvironment pins the existing rule: a gate
+// request never carries environment values.
+func TestRunRejectsGateRequestEnvironment(t *testing.T) {
+	e, r := helperRequest(t, "environ")
+	r.Env = map[string]string{"GOMODCACHE": "/synthetic/mod"}
+	if got := e.Run(t.Context(), r); got.Err != execution.ErrDenied || got.ExitCode != -1 || got.Stdout != "" {
+		t.Fatalf("run = %+v, want ErrDenied before a process starts", got)
+	}
+}
+
+func TestRunRejectsUnsafeGateEnvironment(t *testing.T) {
+	e, r := helperRequest(t, "environ")
+	e.GateEnvironment = map[string]string{"HOME": "synthetic"}
+	if got := e.Run(t.Context(), r); got.Err != execution.ErrDenied || got.ExitCode != -1 || got.Stdout != "" {
+		t.Fatalf("run = %+v, want ErrDenied before a process starts", got)
 	}
 }
 

@@ -48,7 +48,7 @@ func TestCommandHelper(t *testing.T) {
 		}
 		os.Exit(0)
 	}
-	if os.Args[3] != "env" {
+	if os.Args[3] != "env" && os.Args[3] != "environ" {
 		return
 	}
 	cwd, err := os.Getwd()
@@ -64,6 +64,14 @@ func TestCommandHelper(t *testing.T) {
 			t.Fatal("leaked environment")
 		}
 	}
+	if os.Args[3] == "environ" {
+		environ := os.Environ()
+		slices.Sort(environ)
+		if err := json.NewEncoder(os.Stdout).Encode(environ); err != nil {
+			t.Fatal(err)
+		}
+		os.Exit(0)
+	}
 	if err := json.NewEncoder(os.Stdout).Encode(append([]string{cwd, os.Getenv("PATH"), os.Getenv("HOME"), os.TempDir()}, os.Args[4:]...)); err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +85,7 @@ func TestCommandToolPathExtendsSearchPath(t *testing.T) {
 	if err := r.Workspace.WriteFile("helper", []byte("shadow"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cmd, err := command(context.Background(), r, e.Policy.Commands[0], e.Scratch)
+	cmd, err := command(context.Background(), r, e.Policy.Commands[0], e.Scratch, e.GateEnvironment)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +113,7 @@ func TestCommandToolPathExtendsSearchPath(t *testing.T) {
 func TestCommandRejectsRelativeToolPath(t *testing.T) {
 	e, r := helperRequest(t, "env")
 	r.ToolPath = []string{"relative"}
-	if _, err := command(context.Background(), r, e.Policy.Commands[0], e.Scratch); !errors.Is(err, execution.ErrDenied) {
+	if _, err := command(context.Background(), r, e.Policy.Commands[0], e.Scratch, e.GateEnvironment); !errors.Is(err, execution.ErrDenied) {
 		t.Fatalf("command error = %v, want ErrDenied", err)
 	}
 }
@@ -119,7 +127,7 @@ func TestLiteralCommand(t *testing.T) {
 	t.Setenv("PATH", r.Workspace.Root())
 	t.Setenv("TEST_SECRET", "synthetic")
 	t.Setenv("SSH_AUTH_SOCK", "private")
-	cmd, err := command(context.Background(), r, e.Policy.Commands[0], e.Scratch)
+	cmd, err := command(context.Background(), r, e.Policy.Commands[0], e.Scratch, e.GateEnvironment)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +158,7 @@ func TestCommandBoundaries(t *testing.T) {
 	}
 	for _, scope := range []string{"../x", "missing", "link", "/", "link/x"} {
 		r.Scope = scope
-		if _, err := command(t.Context(), r, e.Policy.Commands[0], t.TempDir()); err == nil {
+		if _, err := command(t.Context(), r, e.Policy.Commands[0], t.TempDir(), nil); err == nil {
 			t.Fatalf("accepted %q", scope)
 		}
 	}
@@ -160,7 +168,89 @@ func TestCommandBoundaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.Path = filepath.Join(r.Workspace.Root(), "helper")
-	if _, err := command(t.Context(), r, c, t.TempDir()); err == nil {
+	if _, err := command(t.Context(), r, c, t.TempDir(), nil); err == nil {
 		t.Fatal("workspace tool")
+	}
+}
+
+// gateEnviron returns the complete sorted environment a helper command
+// must receive: the private per-invocation variables plus extra.
+func gateEnviron(t *testing.T, e *Executor, extra map[string]string) []string {
+	t.Helper()
+	tool, err := filepath.EvalSymlinks(e.Policy.Commands[0].Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"HOME=" + filepath.Join(e.Scratch, "home"),
+		"LANG=C", "LC_ALL=C",
+		"PATH=" + filepath.Dir(tool),
+		"TMPDIR=" + filepath.Join(e.Scratch, "tmp"),
+		"XDG_CACHE_HOME=" + filepath.Join(e.Scratch, "cache"),
+	}
+	for key, value := range extra {
+		want = append(want, key+"="+value)
+	}
+	slices.Sort(want)
+	return want
+}
+
+// helperEnviron builds the command and returns the sorted environment the
+// helper process reports.
+func helperEnviron(t *testing.T, e *Executor, r execution.Request) []string {
+	t.Helper()
+	cmd, err := command(t.Context(), r, e.Policy.Commands[0], e.Scratch, e.GateEnvironment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func TestCommandGateEnvironment(t *testing.T) {
+	e, r := helperRequest(t, "environ")
+	e.GateEnvironment = map[string]string{"GOMODCACHE": "/synthetic/mod", "GOCACHE": "/synthetic/build", "GOPROXY": "off"}
+	if got, want := helperEnviron(t, e, r), gateEnviron(t, e, e.GateEnvironment); !slices.Equal(got, want) {
+		t.Fatalf("gate environment = %q, want %q", got, want)
+	}
+}
+
+func TestCommandWithoutGateEnvironment(t *testing.T) {
+	e, r := helperRequest(t, "environ")
+	if got, want := helperEnviron(t, e, r), gateEnviron(t, e, nil); !slices.Equal(got, want) {
+		t.Fatalf("gate environment = %q, want only the private variables %q", got, want)
+	}
+}
+
+func TestCommandGateEnvironmentRejectsUnsafeKeys(t *testing.T) {
+	for _, tc := range []struct{ name, key string }{
+		{"search path", "PATH"}, {"home", "HOME"}, {"temporary directory", "TMPDIR"},
+		{"cache directory", "XDG_CACHE_HOME"}, {"language", "LANG"}, {"locale", "LC_ALL"},
+		{"empty name", ""}, {"equals sign", "A=B"}, {"NUL", "A\x00B"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, r := helperRequest(t, "environ")
+			e.GateEnvironment = map[string]string{tc.key: "synthetic-value"}
+			if cmd, err := command(t.Context(), r, e.Policy.Commands[0], e.Scratch, e.GateEnvironment); err != execution.ErrDenied || cmd != nil {
+				t.Fatalf("command = %v, %v; want only ErrDenied before a process starts", cmd, err)
+			}
+		})
+	}
+}
+
+func TestCommandInternalEnvironmentExcludesGateEnvironment(t *testing.T) {
+	e, r := helperRequest(t, "environ")
+	r.Internal = true
+	r.Env = map[string]string{"GOTOOLCHAIN": "auto"}
+	e.GateEnvironment = map[string]string{"GOPROXY": "off"}
+	if got, want := helperEnviron(t, e, r), gateEnviron(t, e, r.Env); !slices.Equal(got, want) {
+		t.Fatalf("internal environment = %q, want %q", got, want)
 	}
 }
