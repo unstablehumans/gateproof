@@ -8,8 +8,9 @@ Gate commands SHALL receive no environment values from their request.
 Only the trusted host composition SHALL supply a fixed set of cache and
 offline-policy environment values, and every gate command SHALL receive
 exactly those values in addition to its private home and temporary
-storage. The values SHALL never derive from project input or the parent
-environment and SHALL be absent from operational logs and diagnostics.
+storage. Project input SHALL NOT influence them, gate commands SHALL NOT
+inherit the parent environment, and the values SHALL be absent from
+operational logs and diagnostics.
 
 #### Scenario: Gate request carries environment values
 - **WHEN** a gate request supplies environment values
@@ -32,12 +33,13 @@ environment and SHALL be absent from operational logs and diagnostics.
 
 Gate commands SHALL run with dependency resolution settings that forbid
 network fetches. A gate that cannot complete because a required
-dependency is unavailable SHALL produce an explicit incomplete result
-that contributes no evidence and no blocking outcome.
+dependency is unavailable SHALL fail without downloading, and its result
+SHALL follow the gate's declared criteria without counting as detection
+of an injected defect.
 
 #### Scenario: Dependency missing during a gate
 - **WHEN** a gate command needs a dependency that is not available locally
-- **THEN** the gate run is incomplete with a distinguishable execution failure, no download occurs and the gate contributes no finding or blocking result
+- **THEN** the gate run is unsuccessful with the tool's own diagnostic, no download occurs, and the result is classified by the gate's declared success and blocking criteria
 
 #### Scenario: Baseline and scenario gates share the policy
 - **WHEN** the same gate runs on the baseline and on a mutated workspace

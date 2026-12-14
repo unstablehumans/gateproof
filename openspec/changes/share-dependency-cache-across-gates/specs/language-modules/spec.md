@@ -45,14 +45,21 @@ with explicit errors that do not expose raw tool output.
 - **WHEN** preparation is cancelled or exceeds its deadline
 - **THEN** it reports the interruption without reporting success
 
-### Requirement: Vendored Go modules need no download
+### Requirement: Vendor-mode Go modules need no download
 
-When the selected module vendors its dependencies, native Go dependency
-preparation SHALL perform no download and no network access.
+When gate commands use the selected module's vendor directory, which
+requires a vendor directory and a `go` directive of 1.14 or later, native
+Go dependency preparation SHALL perform no download and no network access.
+For older or absent directives gate commands run in module mode, so
+preparation SHALL resolve the dependencies as for any other module.
 
-#### Scenario: Vendored module
-- **WHEN** the selected module vendors its dependencies and preparation runs without network access
+#### Scenario: Module in vendor mode
+- **WHEN** the selected module has a vendor directory and a `go` directive of 1.14 or later, and preparation runs without network access
 - **THEN** preparation succeeds without using the proxy and the vendored dependencies are unchanged
+
+#### Scenario: Older manifest ignores the vendor directory
+- **WHEN** the selected module has a vendor directory but its `go` directive is below 1.14 or absent
+- **THEN** preparation resolves the dependencies as for a module without vendor mode
 
 ### Requirement: Go gates run offline against host caches
 
@@ -65,11 +72,11 @@ missing dependency.
 #### Scenario: Gates reuse prepared dependencies
 - **WHEN** baseline and scenario gates run after dependency preparation
 - **THEN** they resolve modules and build artifacts from the caller-resolved host caches without network access
-- **AND** build artifacts of packages a mutation did not change are reused across scenarios
+- **AND** build artifacts of dependencies are reused across scenarios and later assessments
 
 #### Scenario: Gate requires an uncached dependency
 - **WHEN** a gate command requires a dependency that is absent from the caller-resolved host caches
-- **THEN** the gate fails with an explicit error and performs no download
+- **THEN** the gate fails with the go command's own diagnostic and performs no download
 
 #### Scenario: Baseline and scenario gates share one policy
 - **WHEN** the same gate runs on the baseline and on a mutated workspace

@@ -39,13 +39,13 @@ CANCELLED or TIMEOUT with acquired resources released.
 Baseline and scenario gates SHALL run under the same dependency policy
 against the prepared dependencies. A gate that cannot complete because
 it needs a dependency that preparation did not provide SHALL be an
-incomplete gate run under the existing gate failure rules: it SHALL
-contribute no evidence or blocking result and SHALL NOT stop the
+unsuccessful gate run under the gate's declared criteria: it SHALL NOT
+count as detection of the injected defect and SHALL NOT stop the
 remaining gates.
 
 #### Scenario: Gate needs an unprepared dependency
 - **WHEN** a scenario gate cannot complete because it needs a dependency that preparation did not provide
-- **THEN** the gate run is incomplete with an explicit failure, contributes no evidence and the remaining gates still run
+- **THEN** the gate run is unsuccessful, contributes no detection evidence and the remaining gates still run
 
 #### Scenario: Baseline gate needs an unprepared dependency
 - **WHEN** a baseline gate cannot complete because it needs a dependency that preparation did not provide
