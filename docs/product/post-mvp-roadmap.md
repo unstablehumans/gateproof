@@ -30,6 +30,7 @@ Use a separate OpenSpec planning PR and implementation PR for each change.
 - [x] D03. `write-product-quick-start` — introduction, installation from source and one guided assessment on a trusted synthetic project. Show the baseline, a missed defect, a gate improvement and the result of running again.
 - [x] D04. `document-assessment-workflows` — local and Git sources, target selection, profiles, scenario filters, parallel execution, progress and cancellation. Include a CLI reference checked against available commands and options.
 - [x] D05. `document-configuration-and-gates` — configuration reference, working gate integrations and reusable YAML examples checked by GateProof.
+- [x] D05a. `add-product-docs-navigation` — grouped guide links, a persistent desktop sidebar and an accessible mobile drawer in EN/RU.
 - [ ] D06. `document-scenario-catalog` — generate scenario facts from the built-in catalog. Explain applicability, the defect, expected evidence and remediation with reviewed examples.
 - [ ] D07. `document-report-interpretation` — annotated reports, verdicts, worked metric examples, incomplete results, filters, findings and saved files. Explain what the results can establish and where uncertainty remains.
 - [ ] D08. `document-ci-and-troubleshooting` — CI setup, thresholds, exit codes, safe execution, privacy, common failures, recovery steps, FAQ and glossary.
