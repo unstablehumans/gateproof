@@ -55,7 +55,6 @@ func TestScanRunsNativelyAndCleansUp(t *testing.T) {
 	parent := t.TempDir()
 	provider := source.Local{Dir: dir, Policy: source.Policy{Include: func(string) bool { return true }}}
 	result := application.Scan(t.Context(), app.ScanOptions{
-		Path:   dir,
 		Parent: parent,
 		Source: provider,
 		Warn: func(message string) error {
@@ -114,7 +113,7 @@ func TestScanBindsOnlyCapturedTarget(t *testing.T) {
 	}
 	src := new(capturedProject)
 	var warning string
-	got := a.Scan(t.Context(), app.ScanOptions{Path: t.TempDir(), Target: "main", Parent: t.TempDir(), Source: src, Warn: func(s string) error { warning += s; return nil }}, engine.Publisher{})
+	got := a.Scan(t.Context(), app.ScanOptions{Target: "main", Parent: t.TempDir(), Source: src, Warn: func(s string) error { warning += s; return nil }}, engine.Publisher{})
 	if got.State != domain.StateBaselineFailed || src.calls != 1 || got.Revision != "pinned" || len(got.Baseline) != 1 || got.Baseline[0].Gate.Name != "main-check" || !strings.Contains(warning, "прокси") {
 		t.Fatalf("state=%s calls=%d warning=%q error=%v", got.State, src.calls, warning, got.Err)
 	}

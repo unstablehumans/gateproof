@@ -1,10 +1,11 @@
 package evaluator
 
 import (
-	"github.com/unstablehumans/gateproof/internal/domain"
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/unstablehumans/gateproof/internal/domain"
 )
 
 // Entry represents one selected scenario. VerdictUnknown means it never started.

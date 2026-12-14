@@ -1,6 +1,7 @@
 package report_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -75,5 +76,24 @@ func TestRootAndUnknownFacts(t *testing.T) {
 	out := r.Terminal(terminalTranslator(t), "en")
 	if !strings.Contains(out, "go:. (go, .)") {
 		t.Error("empty internal root path should display as .")
+	}
+}
+
+func TestWideMatrixAndLocalizedFailures(t *testing.T) {
+	r := report.Build(testResult(), "id", time.Second)
+	r.Err = "cancelled"
+	g := &r.Scenarios[0].Gates[0]
+	g.TimedOut = true
+	g.Verdict = evaluator.VerdictTimeout
+	name := strings.Repeat("x", 8192)
+	r.Selection.Gates = append(r.Selection.Gates, report.Definition{Name: name}, report.Definition{Name: "final"})
+	for i := range 50 {
+		r.Scenarios = append(r.Scenarios, report.Scenario{ID: fmt.Sprint(i)})
+	}
+	for locale, word := range map[string]string{"en": "time limit", "ru": "лимит времени"} {
+		out := r.Terminal(terminalTranslator(t), locale)
+		if !strings.Contains(out, name) || !strings.Contains(out, word) || !strings.Contains(out, "TIMEOUT") || strings.Contains(out, "cancelled\n") || len(out) > 100_000 {
+			t.Errorf("%s: lost matrix values, excessive padding or untranslated errors (%d bytes)", locale, len(out))
+		}
 	}
 }

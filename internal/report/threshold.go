@@ -2,9 +2,10 @@ package report
 
 import (
 	"encoding/json"
-	"github.com/unstablehumans/gateproof/internal/domain"
 	"math/big"
 	"regexp"
+
+	"github.com/unstablehumans/gateproof/internal/domain"
 )
 
 var percentage = regexp.MustCompile(`^(0|[1-9][0-9]{0,2})(\.[0-9]+)?$`)

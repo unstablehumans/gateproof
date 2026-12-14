@@ -200,6 +200,14 @@ func Build(result engine.Result, assessmentID string, duration time.Duration) Re
 		Baseline:      gateRuns(result.Baseline), Scenarios: scenarios(result),
 		Selection: selection(result.Settings, result.EffectiveGates),
 	}
+	// An interrupt may carry a caller-defined (private) cancellation cause.
+	// Keep it distinct from a secondary cleanup failure.
+	switch result.State {
+	case domain.StateCancelled:
+		r.Err = "cancelled"
+	case domain.StateTimeout:
+		r.Err = "timeout"
+	}
 	entries := make([]evaluator.Entry, 0, len(result.Inventory))
 	add := func(sc catalog.Scenario, status, reason string) {
 		r.Selection.Inventory = append(r.Selection.Inventory, Item{sc.ID, sc.Version, sc.Category, sc.Severity, status, reason})
@@ -356,11 +364,11 @@ func summarize(run evaluator.GateRun) GateRun {
 		Blocking:    run.Gate.IsBlocking(result),
 		Findings:    len(result.Findings),
 	}
-	if run.Verdict == evaluator.VerdictTimeout {
+	if run.Verdict == evaluator.VerdictTimeout || errors.Is(result.Err, context.DeadlineExceeded) || errors.Is(result.Err, execution.ErrTimeout) {
 		out.TimedOut = true
 		out.Termination = "timeout"
 	}
-	if run.Verdict == evaluator.VerdictCancelled {
+	if run.Verdict == evaluator.VerdictCancelled || errors.Is(result.Err, context.Canceled) {
 		out.Termination = "cancelled"
 	}
 	if result.Err != nil {

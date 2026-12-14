@@ -14,7 +14,7 @@ Implementation roadmap: `docs/product/implementation-roadmap.md`.
 
 | Package | Responsibility |
 | --- | --- |
-| `cmd/gateproof` | Thin CLI entrypoint: `version` and the `scan` command — flags, localized diagnostics, progress on stderr, report on stdout, exit codes and signal handling. |
+| `cmd/gateproof` | Standalone commands, flags, locale resolution, progress on stderr, report on stdout, exit codes and signal handling. |
 | `internal/app` | Composition root: the only package importing concrete language modules; assembles the registry, catalog, adapter registry, translator and engine ports, authorizes gate commands and runs native assessments. |
 | `internal/architecture` | Repository-level enforcement tests: import boundaries and the synthetic-language extensibility test. |
 | `internal/bootstrap` | Pins external development tools installed outside `go.mod` (gitleaks) via `go generate`. |
@@ -61,8 +61,9 @@ convention:
    verdicts and YAML/JSON values stay stable across locales; only
    human-facing messages come from `internal/i18n`.
 6. **The composition authorizes host commands.** Every gate command is
-   approved by exact program, absolute path and argument vector before
-   the assessment starts; the composition also supplies the Go toolchain
+   approved by exact program, absolute path and argument vector after
+   binding the selected target and before the first toolchain probe.
+   The composition also supplies the Go toolchain
    directory on gate PATHs from its own host knowledge, never from the
    ambient environment or the project.
 
@@ -242,28 +243,57 @@ the project cannot widen its own selection.
 
 ## Scan command
 
-`gateproof scan [path]` assesses one local directory. Flags: `--config`
-(explicit configuration file, wins in full), `--target` (target
-identifier), `--locale`, `--format terminal|json`, `--timeout` (caller
-ceiling) and `--min-prevention-rate` (percent). The command reads and
-validates the configuration first (exit 2 on failure), approves the
-declared gate commands by exact program, host path and argument vector
-(exit 4 when an executable is missing), delivers the localized
-native-execution warning once, then runs the assessment. Progress goes to
-stderr in the active locale while the report goes to stdout — JSON output
-is never mixed with progress.
+`gateproof scan [source]` uses the current directory, a local path or a
+public HTTPS Git URL. Git requires explicit `--trust-remote` and accepts
+`--ref`. Both inputs share one bounded capture, an optional `--config`
+validated before acquisition, optional `--target`, caller `--timeout`
+ceiling and explicit `--locale` and `--format` overrides. The captured
+root supplies the default configuration. The application resolves only
+the bound gates, ahead of the first native probe. The localized warning
+and progress use stderr. Assessment results go to stdout.
 
-Captured content is not analyzed: a repository containing committed
-secrets is assessed as committed, and its secrets may surface in gate
-output and reports. To have them reported inside the assessment, configure
-a secret-scanning gate — gitleaks or gosec rulesets — which runs against
-the whole project.
+Use `--profile standard|extended|custom` and repeated `--include-category`,
+`--include-id`, `--exclude-category` and `--exclude-id` to replace the entire
+selection. A replacement defaults to standard. The file and the replacement
+both undergo validation. Check the file alone with `gateproof validate`
+and inspect the embedded template with `gateproof init`.
 
-Exit codes follow §14: 0 completed (misses alone are not an error), 1
-threshold not confirmed, 2 invalid configuration or invocation, 3 failed
-baseline, 4 execution error, timeout or a completed assessment whose
-applicable scenarios produced no credible verdicts, 130 cancellation. A
-threshold confirms only when every applicable scenario received a verdict.
+Exit codes are 0 on completion, 1 for an unconfirmed requested minimum,
+2 for usage or configuration errors, 3 on failed baseline, 4 for execution
+errors, timeouts or insufficient credible results, and 130 on cancellation.
+A completed scan with zero evaluations exits 4 if any selected scenario
+applies or has unresolved applicability. If all are inapplicable it exits 0
+unless a threshold was requested. `--min-prevention-rate` compares the
+decimal percentage to the unrounded count ratio. Incomplete gate coverage
+prevents confirmation even if another gate proved detection or blocking.
+
+## Shared assessment report
+
+New JSON uses schema 2. Durations use nanoseconds and rates are ratios.
+Check `available` before using a rate. The engine records applicability
+before baseline. The full inventory contributes to coverage, including
+applicable scenarios that never started. Unknown applicability makes
+coverage unavailable for the affected category and overall. Only started
+rows contribute verdict counts. Partial positive verdicts remain evaluated
+and also carry the incomplete flag.
+
+Scenario gate verdicts and `gate_name` on matched evidence preserve the
+matrix without duplicating it. A gate's blocking criterion alone cannot
+prove a defect. The evaluator supplies category summaries and the high and
+critical escape rate. Command blocking does not establish a merge policy.
+Coverage does not establish security.
+
+`gateproof report FILE` displays saved results offline, with optional
+`--locale` and `--format json`. Schema 1 keeps its historical counts and
+does not gain inferred gate verdicts. The viewer strips private legacy
+details. Both JSON output and saved input are limited to 64 MiB. Treat
+saved documents as user-supplied data. Reading one never starts commands
+or establishes a new CI verdict.
+
+[Schema 2 examples](../../internal/report/testdata/saved/) cover successful,
+failed and interrupted assessments. Clients pinned to schema 1 must
+update their decoders before accepting schema 2. The current Web contract
+remains on schema 1 pending reconciliation in change 10.
 
 ## Remote Git
 
@@ -305,8 +335,8 @@ Caller ceilings and explicit timeouts apply during acquisition.
 Default configuration comes from the resulting snapshot. Its assessment
 timeout counts the time already spent acquiring that snapshot. The engine
 retains the revision, effective settings and detected target facts.
-Settings contain literal arguments and must stay out of public reports
-until a redacted report model is available.
+The report projects only public settings. Raw arguments, patterns, command
+streams and free-form tool diagnostics stay out of the public model.
 
 A declaration matches by language and relative path and assigns the target
 its configured ID. Without declarations every detected candidate is

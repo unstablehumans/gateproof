@@ -87,7 +87,7 @@ func (t *terminal) header(r Report) {
 	t.value("assessment", r.AssessmentID)
 	t.value("state", r.State)
 	if r.Err != "" {
-		t.value("error", r.Err)
+		t.value("error", t.cause(r.Err))
 	}
 	if r.CleanupFailed {
 		fmt.Fprintln(&t.b, t.label("cleanup"))
@@ -156,6 +156,17 @@ func (t *terminal) reason(code string) string {
 	}
 }
 
+func (t *terminal) cause(code string) string {
+	switch code {
+	case "cleanup":
+		return t.label("cleanup")
+	case "error", "timeout", "cancelled", "overflow", "signal", "execution", "adapter", "findings", "validation":
+		return t.label("cause." + code)
+	default:
+		return t.label("unavailable")
+	}
+}
+
 func (t *terminal) gate(g GateRun) {
 	fmt.Fprintf(&t.b, "  %s  %s %s  %v", i18n.SingleLine(g.Name), i18n.SingleLine(g.Executable), i18n.SingleLine(g.Version), g.Duration)
 	if g.Err != "" || g.TimedOut || g.Termination != "" {
@@ -166,7 +177,7 @@ func (t *terminal) gate(g GateRun) {
 		if g.TimedOut {
 			cause = "timeout"
 		}
-		fmt.Fprintf(&t.b, "  %s: %s", t.label("error"), i18n.SingleLine(cause))
+		fmt.Fprintf(&t.b, "  %s: %s", t.label("error"), t.cause(cause))
 	} else {
 		fmt.Fprintf(&t.b, "  %s %d  %s %d  %s %s  %s %s", t.label("exit"), g.ExitCode, t.label("findings"), g.Findings, t.label("success"), t.answer(g.Successful), t.label("blocking"), t.answer(g.Blocking))
 	}
@@ -183,12 +194,12 @@ func (t *terminal) details(s Scenario) {
 		t.value("reason", t.reason(s.Reason))
 	}
 	if s.Err != "" {
-		t.value("error", s.Err)
+		t.value("error", t.cause(s.Err))
 	}
 	if v := s.Validation; v != nil {
 		t.value("validation", t.answer(v.DefectPresent))
 		for _, issue := range v.Issues {
-			t.value("issues", issue.File+" "+issue.Message)
+			t.value("issues", strings.TrimSpace(issue.File+" "+t.cause(issue.Message)))
 		}
 	}
 	for _, g := range s.Gates {
@@ -224,6 +235,13 @@ func (t *terminal) matrix(r Report) {
 		return
 	}
 	t.section("matrix")
+	// Bound both the cross product and tabwriter padding for untrusted files.
+	if len(names) > 4096/len(r.Scenarios) ||
+		slices.ContainsFunc(names, func(name string) bool { return len(name) > 128 }) ||
+		slices.ContainsFunc(r.Scenarios, func(s Scenario) bool { return len(s.ID) > 128 }) {
+		t.sparseMatrix(r.Scenarios, names)
+		return
+	}
 	w := tabwriter.NewWriter(&t.b, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprint(w, "ID")
 	for _, name := range names {
@@ -250,6 +268,31 @@ func (t *terminal) matrix(r Report) {
 		_, _ = fmt.Fprintln(w)
 	}
 	_ = w.Flush()
+}
+
+// Numbered columns preserve effective order without repeating long labels.
+func (t *terminal) sparseMatrix(rows []Scenario, names []string) {
+	fmt.Fprintln(&t.b, t.label("sparse"))
+	columns := make(map[string]int, len(names))
+	for i, name := range names {
+		columns[name] = i + 1
+		fmt.Fprintf(&t.b, "[%d] %s\n", i+1, i18n.SingleLine(name))
+	}
+	for _, s := range rows {
+		fmt.Fprint(&t.b, i18n.SingleLine(s.ID))
+		cells := make(map[int]string, len(s.Gates))
+		for _, g := range s.Gates {
+			v := g.Verdict.String()
+			if g.Verdict == evaluator.VerdictUnknown {
+				v = t.label("unavailable")
+			}
+			cells[columns[g.Name]] = v
+		}
+		for _, i := range slices.Sorted(maps.Keys(cells)) {
+			fmt.Fprintf(&t.b, "  [%d] %s", i, cells[i])
+		}
+		t.b.WriteByte('\n')
+	}
 }
 
 func (t *terminal) summary(m Metrics) {

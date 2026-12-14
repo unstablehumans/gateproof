@@ -161,7 +161,6 @@ func runScan(
 	}
 	started := time.Now()
 	result := application.Scan(scanCtx, app.ScanOptions{
-		Path:       path,
 		ConfigFile: flags.configFile,
 		Target:     flags.target,
 		Locale:     flags.locale,

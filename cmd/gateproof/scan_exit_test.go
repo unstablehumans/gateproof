@@ -9,6 +9,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/engine"
 	"github.com/unstablehumans/gateproof/internal/evaluator"
+	"github.com/unstablehumans/gateproof/internal/language"
 	"github.com/unstablehumans/gateproof/internal/report"
 )
 
@@ -113,3 +114,24 @@ func TestThresholdConfirmation(t *testing.T) {
 }
 
 func pointerTo(value float64) *float64 { return &value }
+
+func TestNoEvaluationsExitPrecedence(t *testing.T) {
+	for _, tc := range []struct {
+		decision      *language.Applicability
+		verdict       evaluator.Verdict
+		without, with int
+	}{
+		{nil, evaluator.VerdictError, 4, 4},
+		{&language.Applicability{Applicable: false}, evaluator.VerdictNotApplicable, 0, 1},
+	} {
+		result := engine.Result{State: domain.StateCompleted, Inventory: []engine.Selected{{Decision: tc.decision}}, Scenarios: []engine.ScenarioRun{{Verdict: tc.verdict}}}
+		built := report.Build(result, "id", time.Second)
+		if got := scanExitCode(result, built); got != tc.without {
+			t.Errorf("%v without threshold: %d", tc.verdict, got)
+		}
+		built.SetThreshold("0")
+		if got := scanExitCode(result, built); got != tc.with || built.Threshold.Reason != "no_results" {
+			t.Errorf("%v with threshold: %d %v", tc.verdict, got, built.Threshold)
+		}
+	}
+}

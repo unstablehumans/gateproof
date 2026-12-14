@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/unstablehumans/gateproof/internal/config"
@@ -28,46 +26,39 @@ func (e *GateError) Error() string {
 }
 func (e *GateError) Unwrap() error { return e.Err }
 
-// AuthorizeGates approves the exact commands of every declared gate: each
-// executable is resolved on the host and identical program and argument
-// vectors are approved once. A missing executable is an error naming the
-// gate. Target gates are approved too, because the engine selects the
-// target only during preparation.
+// AuthorizeGates resolves all gates in a caller-supplied configuration.
+// Scan uses only the gates bound to the selected target instead.
 func (a *App) AuthorizeGates(cfg *config.Config) ([]native.Command, error) {
-	commands := []native.Command{}
-	seen := map[string]struct{}{}
-	add := func(gateList []gates.Gate) error {
-		for _, gate := range gateList {
-			key := gate.Executable + "\x00" + strings.Join(gate.Arguments, "\x00")
-			if _, ok := seen[key]; ok {
-				continue
-			}
-			seen[key] = struct{}{}
-			path, err := native.Resolve(gate.Executable)
-			if err != nil {
-				return &GateError{gate.Name, filepath.Base(gate.Executable), err}
-			}
-			// Gate commands run as absolute host programs: a relative
-			// resolution would be denied by the policy during the baseline
-			// instead of failing here with the gate's name.
-			if !filepath.IsAbs(path) {
-				return &GateError{gate.Name, filepath.Base(gate.Executable), errors.New("relative program")}
-			}
-			commands = append(commands, native.Command{
-				Program:   gate.Executable,
-				Path:      path,
-				Arguments: slices.Clone(gate.Arguments),
-			})
-		}
-		return nil
-	}
-	if err := add(cfg.Gates); err != nil {
-		return nil, err
-	}
+	defs := slices.Clone(cfg.Gates)
 	for _, target := range cfg.Targets {
-		if err := add(target.Gates); err != nil {
-			return nil, err
+		defs = append(defs, target.Gates...)
+	}
+	return authorizeBound(defs)
+}
+
+func authorizeBound(defs []gates.Gate) ([]native.Command, error) {
+	commands := []native.Command{}
+	for _, gate := range defs {
+		if slices.ContainsFunc(commands, func(c native.Command) bool {
+			return c.Program == gate.Executable && slices.Equal(c.Arguments, gate.Arguments)
+		}) {
+			continue
 		}
+		path, err := native.Resolve(gate.Executable)
+		if err != nil {
+			return nil, &GateError{gate.Name, filepath.Base(gate.Executable), err}
+		}
+		// Gate commands run as absolute host programs: a relative
+		// resolution would be denied by the policy during the baseline
+		// instead of failing here with the gate's name.
+		if !filepath.IsAbs(path) {
+			return nil, &GateError{gate.Name, filepath.Base(gate.Executable), errors.New("relative program")}
+		}
+		commands = append(commands, native.Command{
+			Program:   gate.Executable,
+			Path:      path,
+			Arguments: slices.Clone(gate.Arguments),
+		})
 	}
 	return commands, nil
 }
@@ -79,7 +70,6 @@ func (a *App) AuthorizeGates(cfg *config.Config) ([]native.Command, error) {
 // outside the source; Warn receives the localized native-execution
 // warning.
 type ScanOptions struct {
-	Path       string
 	Selection  *config.Selection
 	Format     string
 	OnLocale   func(string)
@@ -97,10 +87,8 @@ func (a *App) Scan(ctx context.Context, opts ScanOptions, progress engine.Publis
 	if opts.Source == nil {
 		return engine.Result{State: domain.StateFailed, Err: errors.New("app: scan source is missing")}
 	}
-	goPath, err := native.Resolve("go")
-	if err != nil {
-		return engine.Result{State: domain.StateFailed, Err: fmt.Errorf("app: locate the Go toolchain: %w", err)}
-	}
+	// A missing tool must not mask configuration or target errors.
+	goPath, toolErr := native.Resolve("go")
 	assessment := engine.Assessment{
 		TargetID: opts.Target,
 		Project: &engine.Project{
@@ -116,7 +104,14 @@ func (a *App) Scan(ctx context.Context, opts ScanOptions, progress engine.Publis
 		Policy:   native.Policy{Trusted: true, Warn: opts.Warn},
 		onLocale: opts.OnLocale,
 		authorize: func(bound []gates.Gate) ([]native.Command, error) {
-			return a.AuthorizeGates(&config.Config{Gates: bound})
+			commands, err := authorizeBound(bound)
+			if err != nil {
+				return nil, err
+			}
+			if toolErr != nil {
+				return nil, fmt.Errorf("app: locate the Go toolchain: %w", toolErr)
+			}
+			return commands, nil
 		},
 	}, progress)
 }

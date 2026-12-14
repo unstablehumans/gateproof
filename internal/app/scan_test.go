@@ -146,6 +146,7 @@ func TestAuthorizeGatesNamesMissingExecutable(t *testing.T) {
 }
 
 func TestScanReportsMissingDefaultConfig(t *testing.T) {
+	t.Setenv("PATH", "")
 	application, err := app.New()
 	if err != nil {
 		t.Fatalf("New failed: %v", err)
@@ -158,5 +159,20 @@ func TestScanReportsMissingDefaultConfig(t *testing.T) {
 	var diagnostic *config.Diagnostic
 	if !errors.As(result.Err, &diagnostic) || diagnostic.Reason != "file" {
 		t.Errorf("error = %v, want a configuration file diagnostic", result.Err)
+	}
+}
+
+func TestApprovalPreservesEmptyArguments(t *testing.T) {
+	tool := toolOnPath(t)
+	a, err := app.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	commands, err := a.AuthorizeGates(&config.Config{Gates: []gates.Gate{
+		{Name: "no-args", Executable: tool},
+		{Name: "empty-arg", Executable: tool, Arguments: []string{""}},
+	}})
+	if err != nil || len(commands) != 2 {
+		t.Fatalf("expected two distinct approvals, got %d: %v", len(commands), err)
 	}
 }

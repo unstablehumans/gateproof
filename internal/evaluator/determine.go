@@ -3,11 +3,12 @@ package evaluator
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
+
 	"github.com/unstablehumans/gateproof/internal/catalog"
 	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/gates"
-	"slices"
-	"strings"
 )
 
 // GateRun is one gate's contribution to a scenario verdict: the gate

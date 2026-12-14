@@ -98,3 +98,15 @@ func TestSevereEscapes(t *testing.T) {
 		t.Fatal("incorrect high and critical population")
 	}
 }
+
+func TestInterruptionCausesSurviveProjection(t *testing.T) {
+	result := testResult()
+	result.State = domain.StateCancelled
+	result.Err = errors.Join(errors.New("private cancellation"), execution.ErrCleanup)
+	result.Baseline[0].Result.Err = context.DeadlineExceeded
+	result.Baseline[0].Result.TerminationReason = "execution"
+	r := report.Build(result, "id", time.Second)
+	if r.Err != "cancelled" || !r.CleanupFailed || !r.Baseline[0].TimedOut || r.Baseline[0].Termination != "timeout" {
+		t.Fatalf("lost interruption or cleanup cause: %v %v %v", r.Err, r.CleanupFailed, r.Baseline)
+	}
+}
