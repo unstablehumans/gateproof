@@ -34,13 +34,39 @@ All configured gates SHALL run on the unmodified baseline before any scenario mu
 - **WHEN** the assessment reaches the mutation phase
 - **THEN** every configured gate has already run on the baseline
 
+### Requirement: Bounded parallel scenario execution
+
+The engine SHALL execute selected applicable scenarios with a
+caller-supplied concurrency limit, starting scenarios in selection order
+and running at most that many at once. The default SHALL be sequential
+execution, and a limit below one SHALL behave as the default. The limit
+SHALL be a trusted host input and SHALL NOT be derivable from the captured
+project configuration. Recorded runs SHALL follow selection order
+regardless of completion order.
+
+#### Scenario: Default remains sequential
+- **WHEN** the caller supplies no concurrency limit
+- **THEN** scenarios execute one at a time and the recorded runs, events and report match the prior sequential behavior
+
+#### Scenario: Parallel execution preserves isolation
+- **WHEN** the limit is three and five applicable scenarios are selected
+- **THEN** at most three scenarios run at once, each in its own clean workspace, and all five runs are recorded in selection order
+
+#### Scenario: Results are independent of completion order
+- **WHEN** scenarios complete in an order different from selection order
+- **THEN** verdicts, metrics, the run list and report rows are identical to a sequential execution of the same population
+
+#### Scenario: Host-only limit
+- **WHEN** the host supplies a concurrency limit for a scan
+- **THEN** that limit governs scenario concurrency and the captured project's configuration cannot change it
+
 ### Requirement: Per-scenario isolation
 
 Each scenario SHALL start from a clean baseline state of the workspace, and files introduced by one scenario's mutation SHALL NOT be present when another scenario runs.
 
 #### Scenario: No leakage between scenarios
-- **WHEN** a scenario runs after a previous scenario on the same source
-- **THEN** the workspace contains no files introduced by the previous scenario's mutation
+- **WHEN** scenarios run concurrently or one runs after another on the same source
+- **THEN** each scenario's workspace contains no files introduced by any other scenario's mutation
 
 ### Requirement: Independent gate runs within a scenario
 
@@ -56,11 +82,15 @@ During a scenario, all configured gates SHALL run independently; an unsuccessful
 
 ### Requirement: Progress events
 
-The engine SHALL emit progress events for state changes, scenario starts and completions, and gate completions, consumable by interfaces without coupling them to engine internals.
+The engine SHALL emit progress events for state changes, scenario starts and completions, and gate completions, consumable by interfaces without coupling them to engine internals. Events SHALL be emitted one at a time, and a subscriber SHALL never be invoked concurrently with itself.
 
 #### Scenario: Scenario completion emits event
 - **WHEN** a scenario run completes
 - **THEN** subscribers receive a progress event identifying the scenario and its outcome
+
+#### Scenario: Serialized emission under concurrency
+- **WHEN** several scenarios run concurrently and each emits events
+- **THEN** every subscriber receives the events one at a time in a single total order, each event identifying its scenario
 
 ### Requirement: Bind one target to the captured project
 
@@ -129,6 +159,11 @@ The effective assessment deadline SHALL include acquisition, preparation and all
 #### Scenario: Assessment deadline during a scenario
 - **WHEN** the assessment deadline expires before the active gate's own timeout
 - **THEN** the active scenario and assessment end in TIMEOUT, previous results remain available and no further gates or scenarios start
+
+#### Scenario: Interruption with several scenarios in flight
+- **WHEN** the assessment is cancelled or expires while three scenarios are in flight and two more are not started
+- **THEN** each in-flight scenario records its own CANCELLED or TIMEOUT verdict with its partial results
+- **AND** no run, verdict or completion event exists for the unstarted scenarios and no new scenario is scheduled
 
 ### Requirement: Cleanup before terminal status
 The engine SHALL attempt cleanup of all acquired resources before emitting a terminal status. Failure to stop supervised processes or release owned storage SHALL halt new work, retain partial results and surface a cleanup error. Cancellation or assessment timeout SHALL preserve its primary cause. Otherwise a cleanup failure SHALL end the assessment in FAILED.
