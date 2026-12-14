@@ -195,9 +195,14 @@ during the baseline with `cannot parse gate output`.
 
 ## If the result differs {#retry}
 
-If the baseline fails, run the reviewed tool on the unchanged example
-and check its version, working directory and output. Fix the problem
-before retrying. A crash, an unrelated finding or a missing report
-cannot establish that the tool caught the defect.
+If the baseline fails, run the reviewed command on a **separate
+disposable copy** of the module. Check its version, working directory and
+output. Before retrying, make sure the gate's working directory contains
+no previous `leaks.json` or `findings.sarif`. Save any existing report
+outside the project or choose a new name in both the command arguments
+and `findings`. GateProof accepts only a fresh report.
+
+A crash, an unrelated finding or a missing report cannot establish
+that the tool caught the defect.
 
 [Check configuration fields](./configuration.md) · [Assessments and reports](./index.md)

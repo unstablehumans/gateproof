@@ -35,5 +35,8 @@ for (const dir of ['docs', 'i18n/ru/docusaurus-plugin-content-docs/current']) {
     assert.match(gates, /SECRET-001/);
     assert.match(gates, /QLT-001/);
     assert.match(gates, /gosec/);
+    const retry = gates.split('{#retry}')[1].replace(/\s+/g, ' ');
+    assert.match(retry, /separate disposable copy|отдельной временной копии/);
+    assert.match(retry, /leaks\.json.*findings\.sarif/);
   });
 }
