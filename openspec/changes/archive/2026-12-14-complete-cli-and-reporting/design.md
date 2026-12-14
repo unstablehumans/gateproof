@@ -2,7 +2,7 @@
 
 ## Context
 
-[04](../archive/2026-12-13-implement-first-assessment/design.md) deferred
+[04](../2026-12-13-implement-first-assessment/design.md) deferred
 authorization at gate binding, matrix rendering and saved reports. Today
 `runScan` and `App.Scan` both pre-read configuration before the engine loads
 it again. This cannot bind a remote default to one immutable tree.
@@ -100,7 +100,7 @@ Use one evaluator operation for each run with the target-anchored evidence
 spec, gate override and that gate's own baseline. Retain its decision and
 matched findings for aggregation and reporting. Preserve the distinction
 between ordinary process completion and declared success from
-[01 D7](../archive/2026-12-13-bootstrap-core-architecture/design.md).
+[01 D7](../2026-12-13-bootstrap-core-architecture/design.md).
 A parsed unrelated blocking exit supplies zero matches. Failures supply
 no usable findings. Keep BLOCKED before DETECTED, then MISSED only for
 credible absence across all gates. Preserve homogeneous timeout/error and
@@ -161,7 +161,7 @@ failed baseline, partial results and limitations in both locales. Pair
 available percentages with counts and distinguish unknown coverage from
 zero applicable. Identify missed severe entries separately from detections.
 
-The [Web compatibility notes](../../../api/README.md#report-compatibility)
+The [Web compatibility notes](../../../../api/README.md#report-compatibility)
 mark six additions provisional. Adopt their names and shapes for gate
 verdicts, attribution, both incomplete flags, categories and high/critical
 escapes. The Web schema pins version 1 and rejects extra properties.
