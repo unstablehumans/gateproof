@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { fromMarkdown } from 'mdast-util-from-markdown';
+
+const locales = {
+  en: {
+    path: 'docs',
+    trust: /trusted host/i,
+    native: /natively/,
+    setup: ['Set up project', 'Inspect project'],
+    target: ['Use my YAML', 'Clear target', 'Validate configuration'],
+    selection: ['Use configuration', 'Effective settings'],
+    launch: 'Launch assessment',
+    recovery: ['Check status', 'Cancel assessment', 'Open report'],
+  },
+  ru: {
+    path: 'i18n/ru/docusaurus-plugin-content-docs/current',
+    trust: /доверенн\S* хост/i,
+    native: /напрямую/,
+    setup: ['Настроить проект', 'Проверить проект'],
+    target: ['Свой YAML', 'Снять выбор', 'Проверить конфигурацию'],
+    selection: ['Из конфигурации', 'Итоговые настройки'],
+    launch: 'Запустить оценку',
+    recovery: ['Проверить состояние', 'Отменить оценку', 'Открыть отчёт'],
+  },
+};
+
+function guide(path) {
+  const source = readFileSync(path + '/assessment.md', 'utf8');
+  const [intro, ...sections] = source.split(/^## .+ \{#([\w-]+)\}$/m);
+  const result = { intro, sourceText: source };
+  for (let i = 0; i < sections.length; i += 2) {
+    result[sections[i]] = sections[i + 1].replace(/\s+/g, ' ');
+  }
+  return result;
+}
+
+function links(node) {
+  if (node.type === 'link') return [node.url];
+  return node.children?.flatMap(links) ?? [];
+}
+
+function includesAll(section, terms) {
+  for (const term of terms) assert.ok(section?.includes(term), 'Missing ' + term);
+}
+
+for (const [lang, labels] of Object.entries(locales)) {
+  test(`${lang}: choose a reviewed source and resolve the target before running`, () => {
+    const { intro, source, target, sourceText } = guide(labels.path);
+    assert.match(intro.replace(/\s+/g, ' '), labels.trust);
+    assert.match(intro, labels.native);
+    assert.doesNotMatch(intro, /gateproof scan/);
+    includesAll(intro, ['PATH', '"$lab/gateproof"']);
+    includesAll(source, ['.env', 'SHA-256', 'HTTPS', '--ref', '--trust-remote', ...labels.setup]);
+    includesAll(target, ['go.mod', '--target', '.gateproof.yaml', '--config', ...labels.target]);
+    includesAll(links(fromMarkdown(sourceText)), ['./quick-start.md', './quick-start.md#project', './cli.md#scan', './index.md']);
+  });
+
+  test(`${lang}: select a bounded workload and confirm completion or cancellation`, () => {
+    const { selection, run, stop } = guide(labels.path);
+    includesAll(selection, ['standard', 'extended', 'custom', '--profile', 'QLT-001', 'QLT-002',
+      '--include-category QLT', '--exclude-id QLT-003', ...labels.selection]);
+    includesAll(run, ['--parallel', '1–32', '1–8', 'stderr', 'stdout', 'BASELINE_FAILED', labels.launch]);
+    includesAll(stop, ['Ctrl+C', '130', 'CANCELLED', 'COMPLETED', ...labels.recovery]);
+  });
+}

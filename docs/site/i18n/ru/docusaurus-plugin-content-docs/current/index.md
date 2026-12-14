@@ -11,8 +11,6 @@ GateProof вносит известные дефекты в копию прое�
 [Быстрый старт](./quick-start.md) — запустите оценку локально и узнайте,
 как одна правка поможет `go vet` найти дефект.
 
-Ссылки для CLI и Web ниже ведут в README на английском языке в ветке `main`.
-
 ## Запустить оценку {#assess}
 
 > **Перед запуском** проверьте проект и команды. Команды выполняются напрямую
@@ -20,12 +18,12 @@ GateProof вносит известные дефекты в копию прое�
 > оценку на доверенном хосте без доступа к конфиденциальным данным и
 > рабочей инфраструктуре.
 
-- **CLI** — [Соберите GateProof](https://github.com/unstablehumans/gateproof/blob/main/README.md#build-and-inspect) и [запустите оценку из корня проекта](https://github.com/unstablehumans/gateproof/blob/main/README.md#run-from-the-project-root).
-- **Web** — [Запустите оценку разрешённого Git-репозитория](https://github.com/unstablehumans/gateproof/blob/main/README.md#trusted-web-assessment) на доверенном сервере GateProof.
+- [Запустите оценку](./assessment.md) локального проекта в CLI или Git-репозитория в CLI и Web. Выберите модуль и сценарии, проследите за ходом оценки или остановите её.
+- [Откройте справочник CLI](./cli.md), чтобы найти команду, уточнить аргументы и проверить ограничения.
 
 ## Открыть сохранённый отчёт {#report}
 
-Откройте JSON-файл GateProof, чтобы посмотреть результаты без повторного запуска оценки.
+Откройте JSON-файл GateProof, чтобы посмотреть результаты без повторного запуска оценки. Обе ссылки ведут в README на английском языке в ветке `main`.
 
 - **CLI** — [Откройте отчёт командой `gateproof report`](https://github.com/unstablehumans/gateproof/blob/main/README.md#run-from-the-project-root). Пропустите команды `scan` в этом разделе.
 - **Web** — На главной странице выберите [Открыть JSON-отчёт](https://github.com/unstablehumans/gateproof/blob/main/README.md#open-a-saved-json-report-in-web). Браузер читает файл локально и не отправляет его на сервер.

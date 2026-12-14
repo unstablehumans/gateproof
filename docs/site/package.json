@@ -6,6 +6,7 @@
     "dev": "docusaurus start --host 127.0.0.1 --no-open",
     "test": "node --test scripts/*.test.mjs",
     "examples": "node scripts/examples.mjs",
+    "cli": "node scripts/cli.mjs",
     "quick-start": "node scripts/quick-start.mjs",
     "parity": "node scripts/parity.mjs",
     "build": "pnpm parity && docusaurus build && pagefind --site build && node scripts/segments.mjs",

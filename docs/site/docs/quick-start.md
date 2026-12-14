@@ -129,4 +129,6 @@ the command succeeds, then repeat `scan`.
 **Clean up.** Leave the project directory. You can delete the temporary
 directory named by `$lab` after checking its path and contents.
 
+[Choose a project and scenarios for your next assessment](./assessment.md)
+
 [Back to assessments and reports](./index.md)

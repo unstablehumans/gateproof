@@ -16,12 +16,15 @@ function readPage(file) {
 }
 
 for (const { lang, root, title, trust, native } of pages) {
-  test(`${lang}: the index leads to the quick start before the external README and back`, () => {
+  test(`${lang}: the index leads to the quick start and links to the next task`, () => {
     const index = readPage(root + '/index.md');
     const link = index[1].children.find(node => node.url === './quick-start.md');
     assert.ok(link, 'Missing quick start link after the introduction');
     assert.ok(toString(link).startsWith(title));
-    assert.match(toString(index[2]), /README/);
+    for (const url of ['./assessment.md', './cli.md']) {
+      assert.ok(readFileSync(root + '/index.md', 'utf8').includes('(' + url + ')'), url);
+    }
+    assert.ok(readFileSync(root + '/quick-start.md', 'utf8').includes('(./assessment.md)'));
     const end = readPage(root + '/quick-start.md').at(-1);
     assert.ok(end.children.some(node => node.url === './index.md' && toString(node).trim()));
   });

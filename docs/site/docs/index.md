@@ -11,20 +11,18 @@ which defects your quality gates catch and which they miss.
 [Quick start](./quick-start.md) — Try a local assessment and see how a
 small change helps `go vet` catch a defect.
 
-The CLI and Web links below open the English README on the `main` branch.
-
 ## Run an assessment {#assess}
 
 > **Before you start**, review the project and its commands. Commands run
 > natively with the host account’s permissions. Use a trusted host without
 > access to sensitive data or systems.
 
-- **CLI** — [Build GateProof](https://github.com/unstablehumans/gateproof/blob/main/README.md#build-and-inspect) and [run an assessment from the project root](https://github.com/unstablehumans/gateproof/blob/main/README.md#run-from-the-project-root).
-- **Web** — [Assess an approved Git repository](https://github.com/unstablehumans/gateproof/blob/main/README.md#trusted-web-assessment) on a trusted GateProof server.
+- [Run an assessment](./assessment.md) on a local project in the CLI or a Git repository in the CLI or Web. Choose a module and scenarios, follow progress or stop the run.
+- [Look up a CLI command](./cli.md) to check its arguments, defaults and limits.
 
 ## Read a saved report {#report}
 
-Open a GateProof JSON file to review the results without running another assessment.
+Open a GateProof JSON file to review the results without running another assessment. Both links open the English README on `main`.
 
 - **CLI** — [Read the report with `gateproof report`](https://github.com/unstablehumans/gateproof/blob/main/README.md#run-from-the-project-root). Skip the `scan` commands in that section.
 - **Web** — Choose [Open JSON report](https://github.com/unstablehumans/gateproof/blob/main/README.md#open-a-saved-json-report-in-web) on the home page. Your browser reads the file locally without uploading it.

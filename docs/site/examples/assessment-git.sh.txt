@@ -1,0 +1,2 @@
+gateproof scan https://code.example/project.git \
+  --ref main --trust-remote
