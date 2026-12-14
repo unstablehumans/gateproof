@@ -1,0 +1,210 @@
+# Spec Delta
+
+## Purpose
+
+Let users start one reviewed Online Assessment, follow it across interruptions
+and open retained results during the owning session.
+
+## ADDED Requirements
+
+### Requirement: Acknowledge native execution before launch
+
+Online Assessment SHALL require explicit acknowledgment for the current
+complete review and a separate launch action. It SHALL warn that gates run
+directly under the host account without container isolation, can access
+that account's resources and require trusted projects and environments
+without production access. It SHALL submit only the exact reviewed request
+with acknowledgment and prevent duplicate submissions.
+
+#### Scenario: Confirm a review
+- **WHEN** validation confirms an explicitly chosen target, gates, scenarios and a prospective ID
+- **THEN** the warning and initially unchecked acknowledgment appear beside the review
+- **AND** neither validation nor acknowledgment starts a run and launch is unavailable without acknowledgment
+
+#### Scenario: Invalidate consent
+- **WHEN** the review is invalidated, replaced or repeated, even with identical inputs
+- **THEN** prior consent cannot be used and any fresh review requires fresh acknowledgment
+- **AND** discovery, incomplete or conflicting reviews and pending setup operations cannot launch
+
+#### Scenario: Submit once
+- **WHEN** the user launches an acknowledged review and repeats the action while it is pending
+- **THEN** one request carries the bound ID, catalog version, native acknowledgment and reviewed URL, SHA, target and configuration
+- **AND** repository references, explicit YAML including line endings, and presence and content of selection overrides are preserved without sending the ref or revalidating
+
+### Requirement: Resolve launch outcomes
+
+The UI SHALL distinguish acceptance, definitive rejection and uncertain
+delivery. It SHALL check status by the original ID after uncertain delivery
+and SHALL never automatically repeat launch. A retry SHALL require an
+explicit action and the same reviewed request and ID in the live session.
+
+#### Scenario: Launch accepted or replayed
+- **WHEN** launch returns an accepted or existing assessment snapshot
+- **THEN** the UI follows that assessment and discards the launch payload
+- **AND** no new review, ID or assessment is requested
+
+#### Scenario: Temporary refusal
+- **WHEN** launch returns QUEUE_FULL or SERVICE_UNAVAILABLE
+- **THEN** distinct localized feedback offers an explicit identical retry
+- **AND** no progress, automatic submission or subscription follows the refusal
+
+#### Scenario: Invalid or obsolete request
+- **WHEN** launch rejects the request, policy, configuration, selection, language, target or acknowledgment, reports STALE_SETUP or cannot find the binding
+- **THEN** the user sees safe guidance for the cause and can return to setup
+- **AND** the rejected binding cannot launch again and stale setup requires inspection and review again
+
+#### Scenario: Lost response after acceptance
+- **WHEN** launch loses its response or receives an unusable success response and status finds the run
+- **THEN** the UI recovers the actual state and offers the same actions as after normal acceptance without another launch
+
+#### Scenario: Acceptance still unknown
+- **WHEN** the status check following uncertain delivery returns 404 or fails temporarily
+- **THEN** the UI explains that the run might still start and offers another status check
+- **AND** only an explicit identical retry is possible while the original request is still in memory
+
+### Requirement: Present assessment progress and masked output
+
+The UI SHALL show the assessment ID, fixed access deadline with time zone,
+canonical state, completed and total scenario counts, current scenario
+and gate when supplied, separate baseline results and bounded service-masked
+log summaries. It SHALL preserve supplied facts without evaluating gates,
+inferring detection, predicting completion or fabricating missing data.
+
+#### Scenario: Follow an active run
+- **WHEN** the service advances through QUEUED, PREPARING, BASELINE, RUNNING and FINALIZING
+- **THEN** the stage and counts track the run, current work clears when absent and zero totals produce no invented rate
+- **AND** an empty baseline is distinguishable from a successful baseline
+
+#### Scenario: Baseline fails
+- **WHEN** status confirms BASELINE_FAILED with failed baseline gates and no completed scenarios
+- **THEN** the UI explains why scenarios did not run and shows baseline names, success, blocking, exit codes and supplied timeout flags separately
+- **AND** no mutation outcome or detection claim appears even without a retained report
+
+#### Scenario: Bounded log tail
+- **WHEN** log summaries arrive during execution or a recovered snapshot replaces the tail
+- **THEN** the user sees at most the latest 100 summaries in order, with levels and explicit empty or truncated states as applicable
+- **AND** replay does not duplicate entries and multiline or over-512-character messages cannot enter the display
+
+### Requirement: Recover live progress
+
+The UI SHALL follow one active assessment from the authoritative status
+sequence over the same-origin event stream. It SHALL ignore duplicates,
+discard invalid updates and read fresh status before resuming after loss
+of continuity. It SHALL bound automatic recovery, expose connection
+failures and stop streaming at termination or access loss.
+
+#### Scenario: Events between status and subscription
+- **WHEN** the snapshot ends at sequence 8 and replay delivers 9 before live event 10 with a duplicate 9
+- **THEN** the UI accounts for both new updates once and never regresses to an older snapshot
+
+#### Scenario: Stream interrupted
+- **WHEN** the stream disconnects, resets, skips a sequence or supplies malformed data, a mismatched event ID or a foreign assessment
+- **THEN** the UI closes it, indicates recovery and checks status for the current assessment
+- **AND** only a valid active snapshot allows resubscription after its sequence
+
+#### Scenario: Repeated failure
+- **WHEN** status is temporarily unavailable, inconsistent or invalid, or the stream repeatedly fails to make progress
+- **THEN** the UI stops automatic attempts within a finite bound and offers an explicit status retry
+- **AND** stale information cannot appear live or authorize a report transition
+
+#### Scenario: Status lags a notification
+- **WHEN** a status read requested after event 9 still returns sequence 8
+- **THEN** the UI treats it as inconsistent and offers manual recovery without a loop of status requests
+
+#### Scenario: Access lost on repeated disconnect
+- **WHEN** the stream fails again without progress and a fresh status check returns 401 or 404 for the previously visible run
+- **THEN** the UI clears the run and stops tracking, even when no automatic reconnect remains
+- **AND** the user sees the corresponding session or missing assessment message
+
+#### Scenario: Terminal notification
+- **WHEN** a terminal event arrives
+- **THEN** the UI closes the stream and requests final status before announcing an outcome or enabling a report
+- **AND** late events and older reads cannot change a confirmed terminal snapshot
+
+### Requirement: Request cancellation without assuming the outcome
+
+The UI SHALL offer cancellation for an active assessment, suppress duplicate
+requests while pending and continue tracking the actual state. It SHALL
+never infer cancellation from a request, a disconnect or leaving the page.
+
+#### Scenario: Cancellation accepted
+- **WHEN** the user requests cancellation repeatedly and the service returns an active snapshot
+- **THEN** only one cancellation request is sent while awaiting confirmation and progress remains visible
+- **AND** only a confirmed CANCELLED state is presented as cancellation
+
+#### Scenario: Completion wins
+- **WHEN** finalization finishes first or cancellation returns an already terminal snapshot
+- **THEN** the actual terminal outcome and report availability prevail and cancellation is no longer offered
+
+#### Scenario: Cancellation fails
+- **WHEN** cancellation is refused or its response is lost without loss of access
+- **THEN** safe feedback distinguishes the failure from termination and the UI checks status without repeating cancellation
+- **AND** an active run remains observable and the user can explicitly retry cancellation
+
+### Requirement: Recover only within the owning session
+
+A valid execution location SHALL support refresh by ID in Online Assessment
+without bootstrapping a session or replaying a mutation. The UI SHALL
+respect the fixed expiry, isolate runs and clear protected data when access
+ends. It SHALL keep only the ID in the execution path and persist no
+assessment data in application storage or history state.
+
+#### Scenario: Open or reload a run
+- **WHEN** the user opens a valid execution link, refreshes after submitting launch or returns through history
+- **THEN** the UI reads the existing session and owned status, resumes active progress or shows the terminal result
+- **AND** no draft, consent, retry payload or cached protected display is restored
+
+#### Scenario: Invalid location
+- **WHEN** a malformed execution location is opened
+- **THEN** the shell returns Home without requests or echoing the input
+
+#### Scenario: Foreign or missing run
+- **WHEN** a valid ID with no local launch attempt returns 404
+- **THEN** the same safe missing state appears for foreign and unknown assessments without automatic recovery or demo fallback
+
+#### Scenario: Access ends
+- **WHEN** the deadline passes even in a hidden tab or a current protected call returns HTTP 401 even with an unreadable body
+- **THEN** the UI removes protected data and actions, closes streams, stops pending work and explains access loss
+- **AND** no late completion, automatic retry or session replacement restores access
+
+#### Scenario: Change context
+- **WHEN** the user leaves execution, hides the page for history restoration or switches to another assessment
+- **THEN** obsolete operations and subscriptions stop and protected content cannot reappear from browser cache
+- **AND** delayed responses including 401 and stream callbacks cannot affect the new context or start further work
+
+#### Scenario: Untrusted content
+- **WHEN** service labels or masked summaries contain markup or an error contains a synthetic private value
+- **THEN** valid labels and summaries appear literally without new elements or requests and errors reveal no input, raw output, body or exception
+- **AND** no credentials, setup, logs or results are copied into addresses, history state, storage, console or telemetry
+
+### Requirement: Open retained results
+
+The UI SHALL distinguish COMPLETED, BASELINE_FAILED, FAILED, CANCELLED
+and TIMEOUT and use confirmed report availability independently of the
+outcome. It SHALL offer the existing protected Report within Online
+Assessment only for retained results, preserving session enforcement.
+
+#### Scenario: Full or partial report
+- **WHEN** a completed or interrupted run has an available report and the user opens it
+- **THEN** the existing report for the same ID performs its authorized reads and preserves supplied completeness and download rules
+
+#### Scenario: Pending or unavailable report
+- **WHEN** a report is pending during execution or unavailable at termination
+- **THEN** the corresponding explanation appears without a report request, link or invented results
+- **AND** terminal progress and recorded baseline facts remain readable until departure or access loss
+
+### Requirement: Accessible bilingual execution
+
+The UI SHALL support keyboard operation, visible focus, accessible names,
+non-color status cues and localized announcements in EN/RU and both themes.
+It SHALL preserve technical values and remain usable from 320 CSS pixels
+without clipping, overlap or horizontal page scrolling.
+
+#### Scenario: Operate by keyboard
+- **WHEN** a keyboard user acknowledges, launches, recovers, requests cancellation or opens a report
+- **THEN** controls and feedback are reachable and identifiable and stage changes are announced without moving focus for each event or reading every log line
+
+#### Scenario: Change preferences during execution
+- **WHEN** the user changes language or theme with long technical values at 320 CSS pixels
+- **THEN** labels and guidance update in place with focus on the preference control
+- **AND** the action preserves consent or live progress as applicable without repeating requests or restarting the subscription
