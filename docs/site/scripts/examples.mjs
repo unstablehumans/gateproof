@@ -13,7 +13,7 @@ function* blocks(node, page) {
   if (node.type === 'html') {
     const at = page + ':' + node.position.start.line;
     if (/<pre\b/i.test(node.value)) throw new Error(at + ': use fenced examples instead of raw pre');
-    if (/^\s*(?:```|~~~)/m.test(node.value)) {
+    if (/```|~~~/.test(node.value)) {
       throw new Error(at + ': separate examples from HTML or JSX with blank lines');
     }
   }

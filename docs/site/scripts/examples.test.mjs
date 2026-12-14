@@ -57,6 +57,7 @@ test('checks a fenced example separated from details tags', (t) => {
 
 for (const [name, page, diagnostic] of [
   ['fence hidden in HTML', '<details>\n<summary>Info</summary>\n~~~yaml\nkey: [synthetic_value\n~~~\n</details>', /blank lines/],
+  ['quoted fence hidden in HTML', '<details>\n> ~~~yaml\n> name: [synthetic_value\n> ~~~\n</details>', /blank lines/],
   ['raw code block', '<pre>synthetic_value</pre>', /fenced/],
   ['indented code', '    synthetic_value', /example=name/],
   ['missing marker', first.replace(' example=reader', ''), /example=name/],
