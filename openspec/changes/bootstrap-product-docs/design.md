@@ -33,8 +33,10 @@ learn about their gates, then offer two routes through the material.
   natively and require a reviewed project and a trusted host without
   sensitive access. Distinguish the local CLI path from a trusted Web
   assessment. Point to the build and run sections of the README.
-- **Read a saved report.** Point to opening a saved JSON report in Web
-  without launching another assessment. Make the expected outcome clear.
+- **Read a saved report.** Name the CLI `gateproof report` command
+  next to the link to the README run section so readers can skip `scan`.
+  Pair it with the Web option to open a local JSON file. Explain that
+  both paths show existing results without running another assessment.
 
 Name the destination and its language before readers leave the site.
 Use links to the repository README on `main` with stable section anchors.

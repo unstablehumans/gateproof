@@ -12,13 +12,13 @@
 - [ ] 2.2 Validate document IDs, relative routes, shared section targets, titles, bodies and site-owned UI messages before translation fallback. Report the affected locale and item.
 - [ ] 2.3 Add failing integration fixtures for a duplicate route, broken local page, fragment, asset, language link and renamed README heading. Keep fixtures out of production.
 - [ ] 2.4 Enforce strict build checks and verify generated destinations and linked README sections offline. Test a non-root pair and confirm failures identify the cause.
-- [ ] 2.5 Add reader checks for the two entry tasks, warning order and link labels. Write concise paired pages pointing to the existing run and saved-report instructions.
+- [ ] 2.5 Add reader checks for CLI and Web under each task, the explicit `gateproof report` label, warning order and link labels. Write concise paired pages pointing to the existing run and saved-report instructions.
 
 ## 3. Verify reading and discovery
 
 - [ ] 3.1 Add failing browser checks for current location, skip link, visible heading targets, reciprocal language changes, localized names, theme and keyboard focus recovery.
 - [ ] 3.2 Implement responsive navigation, article typography and light and dark controls. Check the same topic after language changes and reloads.
-- [ ] 3.3 Test Latin and Cyrillic searches, keyboard result selection, locale changes, empty results and retry, literal markup-like input, index failure and continued navigation before implementing search.
+- [ ] 3.3 Test Latin and Cyrillic searches, keyboard result selection, `JSON` before and after locale changes, empty results and retry, literal markup-like input, index failure, live feedback without focus loss and continued navigation before implementing search.
 - [ ] 3.4 Index only published articles with Pagefind after the build. Verify localized results and errors with external requests blocked and fail tests on attempted query disclosure.
 
 ## 4. Run independent verification

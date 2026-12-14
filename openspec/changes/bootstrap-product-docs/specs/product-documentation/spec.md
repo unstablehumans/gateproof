@@ -37,7 +37,7 @@ an existing report and label the language of linked external guidance.
 
 #### Scenario: Inspect existing results
 - **WHEN** a reader already has a saved JSON report
-- **THEN** they can find how to open it in Web without starting an assessment
+- **THEN** they can identify `gateproof report` for CLI and local file opening for Web and reach instructions for both without starting an assessment
 - **AND** navigation offers no unfinished destinations
 
 ### Requirement: Linked English and Russian pages
@@ -75,12 +75,13 @@ Light and dark themes SHALL provide at least 4.5:1 text contrast and
 
 Search SHALL find article content in the active language using only site
 assets. It SHALL keep queries local and treat them as text. Readers SHALL
-be able to recover from a failed or empty search.
+be able to recover from a failed or empty search. Both states SHALL be
+announced to assistive technology without taking focus from the input.
 
 #### Scenario: Find a topic
 - **WHEN** a reader searches for an English term in English or a Cyrillic term in Russian
 - **THEN** only matching articles in the active language appear and a keyboard selection opens the correct destination
-- **AND** searching again after a language change uses the new language
+- **AND** repeating the shared term `JSON` after a language change yields results only in the new language
 
 #### Scenario: No match
 - **WHEN** a query has no matches
