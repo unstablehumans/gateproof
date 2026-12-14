@@ -34,11 +34,11 @@ reach the protected report. W08 connects these steps inside the Web UI.
 
 ## Impact
 
-- [Phase 4A integration](../../../docs/product/implementation-roadmap.md#integration)
+- [Phase 4A integration](../../../../docs/product/implementation-roadmap.md#integration)
   follows archived W05c (#48) and W07c (#66). W06 is also archived.
   The planning PR contains only OpenSpec artifacts. Implementation needs
   approval and merge of this plan first and a separate PR.
-- [MVP v1.1](../../../docs/product/gateproof-mvp-requirements.md)
+- [MVP v1.1](../../../../docs/product/gateproof-mvp-requirements.md)
   §§2, 8–11, 13, 16–18, 21, 23 and 25 cover execution, shared results,
   trusted environments, privacy, accessibility and verification.
 - W08 owns the setup handoff, execution UI, its routes and messages,
