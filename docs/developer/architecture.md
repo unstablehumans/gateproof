@@ -453,9 +453,9 @@ addition to its private per-invocation `HOME`, `TMPDIR` and
 `XDG_CACHE_HOME`; for Go they are the caller-resolved `GOMODCACHE`
 and `GOCACHE` plus `GOPROXY=off`, `GOTOOLCHAIN=auto`, `GOENV=off` and
 `GOWORK=off`. Nothing else is inherited. Gates therefore run offline
-against dependency resolution. If a cache location is not configured,
-no gate environment is supplied and gates behave as before. Internal
-operations never receive it.
+against dependency resolution. If either cache location is not
+configured, no gate environment is supplied and gates behave as
+before. Internal operations never receive it.
 
 The adapter receives only the declared stream in its original channel,
 or both channels for `both`. A `{file: report.json}` source under
@@ -481,9 +481,10 @@ trusted. Commands run under the host account without container isolation
 and can access resources available to that account. Use a host without
 sensitive access. Project input cannot grant execution permission.
 
-Each invocation uses a fresh home, cache and temporary directory, a fixed
-locale and a search path limited to the approved tool directory. The
-executor supplies no inherited input, credentials or extra handles.
+Each invocation uses a fresh private home, cache directory and
+temporary directory, a fixed locale and a search path limited to the
+approved tool directory. The executor supplies no inherited input,
+credentials or extra handles.
 Gate commands additionally receive the gate environment that only the
 trusted host composition supplies, set once per assessment; nothing
 else is inherited from the parent environment. Internal operations
@@ -494,11 +495,11 @@ retain tool streams. Operational errors exclude arguments, environment
 values and raw tool output.
 
 A gate request still carries no environment: one that supplies `Env`
-is denied before a process starts. Reserved keys (`PATH`, `HOME`,
-`TMPDIR`, `XDG_CACHE_HOME`, `LANG`, `LC_ALL`), empty names and names
-containing `=` or NUL are denied with `ErrDenied` before a process
-starts. The strict configuration parser leaves the project no way to
-declare environment values for a gate.
+is denied before a process starts. The gate environment rejects
+reserved keys (`PATH`, `HOME`, `TMPDIR`, `XDG_CACHE_HOME`, `LANG`,
+`LC_ALL`), empty names and names containing `=` or NUL with
+`ErrDenied` before a process starts. The strict configuration parser
+leaves the project no way to declare environment values for a gate.
 
 On Linux and macOS a new process group owns each command. The supervisor
 stops remaining members even on a normal leader exit, waits for the

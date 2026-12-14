@@ -13,6 +13,9 @@ Gates run offline against the caller's Go module and build caches, so
 the first assessment of a project needs network access for dependency
 resolution. A gate that downloads tools during its own run, such as
 `go run pkg@version`, is unsupported; use natively installed tools.
+Gates run with Go workspace mode disabled, so a repository that relies
+on a `go.work` file for its gates (for example a root `go test ./...`
+in a workspace without a root `go.mod`) is not supported yet.
 
 ## Build and inspect
 
