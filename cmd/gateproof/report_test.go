@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -52,4 +53,65 @@ gates:
 	if got := runCLI(t, 0, "report", path, "--format=json", "--locale=en"); got != raw.String() {
 		t.Fatal("JSON replay changed stored results")
 	}
+}
+
+func TestReplayExplicitZeroFields(t *testing.T) {
+	data, err := os.ReadFile("../../internal/report/testdata/saved/v2-completed.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := strings.NewReplacer(
+		`"schema_version": 2`, `"schema_version": 2, "cleanup_failed":false`,
+		`"exit_code": 1`, `"exit_code": 1, "timed_out":false`,
+		`"defect_present": true`, `"defect_present": true, "issues":[]`,
+		`"weak hash"`, `"<example>\u001b[0m\n"`,
+	).Replace(string(data))
+	requireText(t, input, `"cleanup_failed":false`, `"timed_out":false`, `"issues":[]`, "<example>")
+	output := runCLI(t, 0, "report", replayFile(t, []byte(input)), "--format=json")
+	if strings.ContainsAny(output, "<\x1b\n") {
+		t.Fatal("unescaped report output")
+	}
+	parse := func(text string) any {
+		var doc any
+		decoder := json.NewDecoder(strings.NewReader(text))
+		decoder.UseNumber()
+		if err := decoder.Decode(&doc); err != nil {
+			t.Fatal(err)
+		}
+		return doc
+	}
+	if !reflect.DeepEqual(parse(input), parse(output)) {
+		t.Fatal("report dropped explicitly supplied JSON fields")
+	}
+}
+
+func TestReplayMissingBlockedEvidence(t *testing.T) {
+	data, err := os.ReadFile("../../internal/report/testdata/saved/v2-completed.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	row := doc["scenarios"].([]any)[0].(map[string]any)
+	row["evidence"] = []any{}
+	bad, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runCLI(t, 2, "report", replayFile(t, bad), "--format=json")
+}
+
+func replayFile(t *testing.T, data []byte) string {
+	t.Helper()
+	dir, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = dir.Close() }()
+	if err := dir.WriteFile("saved.json", data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(dir.Name(), "saved.json")
 }

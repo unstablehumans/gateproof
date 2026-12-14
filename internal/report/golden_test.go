@@ -60,7 +60,7 @@ func TestSchemaTwoDocuments(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			want, err := os.ReadFile(file)
+			want, err := os.ReadFile(filepath.Clean(file))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -68,7 +68,7 @@ func TestSchemaTwoDocuments(t *testing.T) {
 				t.Errorf("public schema differs from %s", file)
 			}
 			got, err := report.ReadFile(file)
-			if err != nil || !reflect.DeepEqual(got, r) {
+			if err != nil || !reflect.DeepEqual(got.Report, r) {
 				t.Fatalf("saved report did not round-trip: %v", err)
 			}
 		})

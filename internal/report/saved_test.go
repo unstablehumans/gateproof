@@ -19,11 +19,15 @@ import (
 
 func savedFile(t *testing.T, data string) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "saved.json")
-	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+	dir, err := os.OpenRoot(t.TempDir())
+	if err != nil {
 		t.Fatal(err)
 	}
-	return path
+	defer func() { _ = dir.Close() }()
+	if err := dir.WriteFile("saved.json", []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(dir.Name(), "saved.json")
 }
 
 func TestReadFileLegacy(t *testing.T) {
@@ -39,7 +43,7 @@ func TestReadFileLegacy(t *testing.T) {
 		t.Fatal("legacy results or public facts changed")
 	}
 	var out strings.Builder
-	if err := report.WriteJSON(&out, r); err != nil {
+	if err := r.WriteJSON(&out); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String()+r.Terminal(nil, "en")+r.Terminal(nil, "ru"), "private-marker") {
@@ -76,7 +80,7 @@ func TestReadFileCurrent(t *testing.T) {
 				t.Fatal(err)
 			}
 			back, err := report.ReadFile(savedFile(t, out.String()))
-			if err != nil || !reflect.DeepEqual(r, back) {
+			if err != nil || !reflect.DeepEqual(r, back.Report) {
 				t.Fatalf("report differs: %v", err)
 			}
 		})
@@ -228,5 +232,68 @@ func TestWriteJSONOutputFailure(t *testing.T) {
 	}
 	if err := report.WriteJSON(pw, currentReport()); err == nil {
 		t.Error("lost write failure")
+	}
+}
+
+func TestReadFileRejectsInvalidLegacy(t *testing.T) {
+	data, err := os.ReadFile("testdata/saved/v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, from, to string }{
+		{"missing count", `"detected": 1,`, ``},
+		{"missing gate flag", `"blocking": false,`, ``},
+		{"missing verdict", `"verdict": "DETECTED",`, ``},
+		{"v2 report", `"schema_version": 1,`, `"schema_version": 1, "incomplete":false,`},
+		{"v2 gate", `"findings": 1`, `"findings":1,"verdict":"DETECTED"`},
+		{"v2 finding", `"line": 7,`, `"line": 7, "gate_name":"check",`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			invalid := strings.Replace(string(data), tc.from, tc.to, 1)
+			if invalid == string(data) || !json.Valid([]byte(invalid)) {
+				t.Fatal("stale test case")
+			}
+			if _, err := report.ReadFile(savedFile(t, invalid)); err == nil {
+				t.Fatal("accepted invalid v1 report")
+			}
+		})
+	}
+}
+
+func TestReadFileGateEvidenceCounts(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		findings, matched int
+		valid             bool
+	}{
+		{"missing evidence", 1, 0, false},
+		{"no findings", 0, 1, false},
+		{"too many matches", 1, 2, false},
+		{"unrelated finding allowed", 2, 1, true},
+		{"all matched", 2, 2, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := currentReport()
+			s := &r.Scenarios[0]
+			// A second positive gate cannot borrow evidence from the first.
+			def := r.Selection.Gates[0]
+			def.Name = "second"
+			r.Selection.Gates = append(r.Selection.Gates, def)
+			g := s.Gates[0]
+			g.Name, g.Verdict, g.Findings = "second", evaluator.VerdictDetected, tc.findings
+			s.Gates = append(s.Gates, g)
+			f := s.Evidence[0]
+			f.GateName = "second"
+			for range tc.matched {
+				s.Evidence = append(s.Evidence, f)
+			}
+			data, err := json.Marshal(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := report.ReadFile(savedFile(t, string(data))); (err == nil) != tc.valid {
+				t.Fatalf("accepted = %v, want %v", err == nil, tc.valid)
+			}
+		})
 	}
 }

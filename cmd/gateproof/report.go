@@ -30,7 +30,10 @@ func newReportCommand(t *i18n.Translator) *cobra.Command {
 			}
 			locale = i18n.ResolveLocale(locale, saved.Selection.Locale)
 			setOutputLocale(cmd.OutOrStdout(), locale)
-			return renderReport(cmd.OutOrStdout(), saved, t, locale, format)
+			if format == "json" {
+				return saved.WriteJSON(cmd.OutOrStdout())
+			}
+			return renderReport(cmd.OutOrStdout(), saved.Report, t, locale, format)
 		},
 	}
 	cmd.Flags().StringVar(&format, "format", "terminal", t.Message(i18n.DefaultLocale, "cli.flag.format"))

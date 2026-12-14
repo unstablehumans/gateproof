@@ -20,48 +20,74 @@ const maxReportBytes = 64 << 20
 
 var errSaved = errors.New("report: cannot read saved report")
 
+// SavedReport is a read-only snapshot. For schema 2 we keep the validated
+// document alongside the typed view to distinguish absent optional fields
+// from explicit false, empty strings, zeroes and empty arrays.
+type SavedReport struct {
+	Report
+	document json.RawMessage
+}
+
 // ReadFile validates a single, bounded local document. Neither filesystem
 // nor JSON errors may disclose supplied paths, keys or content.
-func ReadFile(path string) (Report, error) {
+func ReadFile(path string) (SavedReport, error) {
 	path = filepath.Clean(path)
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxReportBytes {
-		return Report{}, errSaved
+		return SavedReport{}, errSaved
 	}
-	f, err := os.Open(path)
+	return readSaved(path, info)
+}
+
+func readSaved(path string, info os.FileInfo) (SavedReport, error) {
+	f, err := os.OpenFile(filepath.Clean(path), os.O_RDONLY|savedOpenFlags, 0)
 	if err != nil {
-		return Report{}, errSaved
+		return SavedReport{}, errSaved
 	}
 	defer func() { _ = f.Close() }()
 	opened, err := f.Stat()
-	if err != nil || !os.SameFile(info, opened) {
-		return Report{}, errSaved
+	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
+		return SavedReport{}, errSaved
 	}
 	var buf bytes.Buffer
 	buf.Grow(int(info.Size()) + bytes.MinRead)
 	if _, err := buf.ReadFrom(io.LimitReader(f, maxReportBytes+1)); err != nil || buf.Len() > maxReportBytes {
-		return Report{}, errSaved
+		return SavedReport{}, errSaved
 	}
 	var header struct {
 		Version int `json:"schema_version"`
 	}
 	data := bytes.Trim(buf.Bytes(), " \r\n\t")
 	if !utf8.Valid(data) || json.Unmarshal(data, &header) != nil || (header.Version != 1 && header.Version != SchemaVersion) {
-		return Report{}, errSaved
+		return SavedReport{}, errSaved
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.UseNumber()
 	var r Report
 	if !validShape(d, "report", header.Version, 0) || json.Unmarshal(data, &r) != nil {
-		return Report{}, errSaved
+		return SavedReport{}, errSaved
 	}
 	if r.SchemaVersion == 1 {
 		sanitizeLegacy(&r)
 	}
 	if !validReport(r) {
-		return Report{}, errSaved
+		return SavedReport{}, errSaved
 	}
-	return r, nil
+	saved := SavedReport{Report: r}
+	if r.SchemaVersion == SchemaVersion {
+		saved.document = data
+	}
+	return saved, nil
+}
+
+// WriteJSON re-encodes the verified schema 2 document with the usual JSON
+// escaping. Schema 1 always uses the sanitized projection.
+func (s SavedReport) WriteJSON(w io.Writer) error {
+	if s.document == nil {
+		return WriteJSON(w, s.Report)
+	}
+	data, err := json.Marshal(s.document)
+	return writeDocument(w, data, err)
 }
 
 // WriteJSON checks the entire encoded size before committing any output.
@@ -70,6 +96,10 @@ func WriteJSON(w io.Writer, r Report) error {
 	if err == nil && r.SchemaVersion == 1 {
 		data, err = legacyJSON(data)
 	}
+	return writeDocument(w, data, err)
+}
+
+func writeDocument(w io.Writer, data []byte, err error) error {
 	if err != nil || len(data) > maxReportBytes {
 		return errors.New("report: cannot encode report within size limit")
 	}
@@ -280,16 +310,23 @@ func validReport(r Report) bool {
 		if !ok {
 			return false
 		}
+		matched := map[string]int{}
 		for _, f := range s.Evidence {
 			if f.Line < 0 {
 				return false
 			}
 			if defs != nil {
 				g, ok := runs[f.GateName]
-				if !ok || g.Verdict != evaluator.VerdictDetected && g.Verdict != evaluator.VerdictBlocked ||
+				matched[f.GateName]++
+				if !ok || matched[f.GateName] > g.Findings || g.Verdict != evaluator.VerdictDetected && g.Verdict != evaluator.VerdictBlocked ||
 					f.Source != g.Executable || f.Message != "matched" || relative(f.File) != f.File {
 					return false
 				}
+			}
+		}
+		for _, g := range runs {
+			if (g.Verdict == evaluator.VerdictBlocked || g.Verdict == evaluator.VerdictDetected) && matched[g.Name] == 0 {
+				return false
 			}
 		}
 		if defs != nil && s.Validation != nil {
