@@ -1,0 +1,101 @@
+import { expect, test as base } from '@playwright/test';
+import { AxeBuilder } from '@axe-core/playwright';
+
+const locales = [
+  { path: '/', title: 'Search documentation', term: 'assessment', empty: /No results/, unavailable: /unavailable/ },
+  { path: '/ru/', title: 'Поиск по документации', term: 'отчёт', empty: /Ничего не найдено/, unavailable: /недоступен/ },
+];
+
+async function openSearch(page, title) {
+  await expect(page.locator('html[data-has-hydrated="true"]')).toBeAttached();
+  const trigger = page.getByRole('button', { name: title });
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: title });
+  const input = dialog.getByRole('searchbox', { name: title });
+  await expect(input).toBeFocused();
+  return { trigger, dialog, input, status: dialog.getByRole('status'), hits: dialog.getByRole('link') };
+}
+
+const marker = 'privatequerytoken';
+
+const test = base.extend({
+  page: async ({ page, baseURL }, use) => {
+    const leaks = [];
+    await page.route('**/*', route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const payload = [url.href, request.postData(), ...Object.values(request.headers())].join(' ');
+      if (url.origin !== new URL(baseURL).origin || payload.includes(marker)) {
+        leaks.push(url.href);
+        return route.abort();
+      }
+      return route.continue();
+    });
+    await use(page);
+    expect(leaks).toEqual([]);
+  },
+});
+
+for (const { path, title, term, empty, unavailable } of locales) {
+  test(`find ${term} by keyboard after a literal query without a match`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(path);
+    const { dialog, input, status, hits } = await openSearch(page, title);
+    const literal = `<b id="${marker}">${marker}</b>`;
+    await input.fill(literal);
+    await expect(status).toHaveText(empty);
+    await expect(input).toHaveValue(literal);
+    await expect(input).toBeFocused();
+    await expect(dialog.locator(`#${marker}`)).toHaveCount(0);
+    await expect(hits).toHaveCount(0);
+    await input.fill(term);
+    await expect(hits.first()).toBeVisible();
+    await expect(input).toBeFocused();
+    const destination = new URL(await hits.first().getAttribute('href'), page.url());
+    expect(destination.pathname).toBe(path);
+    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const { violations } = await new AxeBuilder({ page }).include('dialog[open]')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    expect(violations.map(v => [v.id, v.nodes.map(n => n.target)])).toEqual([]);
+    await page.keyboard.press('Tab');
+    await expect(hits.first()).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(dialog).not.toBeVisible();
+    await expect(page).toHaveURL(destination.href);
+  });
+
+  for (const asset of ['pagefind-entry.json*', 'index/*.pf_index']) {
+    test(`${title} announces missing ${asset} and leaves navigation usable`, async ({ page }) => {
+      await page.route(`**/pagefind/${asset}`, route => route.abort());
+      await page.goto(path);
+      const { trigger, dialog, input, status } = await openSearch(page, title);
+      await input.fill(term);
+      await expect(status).toHaveText(unavailable);
+      await expect(status).not.toHaveText(empty);
+      await expect(input).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(dialog).not.toBeVisible();
+      await expect(trigger).toBeFocused();
+      await page.locator('.table-of-contents a[href="#report"]:visible').click();
+      await expect(page).toHaveURL(/#report$/);
+    });
+  }
+}
+
+test('JSON finds only the active language before and after a locale change', async ({ page }) => {
+  await page.goto('/');
+  for (const { path, title, empty } of locales) {
+    if (path === '/ru/') await page.locator('a[hreflang="ru"]:visible').first().click();
+    const { input, hits, dialog, trigger, status } = await openSearch(page, title);
+    await input.fill(title.split(' ')[0]); // Search controls must stay out of the article index.
+    await expect(status).toHaveText(empty);
+    await input.fill('JSON');
+    await expect(hits.first()).toHaveAttribute('href', `${path}#report`);
+    for (const link of await hits.all()) {
+      expect(new URL(await link.getAttribute('href'), page.url()).pathname).toBe(path);
+    }
+    await dialog.getByRole('button').click();
+    await expect(trigger).toBeFocused();
+  }
+});

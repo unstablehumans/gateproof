@@ -1,0 +1,41 @@
+import React from 'react';
+import { useColorMode } from '@docusaurus/theme-common';
+import { useLocation } from '@docusaurus/router';
+import { useMessages } from '../../messages';
+import Search from '../../components/Search';
+
+export default function Navbar() {
+  const { locale, text } = useMessages();
+  const { pathname } = useLocation();
+  const { colorMode, setColorMode } = useColorMode();
+  const dark = colorMode === 'dark';
+  const home = locale === 'ru' ? '/ru/' : '/';
+  const other = locale === 'ru' ? 'en' : 'ru';
+  const route = pathname.endsWith("/404") ? home : pathname;
+  const translated = locale === 'ru' ? route.slice(3) : '/ru' + route;
+
+  return (
+    <header className="navbar navbar--fixed-top">
+      <nav className="docs-nav" aria-label={text.docs}>
+        <a href={home} className="docs-home" aria-current={pathname === home ? 'page' : undefined}>
+          <img src="/mark.svg" width="30" height="30" alt="" />
+          GateProof <span>{text.docs}</span>
+        </a>
+        <Search />
+        <a href={translated} hrefLang={other} className="docs-locale" title={text.switchLanguage}>
+          <span lang={other}>{other === 'ru' ? 'Русский' : 'English'}</span>
+          <b lang={other}>{other.toUpperCase()}</b>
+          <span className="sr-only">{text.switchLanguage}</span>
+        </a>
+        <button type="button" className="clean-btn docs-theme" aria-label={text.dark}
+          title={text.dark} aria-pressed={dark} onClick={() => setColorMode(dark ? 'light' : 'dark')}>
+          <svg width="21" height="21" aria-hidden="true" viewBox="0 0 24 24"
+            fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+            {dark ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></>
+              : <path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z" />}
+          </svg>
+        </button>
+      </nav>
+    </header>
+  );
+}
