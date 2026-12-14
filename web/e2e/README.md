@@ -17,7 +17,9 @@ five workers. Transitions within a journey stay together.
 | Trusted Go service              | [Live instructions](../README.md#trusted-live-verification) | Run the opt-in Go harness separately. Keep the loopback guard, real repository policy, pinned revisions, native runner, single worker and CLI replay. Never import mock fixtures or route overrides here.             |
 
 Use the page and component objects in `assessment.ts`, `report.ts` and
-`preferences.ts` for shared controls. Keep expected outcomes, exact
+`preferences.ts` for shared controls. The local report page in
+[`import-page.ts`](import-page.ts) separates keyboard file selection, raw
+file inputs and drag-and-drop from privacy and error assertions. Keep expected outcomes, exact
 localized names, keyboard traversal and mouse actions in the journey.
 For example, [queue recovery](assessment-recovery.spec.ts) checks the
 reviewed request and the absence of a stream before pressing Retry.

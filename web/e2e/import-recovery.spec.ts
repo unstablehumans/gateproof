@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import { importPage } from "./import-page";
 import { checkContrast, checkLayout } from "./layout";
 
 test("offline replacement rejects duplicate keys and invalid bytes, then reopens by keyboard", async ({
@@ -17,26 +18,25 @@ test("offline replacement rejects duplicate keys and invalid bytes, then reopens
   });
   page.on("pageerror", (e) => unexpected.push(e.message));
   page.on("download", (d) => unexpected.push(d.suggestedFilename()));
-  await page.goto("/#/assessment/import");
-  const choose = page.getByRole("button", { name: "Choose JSON file" });
-  const replace = page.getByRole("button", { name: "Open another file" });
+  const local = importPage(page);
+  await local.open();
+  const file = (buffer: Buffer) => ({
+    name: "private-name.json",
+    mimeType: "application/json",
+    buffer,
+  });
   const result = page.getByText("assessment-1", { exact: true });
-  await expect(choose).toBeVisible();
+  await expect(local.picker).toBeVisible();
+  await expect(local.picker).toHaveAccessibleName("Choose JSON file");
   page.on("request", (r) => {
     if (!r.url().startsWith("blob:")) unexpected.push(r.url());
   });
   await context.setOffline(true);
   async function open() {
-    const picker = page.waitForEvent("filechooser");
-    await choose.press("Enter");
-    await (await picker).setFiles({
-      name: "private-name.json",
-      mimeType: "application/json",
-      buffer: valid,
-    });
+    await local.chooseByKeyboard("open", file(valid));
     await expect(page.locator("h1")).toBeFocused();
     await expect(result).toBeVisible();
-    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(local.error).toHaveCount(0);
   }
   await open();
   // Last-key-wins decoding would silently turn this into a valid report.
@@ -50,14 +50,8 @@ test("offline replacement rejects duplicate keys and invalid bytes, then reopens
       /valid UTF-8/,
     ],
   ] as const) {
-    const picker = page.waitForEvent("filechooser");
-    await replace.press("Enter");
-    await (await picker).setFiles({
-      name: "private-name.json",
-      mimeType: "application/json",
-      buffer,
-    });
-    await expect(page.getByRole("alert")).toContainText(error);
+    await local.chooseByKeyboard("replace", file(buffer));
+    await expect(local.error).toContainText(error);
     await expect(result).toHaveCount(0);
     await expect(page.getByRole("table")).toHaveCount(0);
     await expect(page.locator("body")).not.toContainText(marker);

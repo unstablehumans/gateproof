@@ -1,48 +1,20 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { expect, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { matches } from "../src/shared/api/validate";
 import { test } from "./hosted";
+import { importPage } from "./import-page";
 import { checkContrast, checkLayout } from "./layout";
 import { displays, preferences } from "./preferences";
 import { analysis, downloads } from "./report";
 import { reportExample } from "./responses";
 
-const route = "/#/assessment/import";
 const saved = (name: string) =>
   readFileSync(`../internal/report/testdata/saved/${name}.json`, "utf8");
-const input = (page: Page) => page.locator("input[type=file]");
-function choose(page: Page, data: string) {
-  return input(page).setInputFiles({
-    name: "private-marker.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(data),
-  });
-}
-async function drop(page: Page, files: string[], url = false) {
-  const dataTransfer = await page.evaluateHandle(
-    ({ files, url }) => {
-      const data = new DataTransfer();
-      for (const text of files)
-        data.items.add(new File([text], "private-marker.bin"));
-      if (url)
-        data.items.add(
-          "https://example.invalid/private-marker",
-          "text/uri-list",
-        );
-      return data;
-    },
-    { files, url },
-  );
-  try {
-    await page.locator("[data-drop]").dispatchEvent("drop", { dataTransfer });
-  } finally {
-    await dataTransfer.dispose();
-  }
-}
 const legacy = JSON.stringify(reportExample("completed"));
 for (const { width, locale, theme } of displays) {
   test(`local ${width} ${locale} ${theme}`, async ({ page }, info) => {
+    const local = importPage(page);
     await page.setViewportSize({ width, height: 820 });
     await page.goto("/");
     await preferences(page).apply(locale, theme);
@@ -51,22 +23,18 @@ for (const { width, locale, theme } of displays) {
       .press("Enter");
     await expect(page.locator("main")).toBeFocused();
     await page.keyboard.press("Tab");
-    const picker = page.getByRole("button", {
-      name: /Choose JSON file|Выбрать JSON-файл/,
-    });
+    const { picker } = local;
     await expect(picker).toBeFocused();
     await expect(picker).toHaveCSS("outline-style", "solid");
     await checkLayout(page);
     await checkContrast(page);
     await page.screenshot({ path: info.outputPath("picker.png") });
-    await choose(page, "<html>private-marker</html>");
-    await expect(page.getByRole("alert")).toContainText("JSON");
+    await local.setJSON("<html>private-marker</html>");
+    await expect(local.error).toContainText("JSON");
     await expect(page.locator("main")).not.toContainText("private-marker");
     await checkLayout(page);
     await page.screenshot({ path: info.outputPath("error.png") });
-    const dialog = page.waitForEvent("filechooser");
-    await picker.press("Enter");
-    await (await dialog).setFiles({
+    await local.chooseByKeyboard("open", {
       name: "example.json",
       mimeType: "",
       buffer: Buffer.from(legacy),
@@ -103,12 +71,10 @@ for (const { width, locale, theme } of displays) {
     await page.getByRole("button", { name: /theme|тема/ }).press("Enter");
     await expect(details).toBeVisible();
     await expect(view.filters.Gate).toHaveValue("unit");
-    await choose(page, legacy);
+    await local.setJSON(legacy);
     await expect(view.filters.Gate).toHaveValue("");
     await expect(details).toHaveCount(0);
-    await page
-      .getByRole("button", { name: /Close report|Закрыть отчёт/ })
-      .press("Enter");
+    await local.close.press("Enter");
     await expect(picker).toBeFocused();
     await expect(filters).toHaveCount(0);
   });
@@ -133,31 +99,32 @@ test("first drop, retry and inspection work offline without disclosure", async (
         },
       });
   });
-  await page.goto(route);
-  await expect(input(page)).toHaveCount(1);
+  const local = importPage(page);
+  await local.open();
+  await expect(local.input).toHaveCount(1);
   page.on("request", (r) => {
     if (!r.url().startsWith("blob:")) unexpected.push(r.url());
   });
   await context.setOffline(true);
-  await drop(page, [saved("v1")]);
+  await local.drop([saved("v1")]);
   await expect(page.getByText("archived")).toBeVisible();
   await page.getByRole("button", { name: /#1 TLS-099/ }).click();
   await expect(page.locator("main")).not.toContainText("private-marker");
   await expect(page.getByText(/9,007,199\.254740993/)).toBeVisible();
   await expect(page.getByText("Completeness unknown")).toBeVisible();
   for (const files of [[], [legacy, legacy], [legacy]]) {
-    await drop(page, files, files.length < 2);
-    await expect(page.getByRole("alert")).toContainText("one");
+    await local.drop(files, files.length < 2);
+    await expect(local.error).toContainText("one");
     await expect(page.getByText("archived")).toHaveCount(0);
   }
-  await drop(page, ['{"schema_version":9}']);
-  await expect(page.getByRole("alert")).toContainText("version");
-  await drop(page, ['{"schema_version":2}']);
-  await expect(page.getByRole("alert")).toContainText("invalid");
-  await drop(page, ["private-marker"]);
-  await expect(page.getByRole("alert")).toContainText("JSON");
+  await local.drop(['{"schema_version":9}']);
+  await expect(local.error).toContainText("version");
+  await local.drop(['{"schema_version":2}']);
+  await expect(local.error).toContainText("invalid");
+  await local.drop(["private-marker"]);
+  await expect(local.error).toContainText("JSON");
   const hostile = '<img src="https://example.invalid/private-marker">';
-  await drop(page, [
+  await local.drop([
     saved("v2-interrupted").replace(
       "assessment-1",
       JSON.stringify(hostile).slice(1, -1),
@@ -172,14 +139,16 @@ test("first drop, retry and inspection work offline without disclosure", async (
   expect(
     await page.evaluate(() => JSON.stringify([location.href, history.state])),
   ).not.toContain("private-marker");
-  await page.getByRole("button", { name: "Close report" }).click();
+  await expect(local.close).toHaveAccessibleName("Close report");
+  await local.close.click();
   expect(unexpected).toEqual([]);
 });
 
 test("CLI thresholds, partial counts, early failures and history", async ({
   page,
 }) => {
-  await page.goto(`${route}?id=private-marker`);
+  const local = importPage(page);
+  await page.goto("/#/assessment/import?id=private-marker");
   const raw = saved("v2-completed")
     .replace("79.95", "79.95000000000000001")
     .replace("1048576", "9223372036854775807")
@@ -189,7 +158,7 @@ test("CLI thresholds, partial counts, early failures and history", async ({
       '"metrics": {\n    "selected"',
       '"metrics": {\n    "partial":1,"selected"',
     );
-  await choose(page, raw);
+  await local.setJSON(raw);
   await expect(page.getByText(/79\.95000000000000001%/)).toBeVisible();
   await page.getByRole("button", { name: "Effective configuration" }).click();
   await expect(page.getByText("9223372036854775807")).toBeVisible();
@@ -197,19 +166,19 @@ test("CLI thresholds, partial counts, early failures and history", async ({
   await expect(
     page.locator("dt").filter({ hasText: "Partial results" }).locator("+ dd"),
   ).toHaveText(["1", "0"]);
-  await choose(page, saved("v2-baseline"));
+  await local.setJSON(saved("v2-baseline"));
   await expect(page.getByText(/stopped before scenarios/)).toBeVisible();
   await expect(page.getByRole("table")).toHaveCount(0);
-  await choose(page, saved("v2-preparation"));
+  await local.setJSON(saved("v2-preparation"));
   await expect(page.getByText("No baseline outcomes recorded.")).toBeVisible();
   await expect(page.getByText("No scenarios were reported.")).toBeVisible();
   await page.getByRole("navigation").getByText("Home").click();
   await page.goBack();
-  await expect(input(page)).toHaveCount(1);
+  await expect(local.input).toHaveCount(1);
   await expect(page.locator("main")).not.toContainText(
     /assessment-1|private-marker/,
   );
-  await choose(page, legacy);
+  await local.setJSON(legacy);
   await expect(page.getByRole("combobox")).toHaveCount(4);
   await page.reload();
   await expect(page.getByRole("combobox")).toHaveCount(0);
@@ -252,13 +221,15 @@ test("reopens downloads from authorized Web and both standalone viewers after ac
     calls++;
     await r.fulfill({ status: 401 });
   });
-  await page.goto(route);
+  const local = importPage(page);
+  await local.open();
   for (const file of files) {
-    await input(page).setInputFiles(file);
+    await local.input.setInputFiles(file);
     await expect(page.locator("h1")).toBeFocused();
     await expect(page.getByText(assessment_id)).toBeVisible();
     await expect(page.locator("main time")).toHaveCount(0);
-    await page.getByRole("button", { name: "Close report" }).click();
+    await expect(local.close).toHaveAccessibleName("Close report");
+    await local.close.click();
   }
   expect(calls).toBe(0);
   await page.goto(hosted);
@@ -271,8 +242,9 @@ for (const hash of ["#assessment/import", "#/assessment/%69mport"]) {
   test(`opens a direct link ${hash} with precise nanoseconds and safe retry`, async ({
     page,
   }) => {
+    const local = importPage(page);
     await page.goto(`/${hash}`);
-    await page.locator("[data-drop]").evaluate((target) => {
+    await local.dropZone.evaluate((target) => {
       const files = new DataTransfer();
       files.items.add(
         new File([new Uint8Array(64 * 1024 * 1024 + 1)], "marker"),
@@ -285,9 +257,8 @@ for (const hash of ["#assessment/import", "#/assessment/%69mport"]) {
         }),
       );
     });
-    await expect(page.getByRole("alert")).toContainText("64 MiB");
-    await choose(
-      page,
+    await expect(local.error).toContainText("64 MiB");
+    await local.setJSON(
       saved("v1")
         .replace("9007199254740993", "9007199254740991")
         .replaceAll('"duration": 1,', '"duration": 9007199254740989,'),
@@ -301,11 +272,12 @@ for (const hash of ["#assessment/import", "#/assessment/%69mport"]) {
 test("distinguishes near-endpoint rates and absent partial counts", async ({
   page,
 }) => {
-  await page.goto(route);
+  const local = importPage(page);
+  await local.open();
   const raw = saved("v2-completed")
     .replace('"value": 1', '"value": 0.99999999999999999')
     .replace('"value": 0,', '"value": 1e-500,');
-  await choose(page, raw);
+  await local.setJSON(raw);
   await expect(page.getByText(">99.99%")).toBeVisible();
   await expect(page.getByText("<0.01%")).toBeVisible();
   await expect(page.getByText("Partial results")).toHaveCount(0);
