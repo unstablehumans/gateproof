@@ -1,9 +1,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { matches } from "../src/shared/api/validate";
-import { reply } from "./evidence";
+import { test } from "./hosted";
 import { checkContrast, checkLayout } from "./layout";
+import { displays, preferences } from "./preferences";
+import { analysis, downloads } from "./report";
+import { reportExample } from "./responses";
 
 const route = "/#/assessment/import";
 const saved = (name: string) =>
@@ -31,87 +34,85 @@ async function drop(page: Page, files: string[], url = false) {
     },
     { files, url },
   );
-  await page.locator("[data-drop]").dispatchEvent("drop", { dataTransfer });
-  await dataTransfer.dispose();
+  try {
+    await page.locator("[data-drop]").dispatchEvent("drop", { dataTransfer });
+  } finally {
+    await dataTransfer.dispose();
+  }
 }
-const full = readFileSync("../api/examples/reports.json", "utf8");
-const legacy = JSON.stringify(JSON.parse(full)[0].response);
-for (const width of [320, 1280])
-  for (const locale of ["en", "ru"])
-    for (const theme of ["light", "dark"]) {
-      test(`local ${width} ${locale} ${theme}`, async ({ page }, info) => {
-        await page.setViewportSize({ width, height: 820 });
-        await page.goto("/");
-        if (locale === "ru")
-          await page.getByRole("button", { name: /Russian/ }).click();
-        if (theme === "light")
-          await page
-            .getByRole("button", { name: /Dark theme|Тёмная тема/ })
-            .click();
-        await page
-          .getByRole("link", { name: /Open JSON report|Открыть JSON-отчёт/ })
-          .press("Enter");
-        await expect(page.locator("main")).toBeFocused();
-        await page.keyboard.press("Tab");
-        const picker = page.getByRole("button", {
-          name: /Choose JSON file|Выбрать JSON-файл/,
-        });
-        await expect(picker).toBeFocused();
-        await expect(picker).toHaveCSS("outline-style", "solid");
-        await checkLayout(page);
-        await checkContrast(page);
-        await page.screenshot({ path: info.outputPath("picker.png") });
-        await choose(page, "<html>private-marker</html>");
-        await expect(page.getByRole("alert")).toContainText("JSON");
-        await expect(page.locator("main")).not.toContainText("private-marker");
-        await checkLayout(page);
-        await page.screenshot({ path: info.outputPath("error.png") });
-        const dialog = page.waitForEvent("filechooser");
-        await picker.press("Enter");
-        await (await dialog).setFiles({
-          name: "example.json",
-          mimeType: "",
-          buffer: Buffer.from(legacy),
-        });
-        await expect(page.locator("h1")).toBeFocused();
-        await expect(page.locator("main time,main a,[download]")).toHaveCount(
-          0,
-        );
-        const filters = page.getByRole("combobox");
-        for (const [i, option] of ["DETECTED", "REL", "high", "unit"].entries())
-          await filters.nth(i).selectOption(option);
-        await page.getByRole("button", { name: /#1 REL-001/ }).press("Enter");
-        const details = page.getByRole("region", { name: /#1 REL-001/ });
-        await expect(details).toContainText("TIMEOUT");
-        await expect(details).toContainText("vet");
-        await expect(details).toContainText(
-          /Check the returned error|Проверяйте возвращаемую ошибку/,
-        );
-        await checkLayout(page);
-        await checkContrast(page);
-        await page.screenshot({
-          path: info.outputPath("report.png"),
-          fullPage: true,
-        });
-        await details.screenshot({ path: info.outputPath("details.png") });
-        await page
-          .getByRole("button", {
-            name: locale === "ru" ? /Английский/ : /Russian/,
-          })
-          .press("Enter");
-        await page.getByRole("button", { name: /theme|тема/ }).press("Enter");
-        await expect(details).toBeVisible();
-        await expect(filters.nth(3)).toHaveValue("unit");
-        await choose(page, legacy);
-        await expect(filters.nth(3)).toHaveValue("");
-        await expect(details).toHaveCount(0);
-        await page
-          .getByRole("button", { name: /Close report|Закрыть отчёт/ })
-          .press("Enter");
-        await expect(picker).toBeFocused();
-        await expect(filters).toHaveCount(0);
-      });
-    }
+const legacy = JSON.stringify(reportExample("completed"));
+for (const { width, locale, theme } of displays) {
+  test(`local ${width} ${locale} ${theme}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 820 });
+    await page.goto("/");
+    await preferences(page).apply(locale, theme);
+    await page
+      .getByRole("link", { name: /Open JSON report|Открыть JSON-отчёт/ })
+      .press("Enter");
+    await expect(page.locator("main")).toBeFocused();
+    await page.keyboard.press("Tab");
+    const picker = page.getByRole("button", {
+      name: /Choose JSON file|Выбрать JSON-файл/,
+    });
+    await expect(picker).toBeFocused();
+    await expect(picker).toHaveCSS("outline-style", "solid");
+    await checkLayout(page);
+    await checkContrast(page);
+    await page.screenshot({ path: info.outputPath("picker.png") });
+    await choose(page, "<html>private-marker</html>");
+    await expect(page.getByRole("alert")).toContainText("JSON");
+    await expect(page.locator("main")).not.toContainText("private-marker");
+    await checkLayout(page);
+    await page.screenshot({ path: info.outputPath("error.png") });
+    const dialog = page.waitForEvent("filechooser");
+    await picker.press("Enter");
+    await (await dialog).setFiles({
+      name: "example.json",
+      mimeType: "",
+      buffer: Buffer.from(legacy),
+    });
+    await expect(page.locator("h1")).toBeFocused();
+    await expect(page.locator("main time,main a,[download]")).toHaveCount(0);
+    const filters = page.getByRole("combobox");
+    const view = analysis(page);
+    await view.select({
+      Status: "DETECTED",
+      Category: "REL",
+      Severity: "high",
+      Gate: "unit",
+    });
+    await view.trigger(/#1 REL-001/).press("Enter");
+    const details = view.details(/#1 REL-001/);
+    await expect(details).toContainText("TIMEOUT");
+    await expect(details).toContainText("vet");
+    await expect(details).toContainText(
+      /Check the returned error|Проверяйте возвращаемую ошибку/,
+    );
+    await checkLayout(page);
+    await checkContrast(page);
+    await page.screenshot({
+      path: info.outputPath("report.png"),
+      fullPage: true,
+    });
+    await details.screenshot({ path: info.outputPath("details.png") });
+    await page
+      .getByRole("button", {
+        name: locale === "ru" ? /Английский/ : /Russian/,
+      })
+      .press("Enter");
+    await page.getByRole("button", { name: /theme|тема/ }).press("Enter");
+    await expect(details).toBeVisible();
+    await expect(view.filters.Gate).toHaveValue("unit");
+    await choose(page, legacy);
+    await expect(view.filters.Gate).toHaveValue("");
+    await expect(details).toHaveCount(0);
+    await page
+      .getByRole("button", { name: /Close report|Закрыть отчёт/ })
+      .press("Enter");
+    await expect(picker).toBeFocused();
+    await expect(filters).toHaveCount(0);
+  });
+}
 
 test("first drop, retry and inspection work offline without disclosure", async ({
   page,
@@ -219,47 +220,17 @@ test("CLI thresholds, partial counts, early failures and history", async ({
   ).not.toMatch(/REL-001|deca000|private-marker.json/);
 });
 
-async function download(page: Page, format: string) {
-  const wait = page.waitForEvent("download");
-  await page
-    .getByRole("button", { name: new RegExp(`(Download|Скачать) ${format}`) })
-    .click();
-  return (await wait).path();
-}
-
 test("reopens downloads from authorized Web and both standalone viewers after access loss", async ({
   page,
+  hosted: openReport,
 }, info) => {
-  const report: unknown = JSON.parse(
-    readFileSync("../api/examples/report-v2.json", "utf8"),
-  )[0].response;
+  const report = reportExample("v2");
   if (!matches("ReportV2", report)) throw Error("Invalid fixture");
-  const { assessment_id, state, baseline } = report;
-  const root = `/api/v1/assessments/${assessment_id}`;
-  const expires_at = "2038-01-02T03:04:05Z";
-  await page.route("/api/v1/session", (r) =>
-    reply(r, "Session", { setup_expires_at: expires_at }),
-  );
-  await page.route(root, (r) =>
-    reply(r, "Snapshot", {
-      assessment_id,
-      state,
-      baseline,
-      expires_at,
-      completed: 1,
-      total: 1,
-      sequence: 11,
-      logs: [],
-      truncated: false,
-      report: "available",
-    }),
-  );
-  await page.route(`${root}/report`, (r) => reply(r, "Report", report));
-  const hosted = `/#/assessment/${assessment_id}/report`;
-  await page.goto(hosted);
-  const json = await download(page, "JSON");
+  const { assessment_id, url: hosted } = await openReport(report);
+  const filesOnPage = downloads(page);
+  const json = await (await filesOnPage.save("JSON")).path();
   const html = info.outputPath("web.html");
-  writeFileSync(html, readFileSync(await download(page, "HTML")));
+  await (await filesOnPage.save("HTML")).saveAs(html);
   const cli = info.outputPath("cli.html");
   writeFileSync(
     cli,
@@ -274,7 +245,7 @@ test("reopens downloads from authorized Web and both standalone viewers after ac
   const files = [json];
   for (const path of [cli, html]) {
     await page.goto(pathToFileURL(path).href);
-    files.push(await download(page, "JSON"));
+    files.push(await (await filesOnPage.save("JSON")).path());
   }
   let calls = 0;
   await page.route("/api/v1/session", async (r) => {

@@ -1,25 +1,23 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import { assessment, execution } from "../e2e/assessment";
 import { checkContrast, checkLayout } from "../e2e/layout";
-import { inspectReport } from "./report";
+import { preferences } from "../e2e/preferences";
+import { inspectReport, replayOffline } from "./report";
 
-const button = (page: Page, name: string | RegExp) =>
-  page.getByRole("button", { name });
 const yaml = readFileSync("live/vet.yaml", "utf8");
 const privateRef = process.env.GATEPROOF_PRIVATE_REVISION;
 if (!privateRef || !/^[a-f0-9]{40}$/.test(privateRef))
   throw Error("Missing fixture");
 async function screenshots(page: Page, screen: string) {
   for (const lang of ["ru", "en"]) {
-    const language = button(
-      page,
-      lang === "ru" ? /Russian|Русский/ : /English|Английский/,
-    );
+    const prefs = preferences(page);
+    const language = lang === "ru" ? prefs.russian : prefs.english;
     await language.press("Enter");
     await expect(language).toBeFocused();
     await expect(page.locator("html")).toHaveAttribute("lang", lang);
     for (const theme of ["light", "dark"]) {
-      const toggle = button(page, /Dark theme|Тёмная тема/);
+      const toggle = prefs.toggle;
       await toggle.press("Enter");
       await expect(toggle).toBeFocused();
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
@@ -51,7 +49,9 @@ for (const [kind, url, ref] of [
       kind === "private" ? process.env.GATEPROOF_EXPIRING_ORIGIN : baseURL;
     if (!origin || !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))
       throw Error("Missing trusted origin");
-    let replay: (() => void) | undefined;
+    let savedPath: string | undefined;
+    const setup = assessment(page);
+    const run = execution(page);
     let launches = 0,
       streams = 0;
     const errors: string[] = [];
@@ -60,43 +60,36 @@ for (const [kind, url, ref] of [
       if (r.method() === "POST" && r.url().endsWith("/assessments")) launches++;
       if (r.url().includes("/events?")) streams++;
     });
-    await page.goto(`${origin}/#/assessment`);
-    await button(page, "Set up project").press("Enter");
-    const git = page.getByLabel("Git URL", { exact: true });
+    await setup.open(origin);
     if (kind === "private") {
-      await git.fill("https://example.test/team/other.git");
-      await button(page, "Inspect project").press("Enter");
+      await setup.inspectSource("https://example.test/team/other.git");
       await expect(page.getByText(/Access denied/)).toBeVisible();
     }
-    await git.fill(url);
-    await page.getByRole("textbox", { name: /Git ref/ }).fill(ref);
-    await button(page, "Inspect project").press("Enter");
+    await setup.inspectSource(url, ref);
     await expect(page.getByText(ref, { exact: true })).toBeVisible();
-    await page.getByRole("radio", { name: /^go:/ }).press("Space");
-    await button(page, "Use my YAML").press("Enter");
-    const editor = page.getByRole("textbox", { name: /YAML document/ });
+    await setup.target(/^go:/).press("Space");
+    await setup.editor.explicit.press("Enter");
+    const editor = setup.editor.yaml;
     if (kind === "private") {
       await editor.fill("version: invalid");
       const failure = page.waitForResponse((r) =>
         r.url().endsWith("/config/validate"),
       );
-      await button(page, "Validate configuration").press("Enter");
+      await setup.validate.press("Enter");
       expect((await failure).status()).toBe(422);
       await expect(page.getByRole("checkbox")).toHaveCount(0);
     }
     await editor.fill(yaml);
-    await button(page, "Validate configuration").press("Enter");
+    await setup.validate.press("Enter");
     await expect(page.locator("main")).toContainText(ref);
-    await expect(button(page, "Launch assessment")).toBeDisabled();
-    await page.getByRole("checkbox").press("Space");
+    await expect(setup.launch).toBeDisabled();
+    await setup.consent.press("Space");
     expect(launches).toBe(0);
-    await button(page, "Launch assessment").press("Enter");
+    await setup.launch.press("Enter");
     await expect(page).toHaveURL(/\/execution$/);
     const urlRun = page.url();
     const id = urlRun.split("/").at(-2) ?? "";
-    await expect(
-      page.getByRole("status").getByText("BASELINE", { exact: true }),
-    ).toBeVisible();
+    await expect(run.state("BASELINE")).toBeVisible();
     await expect.poll(() => streams).toBeGreaterThan(0);
     await expect(
       page.getByRole("region", { name: "Masked logs" }),
@@ -104,12 +97,9 @@ for (const [kind, url, ref] of [
     await page.reload();
     await expect(page.getByText(id, { exact: true })).toBeVisible();
     await expect.poll(() => streams).toBeGreaterThan(1);
-    if (kind === "cancel")
-      await button(page, "Cancel assessment").press("Enter");
+    if (kind === "cancel") await run.cancel.press("Enter");
     else
-      await expect(
-        page.getByRole("status").getByText("RUNNING", { exact: true }),
-      ).toBeVisible({
+      await expect(run.state("RUNNING")).toBeVisible({
         timeout: 135000,
       });
     await expect(
@@ -150,7 +140,7 @@ for (const [kind, url, ref] of [
           prevention_rate: { available: false },
         },
       });
-      await page.getByRole("link", { name: "Open report" }).press("Enter");
+      await run.report.press("Enter");
       await expect(
         page.getByText("Incomplete report", { exact: true }),
       ).toBeVisible();
@@ -160,7 +150,9 @@ for (const [kind, url, ref] of [
           .getByText("Prevention", { exact: true })
           .locator("+ dd"),
       ).toHaveText("N/A");
-      await button(page, "Effective configuration").press("Enter");
+      await page
+        .getByRole("button", { name: "Effective configuration" })
+        .press("Enter");
       const inventory = page.getByRole("list", { name: "Selected scenarios" });
       await expect(inventory).toContainText("QLT-001");
       await expect(inventory).toContainText("QLT-002");
@@ -201,11 +193,9 @@ for (const [kind, url, ref] of [
           },
         ],
       });
-      await expect(
-        page.getByRole("link", { name: "Open report" }),
-      ).toBeVisible();
+      await expect(run.report).toBeVisible();
       if (kind === "private") await screenshots(page, "execution");
-      replay = await inspectReport(page, origin, id, body);
+      savedPath = await inspectReport(page, origin, id, body);
     }
     const unexpectedDownloads: string[] = [];
     page.on("download", (file) =>
@@ -239,7 +229,7 @@ for (const [kind, url, ref] of [
       )
       .toBe(401);
     if (kind !== "private") {
-      await button(page, "Download JSON").press("Enter");
+      await page.getByRole("button", { name: "Download JSON" }).press("Enter");
       await expect(page.getByText("Access ended")).toBeVisible();
     }
     await expect(
@@ -250,7 +240,7 @@ for (const [kind, url, ref] of [
     await expect(page.getByText("Access ended")).toBeVisible();
     await expect(page.locator("main")).not.toContainText(id);
     expect(unexpectedDownloads).toEqual([]);
-    replay?.();
+    if (savedPath) replayOffline(savedPath);
     expect(launches).toBe(1);
     expect(errors).toEqual([]);
   });

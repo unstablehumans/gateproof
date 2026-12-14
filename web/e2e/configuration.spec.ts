@@ -1,30 +1,18 @@
 import { readFileSync } from "node:fs";
-import { expect, type Page, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { matches } from "../src/shared/api/validate";
+import { validationURL as checkURL, test } from "./fixtures";
 import { checkContrast, checkLayout } from "./layout";
+import { mockOrigin } from "./mock-session";
+import { displays, preferences } from "./preferences";
+import { checked } from "./responses";
 
-const mock = "http://127.0.0.1:4174/#/assessment";
-const sample = "https://git.example.test/team/sample.git";
-const inspect = /Inspect project|Проверить проект/;
-const validate = /Validate configuration|Проверить конфигурацию/;
-const explicit = /Use my YAML|Свой YAML/;
-const file = /Load file|Загрузить файл/;
-const template = /Load template|Загрузить шаблон/;
 const success = /^(Configuration validated|Конфигурация проверена)\.$/;
-const checkURL = "http://127.0.0.1:4174/api/v1/config/validate";
 const marker = "version: synthetic-private-value";
-const yaml = (page: Page) =>
-  page.getByRole("textbox", { name: /YAML document|Документ YAML/ });
-const button = (page: Page, name: RegExp) => page.getByRole("button", { name });
-async function open(page: Page, url = sample) {
-  await page.goto(mock);
-  await button(page, /Set up project/).click();
-  await page.getByRole("textbox", { name: "Git URL" }).fill(url);
-  await button(page, inspect).click();
-  await expect(button(page, validate)).toBeVisible();
-}
+
 test("W04 editor binds targets, upload, template and diagnostics without losing keyboard focus", async ({
   page,
+  project,
 }, info) => {
   await page.setViewportSize({ width: 320, height: 800 });
   const paths: string[] = [];
@@ -40,21 +28,21 @@ test("W04 editor binds targets, upload, template and diagnostics without losing 
       errors.push(m.text());
   });
   page.on("pageerror", (err) => errors.push(err.message));
-  await open(page);
-  await page.getByRole("radio", { name: /^worker/ }).check();
-  await button(page, validate).press("Enter");
+  await project.openEditor();
+  await project.target(/^worker/).check();
+  await project.validate.press("Enter");
   await expect(page.getByText(success)).toBeVisible();
-  await expect(button(page, validate)).toBeFocused();
-  await button(page, explicit).click();
-  await button(page, template).press("Enter");
-  await expect(yaml(page)).toHaveValue("version: 1\n");
+  await expect(project.validate).toBeFocused();
+  await project.editor.explicit.click();
+  await project.editor.template.press("Enter");
+  await expect(project.editor.yaml).toHaveValue("version: 1\n");
   await expect(page.getByText("Document loaded.")).toBeVisible();
-  await expect(button(page, template)).toBeFocused();
-  await yaml(page).fill("version: 1\nlimits:\n  timeout: 1h\n");
-  await button(page, validate).press("Enter");
+  await expect(project.editor.template).toBeFocused();
+  await project.editor.yaml.fill("version: 1\nlimits:\n  timeout: 1h\n");
+  await project.validate.press("Enter");
   await expect(page.getByText(success)).toBeVisible();
   const choose = page.waitForEvent("filechooser");
-  await button(page, file).press("Enter");
+  await project.editor.file.press("Enter");
   page.once("dialog", (dialog) => dialog.accept());
   const contents = readFileSync("mock/explicit.yaml");
   await (await choose).setFiles({
@@ -62,21 +50,21 @@ test("W04 editor binds targets, upload, template and diagnostics without losing 
     mimeType: "text/plain",
     buffer: contents,
   });
-  await expect(yaml(page)).toHaveValue(contents.toString());
+  await expect(project.editor.yaml).toHaveValue(contents.toString());
   await expect(page.getByText("Document loaded.")).toBeVisible();
-  await expect(button(page, file)).toBeFocused();
-  await expect(page.locator("input[type=file]")).toHaveValue("");
-  await button(page, validate).press("Enter");
+  await expect(project.editor.file).toBeFocused();
+  await expect(project.editor.input).toHaveValue("");
+  await project.validate.press("Enter");
   await expect(page.getByText(/Clear the target/)).toBeVisible();
-  await button(page, /Clear target/).click();
-  await button(page, validate).press("Enter");
+  await page.getByRole("button", { name: /Clear target/ }).click();
+  await project.validate.press("Enter");
   await expect(page.getByText(success)).toBeVisible();
   await expect(page.getByRole("radio")).toHaveCount(1);
   await expect(page.getByRole("radio")).not.toBeChecked();
-  await yaml(page).fill(marker);
-  await button(page, validate).press("Enter");
+  await project.editor.yaml.fill(marker);
+  await project.validate.press("Enter");
   await expect(page.getByText(/Line 1.*Column 10/)).toBeVisible();
-  await expect(button(page, validate)).toBeFocused();
+  await expect(project.validate).toBeFocused();
   await page.screenshot({
     path: info.outputPath("w04-invalid.png"),
     fullPage: true,
@@ -89,7 +77,7 @@ test("W04 editor binds targets, upload, template and diagnostics without losing 
       "config/validate",
       "config/template",
       ...Array(4).fill("config/validate"),
-    ].map((p) => `http://127.0.0.1:4174/api/v1/${p}`),
+    ].map((p) => `${mockOrigin}/api/v1/${p}`),
   );
   expect(
     await page.evaluate(() =>
@@ -102,118 +90,116 @@ test("W04 editor binds targets, upload, template and diagnostics without losing 
     ),
   ).not.toContain("synthetic-private");
   expect(errors).toEqual([]);
-  await yaml(page).fill("version: 1\ngates: []");
-  await button(page, validate).press("Enter");
+  await project.editor.yaml.fill("version: 1\ngates: []");
+  await project.validate.press("Enter");
   await expect(page.getByText(/Server policy/)).toBeVisible();
-  await yaml(page).fill("\\".repeat(525000));
-  await button(page, validate).press("Enter");
+  await project.editor.yaml.fill("\\".repeat(525000));
+  await project.validate.press("Enter");
   await expect(page.getByText(/Request rejected/)).toBeVisible();
   await page.reload();
-  await expect(yaml(page)).toHaveCount(0);
-  await open(page, "https://git.example.test/team/empty.git");
-  await expect(yaml(page)).toHaveValue("");
+  await expect(project.editor.yaml).toHaveCount(0);
+  await project.openEditor("https://git.example.test/team/empty.git");
+  await expect(project.editor.yaml).toHaveValue("");
 });
 
-for (const width of [320, 1280])
-  for (const locale of ["en", "ru"])
-    for (const theme of ["dark", "light"])
-      test(`configuration ${width} ${locale} ${theme}`, async ({
-        page,
-      }, info) => {
-        await page.setViewportSize({ width, height: 800 });
-        await open(page);
-        await button(page, explicit).press("Enter");
-        const area = yaml(page);
-        await expect(area).toBeEditable();
-        await area.fill("version: 1");
-        await area.press("End");
-        await area.press("Enter");
-        await expect(area).toHaveValue("version: 1\n");
-        await area.fill(`version: 1\n# ${"x".repeat(220)}`);
-        expect(
-          await area.evaluate((el) => el.clientWidth >= el.scrollWidth),
-        ).toBe(true);
-        await area.press("Tab");
-        await expect(button(page, validate)).toBeFocused();
-        await area.fill("version: invalid\nlimits:\n  timeout: 0s\n");
-        const json = {
-          code: "INVALID_CONFIG",
-          diagnostics: [
-            { field: "config", reason: "INVALID", line: 1, column: 10 },
-            { field: "limits", reason: "OUT_OF_RANGE", line: 3 },
-          ],
-        };
-        expect(matches("ApiError", json)).toBe(true);
-        await page.route(
-          checkURL,
-          (route) => route.fulfill({ status: 422, json }),
-          { times: 1 },
-        );
-        await button(page, validate).press("Enter");
-        await expect(page.getByText(/Line 1.*Column 10/)).toBeVisible();
-        const original = await area.inputValue();
-        if (locale === "ru") {
-          const language = button(page, /Russian|Русский/);
-          await language.press("Enter");
-          await expect(language).toBeFocused();
-        }
-        if (theme === "light") {
-          const light = button(page, /Dark theme|Тёмная тема/);
-          await light.press("Enter");
-          await expect(light).toBeFocused();
-        }
-        await expect(area).toHaveValue(original);
-        await expect(
-          page.getByText(/Line 1.*Column 10|Строка 1.*Столбец 10/),
-        ).toBeVisible();
-        await expect(
-          page.getByRole("listitem").filter({ hasText: "INVALID" }),
-        ).toContainText(/Line 1.*Column 10|Строка 1.*Столбец 10/);
-        await expect(
-          page.getByRole("listitem").filter({ hasText: "OUT_OF_RANGE" }),
-        ).toHaveText(/(Line|Строка) 3$/);
-        await checkLayout(page);
-        await checkContrast(page);
-        const panel = page.getByRole("region", {
-          name: /^Configuration$|^Конфигурация$/,
-        });
-        await panel.screenshot({ path: info.outputPath("error-panel.png") });
-        await page.screenshot({
-          path: info.outputPath("diagnostics.png"),
-          fullPage: true,
-        });
-        await area.fill("version: 1\n");
-        await expect(page.getByText(/OUT_OF_RANGE/)).toHaveCount(0);
-        await expect(
-          page.getByText(/Line 1.*Column 10|Строка 1.*Столбец 10/),
-        ).toHaveCount(0);
-        await button(page, validate).press("Enter");
-        await expect(page.getByText(success)).toBeVisible();
-        await expect(button(page, validate)).toBeFocused();
-        await checkLayout(page);
-        await checkContrast(page);
-        await panel.screenshot({ path: info.outputPath("valid-panel.png") });
-        await page.screenshot({
-          path: info.outputPath("valid.png"),
-          fullPage: true,
-        });
-      });
+for (const { width, locale, theme } of displays)
+  test(`configuration ${width} ${locale} ${theme}`, async ({
+    page,
+    project,
+  }, info) => {
+    await page.setViewportSize({ width, height: 800 });
+    await project.openEditor();
+    await project.editor.explicit.press("Enter");
+    const area = project.editor.yaml;
+    await expect(area).toBeEditable();
+    await area.fill("version: 1");
+    await area.press("End");
+    await area.press("Enter");
+    await expect(area).toHaveValue("version: 1\n");
+    await area.fill(`version: 1\n# ${"x".repeat(220)}`);
+    expect(await area.evaluate((el) => el.clientWidth >= el.scrollWidth)).toBe(
+      true,
+    );
+    await area.press("Tab");
+    await expect(project.validate).toBeFocused();
+    await area.fill("version: invalid\nlimits:\n  timeout: 0s\n");
+    const json = {
+      code: "INVALID_CONFIG",
+      diagnostics: [
+        { field: "config", reason: "INVALID", line: 1, column: 10 },
+        { field: "limits", reason: "OUT_OF_RANGE", line: 3 },
+      ],
+    };
+    expect(matches("ApiError", json)).toBe(true);
+    await page.route(
+      checkURL,
+      (route) => route.fulfill({ status: 422, json }),
+      { times: 1 },
+    );
+    await project.validate.press("Enter");
+    await expect(page.getByText(/Line 1.*Column 10/)).toBeVisible();
+    const original = await area.inputValue();
+    if (locale === "ru") {
+      const language = preferences(page).russian;
+      await language.press("Enter");
+      await expect(language).toBeFocused();
+    }
+    if (theme === "light") {
+      const light = preferences(page).toggle;
+      await light.press("Enter");
+      await expect(light).toBeFocused();
+    }
+    await expect(area).toHaveValue(original);
+    await expect(
+      page.getByText(/Line 1.*Column 10|Строка 1.*Столбец 10/),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("listitem").filter({ hasText: "INVALID" }),
+    ).toContainText(/Line 1.*Column 10|Строка 1.*Столбец 10/);
+    await expect(
+      page.getByRole("listitem").filter({ hasText: "OUT_OF_RANGE" }),
+    ).toHaveText(/(Line|Строка) 3$/);
+    await checkLayout(page);
+    await checkContrast(page);
+    const panel = project.editor.panel;
+    await panel.screenshot({ path: info.outputPath("error-panel.png") });
+    await page.screenshot({
+      path: info.outputPath("diagnostics.png"),
+      fullPage: true,
+    });
+    await area.fill("version: 1\n");
+    await expect(page.getByText(/OUT_OF_RANGE/)).toHaveCount(0);
+    await expect(
+      page.getByText(/Line 1.*Column 10|Строка 1.*Столбец 10/),
+    ).toHaveCount(0);
+    await project.validate.press("Enter");
+    await expect(page.getByText(success)).toBeVisible();
+    await expect(project.validate).toBeFocused();
+    await checkLayout(page);
+    await checkContrast(page);
+    await panel.screenshot({ path: info.outputPath("valid-panel.png") });
+    await page.screenshot({
+      path: info.outputPath("valid.png"),
+      fullPage: true,
+    });
+  });
 
 test("discovery after 422 requires an explicit choice and editing the file restores inspection", async ({
   page,
+  project,
 }, info) => {
-  await open(page);
-  const api = page.getByRole("radio", { name: /^api/ });
+  await project.openEditor();
+  const api = project.target(/^api/);
   await api.check();
-  await button(page, explicit).click();
+  await project.editor.explicit.click();
   const document =
     "version: 1\ntargets:\n  - id: module\n    language: go\n    path: services/new-module\n";
-  await page.locator("input[type=file]").setInputFiles({
+  await project.editor.input.setInputFiles({
     name: "project.yaml",
     mimeType: "text/yaml",
     buffer: Buffer.from(document),
   });
-  await expect(yaml(page)).toHaveValue(document);
+  await expect(project.editor.yaml).toHaveValue(document);
   const review = JSON.parse(
     readFileSync("../api/examples/setup.json", "utf8"),
   )[7].response;
@@ -236,11 +222,11 @@ test("discovery after 422 requires an explicit choice and editing the file resto
     },
     { times: 2 },
   );
-  await button(page, validate).press("Enter");
+  await project.validate.press("Enter");
   await expect(page.getByText(/Clear the target/)).toBeVisible();
-  await button(page, /Clear target/).press("Enter");
+  await page.getByRole("button", { name: /Clear target/ }).press("Enter");
   await expect(api).toBeFocused();
-  await button(page, validate).press("Enter");
+  await project.validate.press("Enter");
   const target = page.getByRole("radio", {
     name: /^module.*services\/new-module/,
   });
@@ -249,23 +235,24 @@ test("discovery after 422 requires an explicit choice and editing the file resto
   await expect(target).not.toBeChecked();
   await target.press("Space");
   await expect(target).toBeChecked();
-  await yaml(page).fill("version: 1\n");
+  await project.editor.yaml.fill("version: 1\n");
   await expect(api).toBeVisible();
   await expect(api).not.toBeChecked();
   await expect(target).toHaveCount(0);
   await expect(page.getByText(/Target selection cleared/)).toBeVisible();
   await page.screenshot({ path: info.outputPath("reset.png"), fullPage: true });
   await page.reload();
-  await expect(yaml(page)).toHaveCount(0);
-  await open(page);
-  await button(page, explicit).click();
-  await expect(yaml(page)).toHaveValue("");
+  await expect(project.editor.yaml).toHaveCount(0);
+  await project.openEditor();
+  await project.editor.explicit.click();
+  await expect(project.editor.yaml).toHaveValue("");
 });
 
 test("policy recovery is explicit, accessible and editable before review", async ({
   page,
+  project,
 }, info) => {
-  const inspectURL = "http://127.0.0.1:4174/api/v1/projects/inspect";
+  const inspectURL = `${mockOrigin}/api/v1/projects/inspect`;
   const inspection = {
     revision: "a".repeat(40),
     has_repository_config: true,
@@ -276,17 +263,20 @@ test("policy recovery is explicit, accessible and editable before review", async
   let reviews = 0;
   await page.route(checkURL, (r) => {
     reviews++;
-    return r.fulfill({ status: 403, json: { code: "POLICY_DENIED" } });
+    return r.fulfill({
+      status: 403,
+      json: checked("ApiError", { code: "POLICY_DENIED" }),
+    });
   });
-  await open(page);
+  await project.openEditor();
   await page.getByRole("radio", { name: /^go:/ }).press("Space");
-  await button(page, validate).press("Enter");
-  const load = button(page, /Load go vet example|Загрузить пример go vet/);
+  await project.validate.press("Enter");
+  const load = project.editor.example;
   await expect(load).toBeVisible();
   for (const locale of ["en", "ru"]) {
-    if (locale === "ru") await button(page, /Russian/).press("Enter");
+    if (locale === "ru") await preferences(page).russian.press("Enter");
     for (const theme of ["light", "dark"]) {
-      await button(page, /Dark theme|Тёмная тема/).press("Enter");
+      await preferences(page).toggle.press("Enter");
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await expect(page.locator("html")).toHaveAttribute("lang", locale);
       for (const width of [320, 1280]) {
@@ -303,11 +293,13 @@ test("policy recovery is explicit, accessible and editable before review", async
     }
   }
   await load.press("Enter");
-  await expect(yaml(page)).toBeFocused();
-  await expect(yaml(page)).toHaveValue(readFileSync("live/vet.yaml", "utf8"));
+  await expect(project.editor.yaml).toBeFocused();
+  await expect(project.editor.yaml).toHaveValue(
+    readFileSync("live/vet.yaml", "utf8"),
+  );
   expect(reviews).toBe(1);
   await expect(page.getByRole("checkbox")).toHaveCount(0);
-  await button(page, validate).press("Enter");
+  await project.validate.press("Enter");
   await expect(page.getByText(/Серверная политика/)).toBeVisible();
   await expect(load).toHaveCount(0);
   expect(reviews).toBe(2);
