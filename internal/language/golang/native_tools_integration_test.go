@@ -3,6 +3,7 @@
 package golang_test
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/language"
 	"github.com/unstablehumans/gateproof/internal/language/golang"
 )
@@ -104,6 +106,55 @@ func workspaceFiles(t *testing.T, root string) []string {
 	}
 	slices.Sort(files)
 	return files
+}
+
+// countingExecutor forwards to a real executor and counts invocations.
+type countingExecutor struct {
+	execution.Executor
+	calls int
+}
+
+func (c *countingExecutor) Run(ctx context.Context, r execution.Request) execution.Outcome {
+	c.calls++
+	return c.Executor.Run(ctx, r)
+}
+
+// offlineTools runs the real local Go toolchain with private caches and no
+// network access.
+func offlineTools(t *testing.T, executor execution.Executor) golang.NativeTools {
+	t.Helper()
+	return golang.NativeTools{Executor: executor, Proxy: "off", ModCache: t.TempDir(), BuildCache: t.TempDir()}
+}
+
+func TestNativeToolsDownloadResolvesWithoutExternalDependencies(t *testing.T) {
+	w := workspace(t, map[string]string{"go.mod": "module example.org/fixture\n\ngo 1.24\n"})
+	executor := &countingExecutor{Executor: localGoExecutor(t, t.TempDir())}
+	if err := offlineTools(t, executor).Download(t.Context(), w, language.Target{}); err != nil || executor.calls != 1 {
+		t.Fatalf("Download() = %v with %d go invocations, want one successful download", err, executor.calls)
+	}
+	if after := workspaceFiles(t, w.Root()); !slices.Equal(after, []string{"go.mod"}) {
+		t.Fatalf("workspace changed: %v", after)
+	}
+}
+
+func TestNativeToolsDownloadFailsOfflineWithoutRawOutput(t *testing.T) {
+	w := workspace(t, map[string]string{"go.mod": "module example.org/fixture\n\ngo 1.24\n\nrequire example.org/missing v1.0.0\n"})
+	err := offlineTools(t, localGoExecutor(t, t.TempDir())).Download(t.Context(), w, language.Target{})
+	if err == nil || !strings.Contains(err.Error(), "dependency preparation failed") ||
+		strings.Contains(err.Error(), "example.org/missing") || strings.Contains(err.Error(), "GOPROXY") {
+		t.Fatalf("Download() = %v, want an explicit failure without raw output", err)
+	}
+}
+
+func TestNativeToolsDownloadSkipsVendoredModule(t *testing.T) {
+	w := workspace(t, map[string]string{
+		"go.mod":             "module example.org/vendored\n\ngo 1.24\n\nrequire example.org/lib v1.0.0\n",
+		"vendor/modules.txt": "# example.org/lib v1.0.0\n## explicit; go 1.24\nexample.org/lib\n",
+	})
+	executor := &countingExecutor{Executor: localGoExecutor(t, t.TempDir())}
+	if err := offlineTools(t, executor).Download(t.Context(), w, language.Target{}); err != nil || executor.calls != 0 {
+		t.Fatalf("Download() = %v with %d go invocations, want none for a vendored module", err, executor.calls)
+	}
 }
 
 func TestNativeToolsCompilesEveryPackageTestSource(t *testing.T) {

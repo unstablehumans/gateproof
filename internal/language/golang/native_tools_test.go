@@ -74,10 +74,10 @@ func TestNativeToolsVersionPreservesExecutionErrors(t *testing.T) {
 	}
 }
 
-func TestNativeToolsEnvironment(t *testing.T) {
-	w := workspace(t, map[string]string{"go.mod": "module example.org/env\n\ngo 1.24\n"})
-	target := language.Target{Path: "", Metadata: map[string]string{"go": "1.24"}}
-	injected := map[string]string{
+// internalEnvironment is the exact internal Go request environment for the
+// fixture proxy and caches.
+func internalEnvironment() map[string]string {
+	return map[string]string{
 		"GOTOOLCHAIN": "auto",
 		"GOPROXY":     "https://fixture.invalid",
 		"GOSUMDB":     "sum.golang.org",
@@ -86,6 +86,12 @@ func TestNativeToolsEnvironment(t *testing.T) {
 		"GOMODCACHE":  "fixture-mod",
 		"GOCACHE":     "fixture-build",
 	}
+}
+
+func TestNativeToolsEnvironment(t *testing.T) {
+	w := workspace(t, map[string]string{"go.mod": "module example.org/env\n\ngo 1.24\n"})
+	target := language.Target{Path: "", Metadata: map[string]string{"go": "1.24"}}
+	injected := internalEnvironment()
 	for _, op := range []struct {
 		name string
 		run  func(golang.NativeTools) error
@@ -97,6 +103,9 @@ func TestNativeToolsEnvironment(t *testing.T) {
 		{"check", func(p golang.NativeTools) error {
 			_, err := p.Check(t.Context(), w, target)
 			return err
+		}},
+		{"download", func(p golang.NativeTools) error {
+			return p.Download(t.Context(), w, target)
 		}},
 	} {
 		t.Run(op.name, func(t *testing.T) {
@@ -116,6 +125,115 @@ func TestNativeToolsEnvironment(t *testing.T) {
 			}
 			if !maps.Equal(captured, injected) {
 				t.Fatalf("internal environment = %#v, want %#v", captured, injected)
+			}
+		})
+	}
+}
+
+func TestNativeToolsDownload(t *testing.T) {
+	interrupted := errors.Join(execution.ErrTimeout, errors.New("fixture"))
+	for _, tc := range []struct {
+		name      string
+		vendored  bool
+		out       execution.Outcome
+		interrupt bool
+		failed    bool
+		calls     int
+	}{
+		{name: "resolved", calls: 1},
+		{name: "vendored module needs no download", vendored: true},
+		{name: "exit status fails without raw output", out: execution.Outcome{ExitCode: 1, Stderr: "go: example.org/missing@v1.0.0: 410 Gone"}, failed: true, calls: 1},
+		{name: "interrupted", out: execution.Outcome{Err: interrupted}, interrupt: true, calls: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{"sub/go.mod": "module example.org/sub\n\ngo 1.24\n"}
+			if tc.vendored {
+				files["sub/vendor/modules.txt"] = "# example.org/lib v1.0.0\n"
+			}
+			w := workspace(t, files)
+			env := internalEnvironment()
+			calls := 0
+			p := golang.NativeTools{
+				Proxy: env["GOPROXY"], ModCache: env["GOMODCACHE"], BuildCache: env["GOCACHE"],
+				Executor: executorFunc(func(_ context.Context, req execution.Request) execution.Outcome {
+					calls++
+					if req.Program != "go" || !slices.Equal(req.Arguments, golang.DownloadArgs()) || req.Scope != "sub" || req.Workspace != w || !req.Internal {
+						t.Fatalf("unexpected invocation: %+v", req)
+					}
+					if !maps.Equal(req.Env, env) {
+						t.Fatalf("unsafe Go environment: %#v", req.Env)
+					}
+					return tc.out
+				}),
+			}
+			err := p.Download(t.Context(), w, language.Target{Path: "sub"})
+			switch {
+			case tc.interrupt:
+				if !errors.Is(err, execution.ErrTimeout) {
+					t.Fatalf("Download() error = %v, want the interruption", err)
+				}
+			case tc.failed:
+				if err == nil || !strings.Contains(err.Error(), "dependency preparation failed") ||
+					strings.Contains(err.Error(), "410 Gone") || strings.Contains(err.Error(), "example.org/missing") {
+					t.Fatalf("Download() error = %v, want an explicit failure without raw output", err)
+				}
+			default:
+				if err != nil {
+					t.Fatalf("Download() = %v", err)
+				}
+			}
+			if calls != tc.calls {
+				t.Fatalf("go invoked %d times, want %d", calls, tc.calls)
+			}
+		})
+	}
+}
+
+func TestNativeToolsDownloadUnavailable(t *testing.T) {
+	w := workspace(t, map[string]string{"go.mod": "module example.org/p\n\ngo 1.24\n"})
+	if err := (golang.NativeTools{}).Download(t.Context(), w, language.Target{}); !errors.Is(err, golang.ErrUnavailable) {
+		t.Fatalf("Download() without an executor = %v, want ErrUnavailable", err)
+	}
+}
+
+func TestNativeToolsDownloadCancelled(t *testing.T) {
+	w := workspace(t, map[string]string{"go.mod": "module example.org/p\n\ngo 1.24\n"})
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	called := false
+	p := golang.NativeTools{Executor: executorFunc(func(context.Context, execution.Request) execution.Outcome {
+		called = true
+		return execution.Outcome{}
+	})}
+	if err := p.Download(ctx, w, language.Target{}); !errors.Is(err, context.Canceled) || called {
+		t.Fatalf("Download() on a cancelled context = %v (go invoked: %t)", err, called)
+	}
+}
+
+func TestNativeToolsGateEnvironment(t *testing.T) {
+	offline := map[string]string{"GOPROXY": "off", "GOTOOLCHAIN": "auto", "GOENV": "off", "GOWORK": "off"}
+	for _, tc := range []struct {
+		name, mod, build string
+		want             map[string]string
+	}{
+		{"both caches", "/synthetic/mod", "/synthetic/build", maps.Clone(offline)},
+		{"no module cache", "", "/synthetic/build", nil},
+		{"no build cache", "/synthetic/mod", "", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.want != nil {
+				tc.want["GOMODCACHE"], tc.want["GOCACHE"] = tc.mod, tc.build
+			}
+			p := golang.NativeTools{Proxy: "https://proxy.example", ModCache: tc.mod, BuildCache: tc.build}
+			got := p.GateEnvironment()
+			if !maps.Equal(got, tc.want) {
+				t.Fatalf("GateEnvironment() = %#v, want %#v", got, tc.want)
+			}
+			if got != nil {
+				got["GOPROXY"] = "mutated"
+				if p.GateEnvironment()["GOPROXY"] != "off" {
+					t.Fatal("GateEnvironment() returned a shared map")
+				}
 			}
 		})
 	}
@@ -204,8 +322,8 @@ func localGoExecutor(t *testing.T, privateRoot string) execution.Executor {
 		t.Fatal(err)
 	}
 	policy := native.Policy{Trusted: true, Warn: func(string) error { return nil }}
-	for _, vendor := range []bool{false, true} {
-		policy.Commands = append(policy.Commands, native.Command{Program: "go", Path: goPath, Arguments: golang.CheckArgs(vendor), Internal: true})
+	for _, args := range [][]string{golang.CheckArgs(false), golang.CheckArgs(true), golang.DownloadArgs()} {
+		policy.Commands = append(policy.Commands, native.Command{Program: "go", Path: goPath, Arguments: args, Internal: true})
 	}
 	t.Cleanup(func() {
 		entries, err := os.ReadDir(privateRoot)

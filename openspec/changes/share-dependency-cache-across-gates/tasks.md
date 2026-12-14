@@ -12,10 +12,10 @@
 
 ## 3. Go module preparation and gate environment
 
-- [ ] 3.1 Write failing `NativeTools` tests with the fake executor: preparation issues exactly one internal `go mod download` request in the target scope carrying the internal environment (`GOTOOLCHAIN=auto`, the pinned proxy, `GOSUMDB`, `GOENV=off`, `GOWORK=off`, `GOMODCACHE`, `GOCACHE`); a vendored module issues no request; a nonzero exit fails with an explicit error that carries no raw output; interruption propagates as the context error; a missing executor fails as unavailable. Verify the tests fail before task 3.2.
-- [ ] 3.2 Implement `DownloadArgs()` and the Go module's `PrepareDependencies`, reusing the mutation check's vendor detection and internal environment. Verify with `go test ./internal/language/golang/`.
-- [ ] 3.3 Write failing tests for the Go gate environment accessor: with both cache locations configured it returns exactly `GOMODCACHE`, `GOCACHE`, `GOPROXY=off`, `GOTOOLCHAIN=auto`, `GOENV=off` and `GOWORK=off` and no other key; with either cache location unset it returns no values. Implement the accessor. Verify with `go test ./internal/language/golang/`.
-- [ ] 3.4 Extend the offline integration tests behind the `integration` build tag: preparation fails explicitly without raw output when a dependency is missing and the proxy is off, and a vendored module completes without invoking the go command. Verify with `go test -tags integration ./internal/language/golang/`.
+- [x] 3.1 Write failing `NativeTools` tests with the fake executor: preparation issues exactly one internal `go mod download` request in the target scope carrying the internal environment (`GOTOOLCHAIN=auto`, the pinned proxy, `GOSUMDB`, `GOENV=off`, `GOWORK=off`, `GOMODCACHE`, `GOCACHE`); a vendored module issues no request; a nonzero exit fails with an explicit error that carries no raw output; interruption propagates as the context error; a missing executor fails as unavailable. Verify the tests fail before task 3.2.
+- [x] 3.2 Implement `DownloadArgs()` and the Go module's `PrepareDependencies`, reusing the mutation check's vendor detection and internal environment. Verify with `go test ./internal/language/golang/`.
+- [x] 3.3 Write failing tests for the Go gate environment accessor: with both cache locations configured it returns exactly `GOMODCACHE`, `GOCACHE`, `GOPROXY=off`, `GOTOOLCHAIN=auto`, `GOENV=off` and `GOWORK=off` and no other key; with either cache location unset it returns no values. Implement the accessor. Verify with `go test ./internal/language/golang/`.
+- [x] 3.4 Extend the offline integration tests behind the `integration` build tag: preparation fails explicitly without raw output when a dependency is missing and the proxy is off, and a vendored module completes without invoking the go command. Verify with `go test -tags integration ./internal/language/golang/`.
 
 ## 4. Engine preparation step
 

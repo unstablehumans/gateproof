@@ -24,6 +24,7 @@ var ErrUnavailable = errors.New("golang: toolchain unavailable")
 type Tools interface {
 	Version(context.Context, *language.Workspace, language.Target) (string, error)
 	Check(context.Context, *language.Workspace, language.Target) ([]language.ValidationIssue, error)
+	Download(context.Context, *language.Workspace, language.Target) error
 }
 
 type Module struct{ Tools Tools }
@@ -106,10 +107,13 @@ func (m Module) PrepareToolchain(ctx context.Context, w *language.Workspace, t l
 	return language.Toolchain{Metadata: map[string]string{"version": v}}, nil
 }
 
-// PrepareDependencies is a placeholder until the Go module resolves
-// dependencies through its native tools.
-func (Module) PrepareDependencies(context.Context, *language.Workspace, language.Target) error {
-	return nil
+// PrepareDependencies resolves the selected module's dependencies into
+// the caller-resolved host caches so gates can run against them offline.
+func (m Module) PrepareDependencies(ctx context.Context, w *language.Workspace, t language.Target) error {
+	if m.Tools == nil {
+		return ErrUnavailable
+	}
+	return m.Tools.Download(ctx, w, t)
 }
 
 func (m Module) EvaluateApplicability(
