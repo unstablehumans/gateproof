@@ -51,11 +51,11 @@ func main() {
 }
 
 type policy struct {
-	Address, Go      string
-	Repositories     []source.Repository
-	Commands         []backend.Command
-	Workers, Pending int
-	SessionSeconds   int `json:"session_seconds"`
+	Address, Go, Assets string
+	Repositories        []source.Repository
+	Commands            []backend.Command
+	Workers, Pending    int
+	SessionSeconds      int `json:"session_seconds"`
 }
 
 func executable(name string) bool {
@@ -135,18 +135,16 @@ func serve() error {
 	if err != nil {
 		return err
 	}
-	a, err := app.New()
-	if err != nil {
-		return err
-	}
 	address, _ := netip.ParseAddrPort(p.Address)
 	root, lock, err := storage(address.Port())
 	if err != nil {
 		return err
 	}
 	defer func() { _ = lock.Close() }()
-	api := backend.New(backend.Options{Origin: "http://" + p.Address, Root: root, TTL: time.Duration(p.SessionSeconds) * time.Second, Workers: p.Workers, Pending: p.Pending, Repositories: p.Repositories, Commands: p.Commands, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Capture: capture, Run: runner(root, p.Go)})
-	server := &http.Server{Addr: p.Address, Handler: api, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
+	server, api, err := service(p, root, capture)
+	if err != nil {
+		return err
+	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	done := make(chan error, 1)
@@ -161,4 +159,19 @@ func serve() error {
 	}
 	api.Close()
 	return err
+}
+
+func service(p policy, root string, acquire func(context.Context, source.Repository, string) (domain.Snapshot, error)) (*http.Server, *backend.Server, error) {
+	a, err := app.New()
+	if err != nil {
+		return nil, nil, err
+	}
+	api := backend.New(backend.Options{Origin: "http://" + p.Address, Root: root, TTL: time.Duration(p.SessionSeconds) * time.Second, Workers: p.Workers, Pending: p.Pending, Repositories: p.Repositories, Commands: p.Commands, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Capture: acquire, Run: runner(root, p.Go)})
+	handler, err := application(p, api)
+	if err != nil {
+		api.Close()
+		return nil, nil, err
+	}
+	server := &http.Server{Addr: p.Address, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
+	return server, api, nil
 }
