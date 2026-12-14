@@ -1,0 +1,232 @@
+package report_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/unstablehumans/gateproof/internal/domain"
+	"github.com/unstablehumans/gateproof/internal/engine"
+	"github.com/unstablehumans/gateproof/internal/evaluator"
+	"github.com/unstablehumans/gateproof/internal/report"
+)
+
+func savedFile(t *testing.T, data string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "saved.json")
+	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestReadFileLegacy(t *testing.T) {
+	r, err := report.ReadFile("testdata/saved/v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := r.Scenarios[0]
+	if r.SchemaVersion != 1 || r.Metrics.Detected != 1 || s.Verdict != evaluator.VerdictDetected ||
+		s.Gates[0].Verdict != evaluator.VerdictUnknown || s.Gates[0].Executable != "check" ||
+		s.Evidence[0].GateName != "" || s.Evidence[0].Rule != "" || s.Evidence[0].Source != "" ||
+		r.Target.Metadata["module"] != "example.org/demo" {
+		t.Fatal("legacy results or public facts changed")
+	}
+	var out strings.Builder
+	if err := report.WriteJSON(&out, r); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String()+r.Terminal(nil, "en")+r.Terminal(nil, "ru"), "private-marker") {
+		t.Error("legacy input leaked")
+	}
+	for _, field := range []string{"incomplete", "gate_name", "selected", "environment", "categories", "inventory", "high_critical"} {
+		if strings.Contains(out.String(), `"`+field+`"`) {
+			t.Errorf("fabricated %s", field)
+		}
+	}
+	back, err := report.ReadFile(savedFile(t, out.String()))
+	if err != nil || !reflect.DeepEqual(r, back) {
+		t.Errorf("legacy projection failed to round-trip: %v", err)
+	}
+}
+
+func currentReport() report.Report {
+	result := testResult()
+	result.State = domain.StateCancelled
+	r := report.Build(result, "saved", time.Second)
+	r.Project.Kind, r.Project.Name = "git", "demo"
+	r.SetThreshold("99.999")
+	return r
+}
+
+func TestReadFileCurrent(t *testing.T) {
+	for name, r := range map[string]report.Report{
+		"interrupted": currentReport(),
+		"early":       report.Build(engine.Result{State: domain.StateFailed}, "early", time.Second),
+	} {
+		t.Run(name, func(t *testing.T) {
+			var out strings.Builder
+			if err := report.WriteJSON(&out, r); err != nil {
+				t.Fatal(err)
+			}
+			back, err := report.ReadFile(savedFile(t, out.String()))
+			if err != nil || !reflect.DeepEqual(r, back) {
+				t.Fatalf("report differs: %v", err)
+			}
+		})
+	}
+}
+
+func TestReadFileRejectsInvalidInput(t *testing.T) {
+	data, err := json.Marshal(currentReport())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, from, to string }{
+		{"duplicate", `"line":6`, `"line":1,"\u006cine":6`},
+		{"unsupported", `"schema_version":2`, `"schema_version":42`},
+		{"wrong schema", `"schema_version":2`, `"schema_version":1`},
+		{"alias", `"assessment_id"`, `"ASSESSMENT_ID"`},
+		{"null", `"duration":1000000000`, `"duration":null`},
+		{"duration", `"duration":1000000000`, `"duration":-1`},
+		{"nonterminal", `"CANCELLED"`, `"RUNNING"`},
+		{"missing flag", `"incomplete":false,`, ``},
+		{"missing count", `"blocked":1,`, ``},
+		{"negative partial", `"blocked":1`, `"blocked":1,"partial":-1`},
+		{"untrusted error", `"state":"CANCELLED"`, `"state":"CANCELLED","error":"private-marker"`},
+		{"untrusted scenario error", `"cwe":"CWE-916"`, `"cwe":"CWE-916","error":"private-marker"`},
+		{"untrusted gate error", `"exit_code":1`, `"exit_code":1,"error":"private-marker"`},
+		{"untrusted termination", `"exit_code":0`, `"exit_code":0,"termination":"private-marker"`},
+		{"unknown limitation", `"command_only"`, `"private-marker"`},
+		{"unknown escape", `"scenario_ids":[]`, `"scenario_ids":["unknown"]`},
+		{"blocked escape", `"scenario_ids":[]`, `"scenario_ids":["CRYPTO-001"]`},
+		{"missed gate with evidence", `"verdict":"BLOCKED","name"`, `"verdict":"MISSED","name"`},
+		{"negative", `"blocked":1`, `"blocked":-1`},
+		{"rate", `"value":1`, `"value":1.1`},
+		{"unavailable", `"value":1,"available":true`, `"value":1,"available":false`},
+		{"threshold", `"minimum_percent":99.999`, `"minimum_percent":"99.999"`},
+		{"arguments", `"adapter":"text"`, `"adapter":"text","args":["private-marker"]`},
+		{"raw stream", `"exit_code":1`, `"exit_code":1,"stdout":"private-marker"`},
+		{"metadata", `"module":"example.org/app"`, `"private-marker":"example.org/app"`},
+		{"free message", `"message":"matched"`, `"message":"private-marker"`},
+		{"bad verdict", `"verdict":"BLOCKED"`, `"verdict":"private-marker"`},
+		{"scenario verdict on gate", `"verdict":"BLOCKED","name"`, `"verdict":"INVALID","name"`},
+		{"absent gate verdict", `"verdict":"BLOCKED","name"`, `"name"`},
+		{"baseline verdict", `"exit_code":0`, `"exit_code":0,"verdict":"MISSED"`},
+		{"unknown gate", `"name":"lint"`, `"name":"other"`},
+		{"unknown attribution", `"gate_name":"lint"`, `"gate_name":"other"`},
+		{"missing attribution", `,"gate_name":"lint"`, ``},
+		{"invalid applicability", `"applicability":"yes"`, `"applicability":"sometimes"`},
+		{"additional document", `{`, `{}{`},
+		{"truncated", `{`, ``},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bad := strings.Replace(string(data), tc.from, tc.to, 1)
+			if bad == string(data) {
+				t.Fatal("stale test case")
+			}
+			if _, err := report.ReadFile(savedFile(t, bad)); err == nil || strings.Contains(err.Error(), "private-marker") {
+				t.Errorf("unsafe acceptance or diagnostic: %v", err)
+			}
+		})
+	}
+}
+
+func TestReadFileDuplicateAssociations(t *testing.T) {
+	for _, name := range []string{"definition", "baseline", "scenario"} {
+		t.Run(name, func(t *testing.T) {
+			r := currentReport()
+			switch name {
+			case "definition":
+				r.Selection.Gates = append(r.Selection.Gates, r.Selection.Gates[0])
+			case "baseline":
+				r.Baseline = append(r.Baseline, r.Baseline[0])
+			case "scenario":
+				s := &r.Scenarios[0]
+				s.Gates = append(s.Gates, s.Gates[0])
+			}
+			data, err := json.Marshal(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := report.ReadFile(savedFile(t, string(data))); err == nil {
+				t.Error("duplicate gate accepted")
+			}
+		})
+	}
+}
+
+func TestReadFileNonRegular(t *testing.T) {
+	path := savedFile(t, "{}")
+	link := path + "-link"
+	target, err := filepath.Abs("testdata/saved/v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{t.TempDir(), link, path + "-missing"} {
+		if _, err := report.ReadFile(file); err == nil {
+			t.Error("accepted a nonregular file")
+		}
+	}
+}
+
+func TestSavedReportSizeLimit(t *testing.T) {
+	const limit = 64 << 20
+	r := currentReport()
+	var out bytes.Buffer
+	if err := report.WriteJSON(&out, r); err != nil {
+		t.Fatal(err)
+	}
+	// A JSON-safe HTML escape uses six bytes per character.
+	padding := limit - out.Len()
+	r.AssessmentID += strings.Repeat("<", padding/6) + strings.Repeat("x", padding%6)
+	small := bytes.Clone(out.Bytes())
+	out.Reset()
+	if err := report.WriteJSON(&out, r); err != nil || out.Len() != limit {
+		t.Fatalf("boundary write: %d %v", out.Len(), err)
+	}
+	// Count trailing whitespace as part of the input budget as well.
+	copy(out.Bytes(), small)
+	space := out.Bytes()[len(small):]
+	for i := range space {
+		space[i] = ' '
+	}
+	path := filepath.Join(t.TempDir(), "boundary.json")
+	if err := os.WriteFile(path, out.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := report.ReadFile(path); err != nil {
+		t.Fatalf("boundary read: %v", err)
+	}
+	out.WriteByte(' ')
+	if err := os.WriteFile(path, out.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := report.ReadFile(path); err == nil {
+		t.Error("accepted extra byte")
+	}
+	r.AssessmentID += "x"
+	out.Reset()
+	if err := report.WriteJSON(&out, r); err == nil || out.Len() != 0 {
+		t.Error("expected overflow with empty output")
+	}
+}
+
+func TestWriteJSONOutputFailure(t *testing.T) {
+	pr, pw := io.Pipe()
+	if err := pr.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := report.WriteJSON(pw, currentReport()); err == nil {
+		t.Error("lost write failure")
+	}
+}

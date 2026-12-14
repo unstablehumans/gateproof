@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "assessment_id": "archived",
+  "engine_version": "old",
+  "catalog_version": "old",
+  "state": "COMPLETED",
+  "error": "private-marker",
+  "duration": 9007199254740993,
+  "project": {"revision": "snapshot"},
+  "target": {
+    "id": "sample", "language": "sample", "path": ".",
+    "metadata": {"module": "example.org/demo", "dependency:private-marker": "private-marker"}
+  },
+  "selection": {
+    "profile": "standard", "locale": "ru", "format": "json",
+    "timeout": 500000000, "output_bytes": 1000, "scenarios": 1
+  },
+  "baseline": [
+    {"name": "check", "executable": "/private-marker/check", "error": "private-marker", "termination": "private-marker", "exit_code": 0, "duration": 1, "successful": true, "blocking": false, "findings": 0}
+  ],
+  "scenarios": [{
+    "id": "TLS-099", "version": "0.1", "category": "TLS", "severity": "high",
+    "description": {"en": "Old description", "ru": "Описание"},
+    "recommendations": {"en": "Original guidance", "ru": "Рекомендации"},
+    "verdict": "DETECTED", "error": "private-marker",
+    "validation": {
+      "defect_present": true,
+      "issues": [{"file": "issue.go", "message": "private-marker", "in_mutation_files": true}]
+    },
+    "gates": [
+      {"name": "check", "executable": "C:\\private-marker\\check", "error": "private-marker", "termination": "private-marker", "exit_code": 0, "duration": 1, "successful": true, "blocking": false, "findings": 1}
+    ],
+    "evidence": [
+      {"file": "demo.go", "line": 7, "rule": "private-marker", "message": "private-marker", "severity": "unknown", "source": "private-marker"}
+    ]
+  }],
+  "metrics": {
+    "evaluated": 1, "blocked": 0, "detected": 1, "missed": 0,
+    "not_applicable": 0, "invalid": 0, "inconclusive": 0, "error": 0,
+    "timeout": 0, "cancelled": 0, "applicable": 1,
+    "detection_rate": {"available": true, "value": 1},
+    "prevention_rate": {"available": true, "value": 0},
+    "miss_rate": {"available": true, "value": 0},
+    "escape_rate": {"available": true, "value": 1},
+    "coverage_rate": {"available": true, "value": 1}
+  }
+}
