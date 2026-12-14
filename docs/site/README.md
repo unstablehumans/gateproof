@@ -163,6 +163,32 @@ use a nonexistent SARIF output path for `findings` or omit `-json` from
 the Go test arguments. Check that these stop at the baseline. Verify the
 Web validation flow with the loopback mock and its fixed inputs.
 
+## Update the scenario catalog
+
+Keep the introduction and reviewed examples outside the catalog markers in
+both articles. Build a trusted CLI from this checkout in a fresh private
+directory. From `docs/site/` run the following on a trusted host.
+
+```sh
+lab=$(mktemp -d) || exit 1
+go build -o "$lab/gateproof" ../../cmd/gateproof
+pnpm catalog --write "$lab/gateproof"
+pnpm catalog --check "$lab/gateproof"
+pnpm test
+```
+
+The generator calls only `scenarios list` and `scenarios show ID` for
+English and Russian. Review both generated regions, scenario links,
+examples and the fingerprint diff. If a format, input path or category
+changes, check the product first and update the parser, labels, input
+list and Docs CI filters as needed. Rebuild the CLI before regenerating.
+Remove the temporary binary and directory when done.
+
+The static suite compares the public inventory and hashes of the catalog
+inputs and generated regions with `scripts/catalog-hashes.json`. Docs CI
+requires no CLI. The local `--check` additionally compares each field
+with the built product and never writes files.
+
 ## Search dependency upgrades
 
 Pagefind 1.6.0 can treat a failed index request as an empty result.

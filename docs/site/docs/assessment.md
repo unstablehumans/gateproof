@@ -63,6 +63,8 @@ the root ID is `go:.` and a nested ID looks like `go:services/api`.
 
 ## 3. Select scenarios {#selection}
 
+[Browse the scenario catalog](./catalog.md) to choose IDs by category and check their prerequisites.
+
 - `standard` is the default. It excludes optional scenarios even if named.
 - `extended` includes the full catalog.
 - `custom` starts with the full catalog and requires at least one category

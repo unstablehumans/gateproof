@@ -15,5 +15,6 @@
   "gateRecipes": "Подключить проверку",
   "referenceGroup": "Справочник",
   "cli": "Команды CLI",
-  "configuration": "Конфигурация"
+  "configuration": "Конфигурация",
+  "catalog": "Каталог сценариев"
 }

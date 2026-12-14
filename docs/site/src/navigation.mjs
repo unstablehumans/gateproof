@@ -11,6 +11,7 @@ export const groups = [
   { label: 'referenceGroup', pages: [
     { label: 'cli', path: '/cli/' },
     { label: 'configuration', path: '/configuration/' },
+    { label: 'catalog', path: '/catalog/' },
   ] },
 ];
 

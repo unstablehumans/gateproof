@@ -1,0 +1,23 @@
+{
+  "version": "Catalog version",
+  "count": "Scenarios",
+  "entryVersion": "Version",
+  "standard": "Standard",
+  "optional": "Optional",
+  "defect": "Defect.",
+  "requires": "Applicability.",
+  "evidence": "Expected evidence.",
+  "fix": "How to fix it.",
+  "rule": "Rule",
+  "contains": "Message contains",
+  "categories": {
+    "CONC": "Concurrency",
+    "CRYPTO": "Cryptography",
+    "INJ": "Injection",
+    "LEAK": "Data exposure",
+    "QLT": "Code quality",
+    "REL": "Reliability",
+    "SECRET": "Embedded secrets",
+    "TLS": "Transport security"
+  }
+}

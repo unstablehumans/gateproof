@@ -25,6 +25,10 @@ small change helps `go vet` catch a defect.
 - [Configure a project](./configuration.md) with one Go module or several.
 - [Choose a recipe for your tool](./gates.md) and check which finding it sends to GateProof.
 
+## Understand a scenario {#scenario}
+
+[Find an ID in the catalog](./catalog.md) to check prerequisites, the defect and how to fix it.
+
 ## Read a saved report {#report}
 
 Open a GateProof JSON file to review the results without running another assessment. Both links open the English README on `main`.
