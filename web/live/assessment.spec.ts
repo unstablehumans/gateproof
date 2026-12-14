@@ -38,8 +38,8 @@ async function screenshots(page: Page, screen: string) {
   }
 }
 for (const [kind, url, ref] of [
-  ["private", "https://example.test/team/private.git", privateRef],
   ["cancel", "https://example.test/team/private.git", privateRef],
+  ["private", "https://example.test/team/private.git", privateRef],
   [
     "public",
     "https://github.com/unstablehumans/gateproof.git",
@@ -127,13 +127,49 @@ for (const [kind, url, ref] of [
     await expect(
       page.getByRole("region", { name: "Masked logs" }),
     ).toContainText("without container isolation");
-    if (kind !== "cancel") {
-      const response = await page.request.get(
-        `${origin}/api/v1/assessments/${id}/report`,
-      );
-      expect(response.status()).toBe(200);
-      const body = await response.text();
-      expect(body.includes("synthetic-read-only")).toBe(false);
+    const response = await page.request.get(
+      `${origin}/api/v1/assessments/${id}/report`,
+    );
+    expect(response.status()).toBe(200);
+    const body = await response.text();
+    expect(body.includes("synthetic-read-only")).toBe(false);
+    if (kind === "cancel") {
+      const partial = JSON.parse(body);
+      expect(partial).toMatchObject({
+        schema_version: 2,
+        assessment_id: id,
+        project: { revision: ref },
+        state: "CANCELLED",
+        incomplete: true,
+        selection: { inventory: [{ id: "QLT-001" }, { id: "QLT-002" }] },
+        metrics: {
+          evaluated: 0,
+          blocked: 0,
+          detected: 0,
+          missed: 0,
+          prevention_rate: { available: false },
+        },
+      });
+      await page.getByRole("link", { name: "Open report" }).press("Enter");
+      await expect(
+        page.getByText("Incomplete report", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page
+          .getByRole("region", { name: "Effectiveness" })
+          .getByText("Prevention", { exact: true })
+          .locator("+ dd"),
+      ).toHaveText("N/A");
+      await button(page, "Effective configuration").press("Enter");
+      const inventory = page.getByRole("list", { name: "Selected scenarios" });
+      await expect(inventory).toContainText("QLT-001");
+      await expect(inventory).toContainText("QLT-002");
+      await expect(
+        page
+          .getByRole("table", { name: "Scenario results" })
+          .getByRole("button"),
+      ).toHaveCount(partial.scenarios.length);
+    } else {
       expect(JSON.parse(body)).toMatchObject({
         assessment_id: id,
         project: { revision: ref },
@@ -195,16 +231,14 @@ for (const [kind, url, ref] of [
         ).status(),
       )
       .toBe(401);
-    if (kind === "public") {
+    if (kind !== "private") {
       await button(page, "Download JSON").press("Enter");
       await expect(page.getByText("Session unavailable")).toBeVisible();
     }
-    if (kind !== "cancel") {
-      await expect(
-        page.getByRole("button", { name: "Download JSON" }),
-      ).toHaveCount(0);
-      await expect(page.locator("main")).not.toContainText("QLT-001");
-    }
+    await expect(
+      page.getByRole("button", { name: "Download JSON" }),
+    ).toHaveCount(0);
+    await expect(page.locator("main")).not.toContainText("QLT-001");
     await page.reload();
     await expect(page.getByText("Session unavailable")).toBeVisible();
     await expect(page.locator("main")).not.toContainText(id);
