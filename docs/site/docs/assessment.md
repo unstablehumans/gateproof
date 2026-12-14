@@ -47,7 +47,8 @@ If access is denied, verify the repository and ref with the operator.
 
 Use `.gateproof.yaml` at the project root or adapt the
 [minimal configuration](./quick-start.md#project). Each `go.mod` identifies
-a module. Declared targets limit the choices and supply their IDs. Otherwise
+a module. GateProof skips `vendor` and directories whose names start with
+a dot when looking for modules. Declared targets limit the choices and supply their IDs. Otherwise
 the root ID is `go:.` and a nested ID looks like `go:services/api`.
 
 - **CLI** uses the only eligible target automatically. If several match,

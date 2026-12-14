@@ -12,6 +12,17 @@ for (const path of ['docs/cli.md', 'i18n/ru/docusaurus-plugin-content-docs/curre
     assert.match(source, /\{#scan\}/);
   });
 
+  for (const [flag, change] of [
+    ['--parallel.name', source => source.replace('--parallel', '--parallel.name')],
+    ['--extra', source => source.replace('{#global}', '--extra {#global}')],
+    ['--bogus', source => source + '\n\n<details>--bogus</details>'],
+  ]) {
+    test(`${path} rejects ${flag} anywhere in the reference`, () => {
+      assert.throws(() => checkReference(change(readFileSync(path, 'utf8')), path),
+        error => error.message.includes(path) && error.message.includes(flag));
+    });
+  }
+
   test(`${path} reports missing, invented and misplaced entries`, () => {
     const source = readFileSync(path, 'utf8');
     for (const [change, detail] of [
@@ -55,6 +66,7 @@ test('compares nested command and inherited option names independently of help d
   for (const [text, detail] of [
     [help.replace('show', 'details'), 'show'],
     [help.replace('show', 'extra\n  show'), 'extra'],
+    [help.replace('--locale', '--locale.name'), '--locale.name'],
     [help.replace('--locale', '--language'), '--locale'],
     [help.replace('-h, ', ''), '-h'],
     [help + '  -V  New alias\n', '-V'],

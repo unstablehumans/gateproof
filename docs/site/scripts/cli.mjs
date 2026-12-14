@@ -41,10 +41,10 @@ function compare(label, expected, actual) {
 }
 
 function checkOptions(label, nodes, flags) {
-  const text = nodes.map(node => toString(node, { includeHtml: false })).join('\n');
+  const text = nodes.map(node => toString(node)).join('\n');
   const extra = /\bgateproof\s+[\w-]+(?: [\w-]+)?/.exec(text);
   assert(!extra, `${label}: unexpected command "${extra?.[0]}"`);
-  compare(label, flags, text.match(/(?<![\w-])--?[A-Za-z][\w-]*/g) ?? []);
+  compare(label, flags, text.match(/(?<![\w-])--?[A-Za-z][^\s,`<>)]*/g) ?? []);
 }
 
 export function checkReference(source, path) {
@@ -57,7 +57,9 @@ export function checkReference(source, path) {
       current = /\{#([\w-]+)\}$/.exec(toString(node))?.[1];
       assert(current && !sections.has(current), `${path}: missing or duplicate command anchor #${current}`);
       const heading = toString(node).split('{#')[0].trim();
-      if (current !== 'global') {
+      if (current === 'global') {
+        checkOptions(path + ' #global', [node], []);
+      } else {
         assert.equal(heading, current.replaceAll('-', ' '), `${path} #${current}: unexpected heading "${heading}"`);
       }
       sections.set(current, []);
@@ -95,7 +97,7 @@ export function checkHelp(command, text) {
   compare(label + ' commands', expected, children);
 
   const options = lines.slice(end + 1).flatMap(line => {
-    const names = /^(-\w,\s*)?(--[\w-]+|-\w)/.exec(line)?.[0];
+    const names = /^(-[^\s,]+,\s*)?-[^\s,]+/.exec(line)?.[0];
     return names?.split(/,\s*/) ?? [];
   });
   compare(label + ' options', [...commands[''].flags, ...(commands[command].flags ?? [])], options);
