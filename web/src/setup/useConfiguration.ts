@@ -236,6 +236,10 @@ export function useConfiguration({
         expire();
         return;
       }
+      if (error instanceof ApiFailure && error.code === "STALE_SETUP") {
+        stale();
+        return;
+      }
       if (operation === "catalog") {
         setCatalogStatus(
           error instanceof ApiFailure && error.code === "SERVICE_UNAVAILABLE"
@@ -245,10 +249,6 @@ export function useConfiguration({
         return;
       }
       if (error instanceof ApiFailure) {
-        if (error.code === "STALE_SETUP") {
-          stale();
-          return;
-        }
         setDiagnostics(error.diagnostics ?? []);
         if (error.code === "INVALID_SELECTION" && draft) {
           setStatus("selectionRejected");

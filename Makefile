@@ -15,6 +15,7 @@
 ADDRESS ?= 127.0.0.1:8800
 REPO ?= https://github.com/unstablehumans/gateproof.git
 SESSION_SECONDS ?= 1800
+REPORT_RETENTION_SECONDS ?= 86400
 WORKERS ?= 1
 PENDING ?= 2
 SCENARIO_WORKERS ?= 1
@@ -43,7 +44,7 @@ help:
 	@echo "Variables (override with NAME=value):"
 	@echo "  REPO=$(REPO)"
 	@echo "  ADDRESS=$(ADDRESS)"
-	@echo "  SESSION_SECONDS=$(SESSION_SECONDS)  WORKERS=$(WORKERS)  PENDING=$(PENDING)"
+	@echo "  SESSION_SECONDS=$(SESSION_SECONDS)  REPORT_RETENTION_SECONDS=$(REPORT_RETENTION_SECONDS)  WORKERS=$(WORKERS)  PENDING=$(PENDING)"
 	@echo "  SCENARIO_WORKERS=$(SCENARIO_WORKERS)  (scenarios executing at once per assessment, 1-8)"
 
 cli:
@@ -67,7 +68,7 @@ web: cli check-tools web-build
 	@if curl -so /dev/null --max-time 2 "http://$(ADDRESS)/" 2>/dev/null; then \
 		echo "error: something already listens on http://$(ADDRESS)/ - stop it first"; exit 1; \
 	fi
-	@printf '{"address":"$(ADDRESS)","assets":"$(CURDIR)/web/dist","go":"$(GO)","repositories":[{"url":"$(REPO)"}],"commands":[{"program":"go","path":"$(GO)","arguments":["vet","./..."]},{"program":"golangci-lint","path":"$(GOLANGCI)","arguments":["run"]}],"workers":$(WORKERS),"pending":$(PENDING),"session_seconds":$(SESSION_SECONDS),"scenario_workers":$(SCENARIO_WORKERS)}' > $(POLICY)
+	@printf '{"address":"$(ADDRESS)","assets":"$(CURDIR)/web/dist","go":"$(GO)","repositories":[{"url":"$(REPO)"}],"commands":[{"program":"go","path":"$(GO)","arguments":["vet","./..."]},{"program":"golangci-lint","path":"$(GOLANGCI)","arguments":["run"]}],"workers":$(WORKERS),"pending":$(PENDING),"session_seconds":$(SESSION_SECONDS),"report_retention_seconds":$(REPORT_RETENTION_SECONDS),"scenario_workers":$(SCENARIO_WORKERS)}' > $(POLICY)
 	@echo ""
 	@echo "  Web UI:   http://$(ADDRESS)/"
 	@echo "  CLI:      $(CLI) - view a downloaded report offline: $(CLI) report <file.json>"

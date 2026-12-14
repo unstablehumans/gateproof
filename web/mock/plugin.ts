@@ -6,6 +6,7 @@ export function mockPlugin(): Plugin {
   if (
     ![
       "success",
+      "v2",
       "baseline",
       "failure",
       "timeout",

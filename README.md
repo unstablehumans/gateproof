@@ -149,7 +149,8 @@ and skip the pnpm step for API-only use.
   "commands": [{"program":"go","path":"/usr/local/go/bin/go","arguments":["vet","./..."]}],
   "workers": 1,
   "pending": 2,
-  "session_seconds": 1800
+  "session_seconds": 1800,
+  "report_retention_seconds": 86400
 }
 ```
 
@@ -168,6 +169,24 @@ for this run only. If the repository has no configuration, load the same
 file in **Use my YAML**. Validate again and review the commands, selection
 and native execution warning before launching. Reloading the execution URL
 resumes the same job while its browser session is valid.
+
+Rebuild the SPA and server together. Each inspection renews the setup
+window (`session_seconds`, default 1800). A launch already under review,
+queued or running keeps its own execution budget. Each result expires
+`report_retention_seconds` after termination (default 86400). Both settings
+accept 1–86400 seconds. With `make web` use `SESSION_SECONDS` and
+`REPORT_RETENTION_SECONDS`. At capacity, wait for cleanup or reduce
+retention for future runs. Restart, revocation or loss of the browser
+cookie can end access earlier. Save JSON or HTML before **Available until**.
+Both files retain sensitive project details after the online copy expires.
+
+Собирайте сервер и интерфейс вместе. При проверке проекта на настройку
+по умолчанию даётся 30 минут. У запущенной оценки свой лимит выполнения.
+После завершения результат хранится в памяти до 24 часов. Открытие
+страницы этот срок не продлевает. Перезапуск сервера, отзыв доступа или
+потеря cookie могут закрыть доступ раньше. Сохраните JSON или автономный
+HTML до времени, указанного в поле **Доступен до**. Защитите файлы от
+посторонних. Они содержат данные проекта и остаются у вас без срока действия.
 
 For a pre-approved private repository supply `user` and `password` in
 its entry using a repository-scoped read-only service credential. Keep

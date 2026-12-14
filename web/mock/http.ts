@@ -24,7 +24,10 @@ const realtime: Clock = {
   },
 };
 type Session = {
-  bindings: Map<string, { digest: string; review: Wire["Review"]; run?: Run }>;
+  bindings: Map<
+    string,
+    { expires: number; digest: string; review: Wire["Review"]; run?: Run }
+  >;
   expires: number;
   limits: Wire["Limits"];
   stop: () => void;
@@ -106,6 +109,25 @@ export function createMock(
     session.stop();
     for (const binding of session.bindings.values()) binding.run?.dispose();
   }
+  const setupMs = name === "expiry" ? 2000 : 1800000;
+  const retentionMs = name === "expiry" ? 2000 : 86400000;
+
+  // One cleanup timer per owner, including abandoned reviews and retained runs.
+  function prune(token: string, session: Session) {
+    session.stop();
+    const now = clock.now();
+    let next = session.expires > now ? session.expires : Infinity;
+    for (const [id, binding] of session.bindings) {
+      if (binding.run?.snapshot.report === "pending") continue;
+      if (binding.expires <= now) {
+        binding.run?.dispose();
+        session.bindings.delete(id);
+      } else next = Math.min(next, binding.expires);
+    }
+    if (Number.isFinite(next))
+      session.stop = clock.schedule(next - now, () => prune(token, session));
+    else if (!session.bindings.size) remove(token);
+  }
   function dispose() {
     for (const token of sessions.keys()) remove(token);
   }
@@ -141,33 +163,42 @@ export function createMock(
       return reject(res, 400, "BAD_REQUEST");
     const now = clock.now();
     const existing = sessions.get(token);
-    if (existing && existing.expires <= now) remove(token);
+    if (existing) prune(token, existing);
     const session = sessions.get(token);
     if (route === "POST /session" && !session) {
       if (sessions.size >= 32) return reject(res, 503, "SERVICE_UNAVAILABLE");
       const id = randomUUID();
-      const ttl = name === "expiry" ? 2000 : 900000;
-      const expires = now + ttl;
+      const expires = now + setupMs;
       sessions.set(id, {
         bindings: new Map(),
         limits: capabilities.limits,
         expires,
-        stop: clock.schedule(ttl, () => remove(id)),
+        stop: () => {},
       });
+      const created = sessions.get(id);
+      if (created) prune(id, created);
       res.setHeader(
         "Set-Cookie",
         `gateproof_session=${id}; Path=/api/v1; HttpOnly; SameSite=Strict${secure ? "; Secure" : ""}`,
       );
-      return send(res, 201, { expires_at: new Date(expires).toISOString() });
+      return send(res, 201, {
+        setup_expires_at: new Date(expires).toISOString(),
+      });
     }
     if (!session) return reject(res, 401, "SESSION_UNAVAILABLE");
-    const expires_at = new Date(session.expires).toISOString();
+    if (route === "POST /session") {
+      session.expires = now + setupMs;
+      prune(token, session);
+    }
+    const setup_expires_at = new Date(session.expires).toISOString();
     if (route === "GET /session" || route === "POST /session")
-      return send(res, 200, { expires_at });
+      return send(res, 200, { setup_expires_at });
     if (route === "DELETE /session") {
       remove(token);
       return send(res, 204);
     }
+    if (!path.startsWith("/assessments") && now >= session.expires)
+      return reject(res, 409, "STALE_SETUP");
     if (route === "GET /capabilities")
       return send(res, 200, { ...capabilities, limits: session.limits });
     if (route === "GET /scenarios") return send(res, 200, catalog);
@@ -218,7 +249,11 @@ export function createMock(
         setup: { ...body, target_id: result.target_id },
         catalog_version: result.catalog_version,
       });
-      session.bindings.set(assessment_id, { digest, review: result });
+      session.bindings.set(assessment_id, {
+        digest,
+        review: result,
+        expires: session.expires,
+      });
       return send(res, 200, { ...result, assessment_id });
     }
     if (route === "POST /assessments") {
@@ -260,7 +295,12 @@ export function createMock(
         clock,
         body.assessment_id,
         binding.review,
-        expires_at,
+        () => {
+          binding.expires = clock.now() + retentionMs;
+          const expiry = new Date(binding.expires).toISOString();
+          prune(token, session);
+          return expiry;
+        },
       );
       if (name === "lost") {
         res.destroy();

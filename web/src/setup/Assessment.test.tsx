@@ -89,7 +89,7 @@ test("rejects unsafe URLs in the form before bootstrap without echoing them", ()
   expect(calls).toEqual([]);
 });
 
-const session = { expires_at: "2099-01-02T03:04:05Z" };
+const session = { setup_expires_at: "2099-01-02T03:04:05Z" };
 const cap = {
   languages: ["go", "future"],
   adapters: [],
@@ -145,6 +145,7 @@ test("supports only current, unique candidates, protects hostile labels and clea
         { ...target, id: "worker", language: "go", path: hostile },
       ],
     },
+    session,
     cap,
     { ...inspection, targets: [] },
   );
@@ -183,7 +184,7 @@ test("supports only current, unique candidates, protects hostile labels and clea
   expect(screen.queryByRole("radio")).toBeNull();
   fireEvent.click(form.submit);
   await screen.findByText("Объекты оценки не найдены.");
-  expect(form.calls).toHaveLength(5);
+  expect(form.calls).toHaveLength(6);
   edit(form.url, `${project}-2`);
   expect(screen.queryByText(revision)).toBeNull();
 });
@@ -200,6 +201,7 @@ test.each([
       session,
       cap,
       Response.json({ code }, { status }),
+      session,
       cap,
       inspection,
     );
@@ -211,12 +213,12 @@ test.each([
     fireEvent.click(form.submit);
     await screen.findByText(revision);
     expect(screen.queryByText(text)).toBeNull();
-    expect(form.calls).toHaveLength(5);
+    expect(form.calls).toHaveLength(6);
   },
 );
 
 test.each([
-  [{ expires_at: "invalidZ" }],
+  [{ setup_expires_at: "invalidZ" }],
   [session, new Error("synthetic")],
   [session, cap, new Response("<html>synthetic</html>")],
   [session, cap, { ...inspection, revision: "synthetic" }],
@@ -251,7 +253,7 @@ for (const stage of ["capabilities", "inspect"]) {
     edit(f.url, project);
     edit(f.ref, "v1");
     fireEvent.click(f.submit);
-    await screen.findByText(/Session unavailable/);
+    await screen.findByText(/Access ended/);
     expect(f.url.value + f.ref.value).toBe("");
     expect(f.calls).toHaveLength(stage === "inspect" ? 3 : 2);
     expect(document.body.textContent).not.toContain("synthetic");
@@ -272,8 +274,10 @@ test("edits cancel pending work, stale 401 cannot erase newer setup", async () =
     session,
     cap,
     delayed.promise,
+    session,
     cap,
     inspection,
+    session,
     cap,
     inspection,
   );
@@ -288,7 +292,7 @@ test("edits cancel pending work, stale 401 cannot erase newer setup", async () =
   const radio = screen.getByRole<HTMLInputElement>("radio");
   fireEvent.click(radio);
   await act(async () => delayed.resolve(new Response("bad", { status: 401 })));
-  expect(f.calls).toHaveLength(5);
+  expect(f.calls).toHaveLength(6);
   expect(f.url.value).toBe(project);
   expect(radio.checked).toBe(true);
   fireEvent.click(f.submit);
@@ -329,7 +333,7 @@ test.each([
   ).toISOString();
   const delayed = deferred();
   const f = open(
-    { expires_at },
+    { setup_expires_at: expires_at },
     cap,
     phase === "pending" ? delayed.promise : inspection,
   );
@@ -354,7 +358,7 @@ test.each([
       fireEvent(document, new Event("visibilitychange"));
     } else act(() => vi.advanceTimersByTime(2001));
     expect(f.url.value + f.ref.value).toBe("");
-    expect(screen.getByText(/Session unavailable/)).toBeTruthy();
+    expect(screen.getByText(/Access ended/)).toBeTruthy();
   }
   await act(async () => delayed.resolve(inspection));
   expect(screen.queryByText(revision)).toBeNull();

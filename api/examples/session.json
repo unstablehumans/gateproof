@@ -3,21 +3,21 @@
     "operation": "bootstrap",
     "status": 201,
     "response": {
-      "expires_at": "2026-12-13T21:00:00Z"
+      "setup_expires_at": "2026-12-13T21:00:00Z"
     }
   },
   {
     "operation": "bootstrap",
     "status": 200,
     "response": {
-      "expires_at": "2026-12-13T21:00:00Z"
+      "setup_expires_at": "2026-12-13T21:15:00Z"
     }
   },
   {
     "operation": "session",
     "status": 200,
     "response": {
-      "expires_at": "2026-12-13T21:00:00Z"
+      "setup_expires_at": "2026-12-13T21:15:00Z"
     }
   },
   {

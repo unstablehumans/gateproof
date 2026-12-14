@@ -72,9 +72,12 @@ test("W04 accepts approved sources and refs, rejects unsupported or denied input
     .filter((u) => u.includes("/api/v1/"))
     .map((u) => new URL(u).pathname);
   expect(calls).toEqual([
-    "/api/v1/session",
     ...Array(5)
-      .fill(["/api/v1/capabilities", "/api/v1/projects/inspect"])
+      .fill([
+        "/api/v1/session",
+        "/api/v1/capabilities",
+        "/api/v1/projects/inspect",
+      ])
       .flat(),
   ]);
   const state = await page.evaluate(() =>
@@ -234,7 +237,7 @@ test("skip keeps the inspected source, selection and editor until access ends", 
     .press("Enter");
   await expect(
     page.getByRole("region", { name: "Git repository" }).getByRole("status"),
-  ).toContainText("Session unavailable");
+  ).toContainText("Access ended");
   await expect(url).toHaveValue("");
   await expect(target).toHaveCount(0);
   await expect(yaml).toHaveCount(0);

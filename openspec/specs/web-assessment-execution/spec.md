@@ -36,7 +36,7 @@ with acknowledgment and prevent duplicate submissions.
 The UI SHALL distinguish acceptance, definitive rejection and uncertain
 delivery. It SHALL check status by the original ID after uncertain delivery
 and SHALL never automatically repeat launch. A retry SHALL require an
-explicit action and the same reviewed request and ID in the live session.
+explicit action and the same reviewed request and ID in the live session before the review cutoff.
 
 #### Scenario: Launch accepted or replayed
 - **WHEN** launch returns an accepted or existing assessment snapshot
@@ -45,7 +45,7 @@ explicit action and the same reviewed request and ID in the live session.
 
 #### Scenario: Temporary refusal
 - **WHEN** launch returns QUEUE_FULL or SERVICE_UNAVAILABLE
-- **THEN** distinct localized feedback offers an explicit identical retry
+- **THEN** distinct localized feedback offers an explicit identical retry only while the review remains valid
 - **AND** no progress, automatic submission or subscription follows the refusal
 
 #### Scenario: Invalid or obsolete request
@@ -60,16 +60,20 @@ explicit action and the same reviewed request and ID in the live session.
 #### Scenario: Acceptance still unknown
 - **WHEN** the status check following uncertain delivery returns 404 or fails temporarily
 - **THEN** the UI explains that the run might still start and offers another status check
-- **AND** only an explicit identical retry is possible while the original request is still in memory
+- **AND** only an explicit identical retry is possible while the review is valid and the original request is still in memory
+
+#### Scenario: Late response after the review cutoff
+- **WHEN** the review expires before a refusal or uncertain status check returns
+- **THEN** the UI discards the retry payload and offers no launch retry
+- **AND** a late 404 after uncertain delivery still allows ID-only status checks while a definitive refusal directs the user back to setup
 
 ### Requirement: Present assessment progress and masked output
 
-The UI SHALL show the assessment ID, fixed access deadline with time zone,
-canonical state, completed and total scenario counts, the active scenarios
+The UI SHALL show the assessment ID, canonical state, completed and total scenario counts, the active scenarios
 and current gate when supplied, separate baseline results and bounded
 service-masked log summaries. It SHALL preserve supplied facts without
 evaluating gates, inferring detection, predicting completion or fabricating
-missing data.
+missing data. It SHALL omit session terminology, expiry dates and timers.
 
 #### Scenario: Follow an active run
 - **WHEN** the service advances through QUEUED, PREPARING, BASELINE, RUNNING and FINALIZING
@@ -119,7 +123,7 @@ failures and stop streaming at termination or access loss.
 #### Scenario: Access lost on repeated disconnect
 - **WHEN** the stream fails again without progress and a fresh status check returns 401 or 404 for the previously visible run
 - **THEN** the UI clears the run and stops tracking, even when no automatic reconnect remains
-- **AND** the user sees the corresponding session or missing assessment message
+- **AND** the user sees localized guidance about lost access or a missing assessment without session terminology
 
 #### Scenario: Terminal notification
 - **WHEN** a terminal event arrives
@@ -150,7 +154,7 @@ never infer cancellation from a request, a disconnect or leaving the page.
 
 A valid execution location SHALL support refresh by ID in Online Assessment
 without bootstrapping a session or replaying a mutation. The UI SHALL
-respect the fixed expiry, isolate runs and clear protected data when access
+respect each terminal result deadline, isolate runs and clear protected data when access
 ends. It SHALL keep only the ID in the execution path and persist no
 assessment data in application storage or history state.
 
@@ -168,7 +172,7 @@ assessment data in application storage or history state.
 - **THEN** the same safe missing state appears for foreign and unknown assessments without automatic recovery or demo fallback
 
 #### Scenario: Access ends
-- **WHEN** the deadline passes even in a hidden tab or a current protected call returns HTTP 401 even with an unreadable body
+- **WHEN** the terminal result deadline passes even in a hidden tab or a current protected call returns HTTP 401 even with an unreadable body
 - **THEN** the UI removes protected data and actions, closes streams, stops pending work and explains access loss
 - **AND** no late completion, automatic retry or session replacement restores access
 
@@ -181,6 +185,15 @@ assessment data in application storage or history state.
 - **WHEN** service labels or masked summaries contain markup or an error contains a synthetic private value
 - **THEN** valid labels and summaries appear literally without new elements or requests and errors reveal no input, raw output, body or exception
 - **AND** no credentials, setup, logs or results are copied into addresses, history state, storage, console or telemetry
+
+#### Scenario: Setup expires during delivery
+- **WHEN** the setup deadline passes during a valid launch, uncertain delivery, progress or reconnect
+- **THEN** the UI can check the original ID and follow the run without creating a session or repeating launch
+- **AND** an expired review never permits another submission
+
+#### Scenario: Terminal cutoff
+- **WHEN** the owner reloads after setup expiry while a terminal snapshot is retained
+- **THEN** execution uses the returned result deadline and clears protected state at that cutoff even if other runs remain
 
 ### Requirement: Open retained results
 

@@ -24,10 +24,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description Read expiry without creating or extending a session. */
+    /** @description Read the latest setup cutoff without renewal. It may be past while work or results remain. */
     get: operations["session"];
     put?: never;
-    /** @description Create or resume without extending expiry. Require a trusted origin even for initial creation. */
+    /** @description Create or renew setup without extending results. Require a trusted origin even for initial creation. */
     post: operations["bootstrap"];
     /** @description Revoke access, close streams, cancel work and initiate cleanup. */
     delete: operations["endSession"];
@@ -210,7 +210,7 @@ export interface components {
     /** Format: date-time */
     Timestamp: string;
     Session: {
-      expires_at: components["schemas"]["Timestamp"];
+      setup_expires_at: components["schemas"]["Timestamp"];
     };
     Diagnostic: {
       /** @enum {string} */
@@ -435,7 +435,7 @@ export interface components {
       current_gate?: string;
       logs: components["schemas"]["Log"][];
       truncated: boolean;
-      expires_at: components["schemas"]["Timestamp"];
+      expires_at?: components["schemas"]["Timestamp"];
       /** @enum {string} */
       report: "pending" | "available" | "unavailable";
       sequence: number;
@@ -880,6 +880,7 @@ export interface operations {
         };
       };
       401: components["responses"]["Error401"];
+      409: components["responses"]["StaleSetup"];
       503: components["responses"]["Error503"];
     };
   };
@@ -993,6 +994,7 @@ export interface operations {
         };
       };
       401: components["responses"]["Error401"];
+      409: components["responses"]["StaleSetup"];
       503: components["responses"]["Error503"];
     };
   };
@@ -1026,6 +1028,7 @@ export interface operations {
       400: components["responses"]["Error400"];
       401: components["responses"]["Error401"];
       403: components["responses"]["Error403"];
+      409: components["responses"]["StaleSetup"];
       422: components["responses"]["UnsupportedLanguage"];
       503: components["responses"]["Error503"];
     };
@@ -1050,6 +1053,7 @@ export interface operations {
         };
       };
       401: components["responses"]["Error401"];
+      409: components["responses"]["StaleSetup"];
       503: components["responses"]["Error503"];
     };
   };

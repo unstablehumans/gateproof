@@ -11,7 +11,7 @@ import (
 func (s *Server) operation(w http.ResponseWriter, r *http.Request, v *session) {
 	id, action, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/api/v1/assessments/"), "/")
 	s.mu.Lock()
-	if !v.live() {
+	if !v.prune(time.Now()) {
 		s.mu.Unlock()
 		lost.send(w)
 		return
@@ -73,8 +73,13 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request, v *session, j *r
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	control := http.NewResponseController(w)
-	for v.live() {
+	for {
 		s.mu.Lock()
+		if !v.prune(time.Now()) || v.runs[j.id] != j {
+			s.mu.Unlock()
+			return
+		}
+
 		changed, terminal := j.changed, j.state.IsTerminal()
 		reset := cursor > j.sequence || cursor+1 < j.events[0].seq
 		var batch []event
@@ -90,7 +95,10 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request, v *session, j *r
 			return
 		}
 		for _, e := range batch {
-			if !v.live() {
+			s.mu.Lock()
+			live := v.prune(time.Now()) && v.runs[j.id] == j
+			s.mu.Unlock()
+			if !live {
 				return
 			}
 			if _, err := fmt.Fprintf(w, "id: %d\ndata: %s\n\n", e.seq, e.data); err != nil {

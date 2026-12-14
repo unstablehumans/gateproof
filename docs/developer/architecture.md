@@ -578,8 +578,21 @@ pending jobs, 64 sessions, 32 unused reviews and 16 jobs per session.
 The policy also sets `scenario_workers`, the per-assessment scenario
 concurrency: an integer from 1 through 8, defaulting to 1. Capabilities
 and review responses expose the effective value as `scenario_concurrency`.
-Expiry defaults to 1800 seconds, with a one-day ceiling. Active operations
-observe cancellation immediately. A one-second sweep releases idle data.
+An inspection starts a setup window of `session_seconds` (default 1800).
+A reservation keeps its original binding through launch acquisition.
+Identical submissions share one admission decision. Revocation cancels
+the owner context and all outstanding work. Setup expiration alone
+cannot cancel the job. The execution timeout includes acquisition and
+queue time. Terminal status and any report share a per-job deadline of
+`report_retention_seconds` after termination (default 86400). Both policy
+settings are integers from 1 through 86400. Reads and admission prune
+expired entries under the server lock. A one-second sweep handles idle
+owners. Full stores refuse new work until capacity is released.
+
+The browser embeds the versioned offline viewer in the trusted SPA bundle.
+Each export reauthorizes the full JSON document and checks its identity,
+contents and deadline. HTML uses the viewer's inert data slot and CSP.
+The server never hosts generated HTML. Saved files outlive online access.
 Job status reports the ordered set of in-flight scenario IDs as
 `active_scenarios`.
 

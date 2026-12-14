@@ -84,7 +84,7 @@ test("lost launch response recovers the same live run through reload, report and
   await expect(page.getByText("COMPLETED", { exact: true })).toBeVisible();
   await page.request.delete(`${mock}/api/v1/session`, { headers });
   await page.reload();
-  await expect(page.getByText("Session unavailable")).toBeVisible();
+  await expect(page.getByText("Access ended")).toBeVisible();
   await expect(page.locator("main")).not.toContainText(id ?? "");
   expect(posts).toBe(1);
 });
@@ -155,7 +155,7 @@ test("production build recovers failed baseline with long labels and no retained
   };
   expect(matches("Snapshot", snapshot)).toBe(true);
   await page.route("**/api/v1/session", (route) =>
-    route.fulfill({ json: { expires_at } }),
+    route.fulfill({ json: { setup_expires_at: expires_at } }),
   );
   await page.route(`**/assessments/${id}`, (route) =>
     route.fulfill({ json: snapshot }),
@@ -200,12 +200,9 @@ for (const width of [320, 1280])
         let run: Wire["Snapshot"];
         await page.route("**/api/v1/assessments", async (route) => {
           const body = route.request().postDataJSON();
-          const session = await (
-            await page.request.get(`${mock}/api/v1/session`)
-          ).json();
           run = {
             assessment_id: body.assessment_id,
-            expires_at: session.expires_at,
+
             sequence: 11,
             state: "RUNNING",
             completed: 0,
@@ -287,6 +284,7 @@ for (const width of [320, 1280])
               json: {
                 ...run,
                 state: "TIMEOUT",
+                expires_at: new Date(Date.now() + 60000).toISOString(),
                 sequence: 12,
                 active_scenarios: undefined,
                 current_gate: undefined,
@@ -317,7 +315,7 @@ for (const width of [320, 1280])
         ).toHaveCount(0);
         await page.reload();
         await expect(
-          page.getByText(ru ? "Сессия недоступна" : "Session unavailable"),
+          page.getByText(ru ? "Доступ завершён" : "Access ended"),
         ).toBeVisible();
         await expect(page.locator("main")).not.toContainText(
           "synthetic-private-marker",

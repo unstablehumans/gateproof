@@ -143,8 +143,8 @@ results in memory only, outside URLs, history state, logs and telemetry.
 ### Requirement: Bind work to the active setup
 
 The UI SHALL invalidate obsolete operations and feedback on edits,
-replacement, target changes or navigation. It SHALL honor the original
-session deadline, stop protected work on access loss, and prevent late
+replacement, target changes or navigation. It SHALL honor the current inspection
+deadline, stop protected work on access loss, and prevent late
 file reads or responses from modifying a newer draft.
 
 #### Scenario: Replace inputs
@@ -157,8 +157,8 @@ file reads or responses from modifying a newer draft.
 - **THEN** the previous configuration, files, selection and feedback are discarded and no delayed work restores them
 
 #### Scenario: Access ends
-- **WHEN** the session expires or a current template or validation request returns HTTP 401 even with malformed JSON, unexpected content type or invalid structure
-- **THEN** the entire project and configuration draft is cleared and a localized access message appears
+- **WHEN** the setup window expires or a current template or validation request returns HTTP 401 even with malformed JSON, unexpected content type or invalid structure
+- **THEN** the entire project and configuration draft is cleared and localized guidance explains how to inspect again without session terminology
 - **AND** no new session, replay or automatic recovery begins
 
 ### Requirement: Accessible bilingual editing
