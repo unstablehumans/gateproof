@@ -1,5 +1,5 @@
 ## 1. Evidence
-- [ ] 1.1 Test and register SARIF input, safe parser failure, file and stream handling and real pinned tool output. Document the accepted subset.
+- [ ] 1.1 Test and register SARIF input, safe parser failure, file and stream handling real pinned tool output, split G402 positive and negative controls and snippet exclusion. Document the accepted subset.
 - [ ] 1.2 Reproduce and correct invalid structured findings and nested go-test locations, preserving pinned fixtures, masking and verdict semantics.
 
 ## 2. Containment

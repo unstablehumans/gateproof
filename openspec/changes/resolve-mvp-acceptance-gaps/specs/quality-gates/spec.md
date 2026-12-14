@@ -27,3 +27,13 @@ miss. Module-aware diagnostics SHALL distinguish target root from scope.
 #### Scenario: Nested command
 - **WHEN** a gate runs below a selected target and reports a package-relative diagnostic or a trimmed module path
 - **THEN** the location resolves once from that target root, retaining scope fallback for unrelated packages
+
+### Requirement: Split diagnostic identity
+
+The SARIF adapter SHALL support separately supplied gosec rule IDs and
+diagnostic text without attributing another defect sharing the same ID.
+
+#### Scenario: Distinct TLS findings
+- **WHEN** G402 and its diagnostic text occur in separate fields on the expected file
+- **THEN** the certificate check diagnostic matches TLS-001 and the minimum version diagnostic matches TLS-002
+- **AND** exchanging the messages or supplying an unrelated G402 diagnostic gives no matching evidence

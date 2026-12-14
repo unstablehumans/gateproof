@@ -48,3 +48,14 @@ incomplete gate. Declare exactly this property in MetricsV2, retain
 safe-integer bounds, regenerate the typed client and validator and prove
 a mixed BLOCKED and TIMEOUT document displays and downloads intact.
 Keep schema 1 and rejection of unknown fields. No scoring change.
+
+## Split rule diagnostics
+
+Standalone scanner output can carry a rule code separately from the
+message. Normalize a standalone G-number rule and its text to the
+existing diagnostic form (for example `G402: TLS InsecureSkipVerify set
+to true.`) while retaining the rule and message content. Do not duplicate
+a prefix already present. Match the same catalog predicates and paths
+used for text diagnostics. Do not count G402 alone as either TLS defect.
+Ignore snippets, fixes and secret material. Do not introduce a dedicated
+gosec integration.
