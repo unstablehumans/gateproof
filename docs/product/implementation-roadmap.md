@@ -4,7 +4,9 @@
 
 Product requirements: `docs/product/gateproof-mvp-requirements.md`
 
-Post-MVP roadmap: `docs/product/post-mvp-roadmap.md`
+The [post-MVP roadmap](post-mvp-roadmap.md) includes an independent
+[Product Documentation track](post-mvp-roadmap.md#track-d--product-documentation)
+for user guides and ongoing documentation in feature PRs.
 
 Target release: v0.1.0
 
