@@ -2,6 +2,13 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiFailure } from "../shared/api/client";
 import type { Wire } from "../shared/api/validate";
 import { problem, readDocument } from "./document";
+import {
+  agreesWithCatalog,
+  consistent,
+  type ReviewedSetup,
+  reviewedSetup,
+} from "./reviewedSetup";
+import { type Draft, selectionFor } from "./selectionDraft";
 import { type InspectedProject, setupApi } from "./useInspection";
 
 type Target = Wire["Target"];
@@ -31,6 +38,16 @@ const explanations: Partial<Record<ApiFailure["code"], string>> = {
   SERVICE_UNAVAILABLE: "setupUnavailable",
 };
 
+function usable(catalog: Wire["Catalog"]) {
+  const { categories, profiles, scenarios } = catalog;
+  return (
+    [categories, profiles, scenarios.map((s) => s.id)].every(
+      (values) =>
+        values.length > 0 && new Set<string>(values).size === values.length,
+    ) && scenarios.every((s) => categories.includes(s.category))
+  );
+}
+
 function eligible(
   targets: Target[],
   languages: string[],
@@ -57,6 +74,11 @@ export function useConfiguration({
   stale,
 }: ConfigurationProps) {
   const { inspection, languages, active } = project;
+  const [review, setReview] = useState<ReviewedSetup>();
+  const [obsolete, setObsolete] = useState(false);
+  const [draft, setDraft] = useState<Draft>();
+  const [catalog, setCatalog] = useState<Wire["Catalog"]>();
+  const [catalogStatus, setCatalogStatus] = useState("");
   const [chosen, setChosen] = useState<Target>();
   const [targets, setTargets] = useState(inspection.targets);
   const [explicit, setExplicit] = useState(!inspection.has_repository_config);
@@ -70,17 +92,28 @@ export function useConfiguration({
   }, []);
   useLayoutEffect(() => cancel, [cancel]);
 
-  function choose(target?: Target) {
-    if (!active()) return;
+  function invalidate() {
     cancel();
+    setReview(undefined);
+    setCatalogStatus("");
     setStatus("");
     setDiagnostics([]);
+  }
+
+  function edit(next: Draft | undefined) {
+    if (!active()) return;
+    invalidate();
+    if (!next) setObsolete(false);
+    setDraft(next);
+  }
+  function choose(target?: Target) {
+    if (!active()) return;
+    invalidate();
     setChosen(target);
   }
   function change(nextSource: boolean, text = yaml, message = "") {
     if (!active()) return;
-    cancel();
-    setDiagnostics([]);
+    invalidate();
     setTargets(inspection.targets);
     setYaml(text);
     setExplicit(nextSource);
@@ -89,18 +122,40 @@ export function useConfiguration({
       setStatus("configReset");
     } else setStatus(message);
   }
-  function accept({ targets, target_id }: Wire["Review"]) {
+  function conflict() {
+    setCatalog(undefined);
+    setCatalogStatus("");
+    setObsolete(true);
+    setStatus("");
+    setReview(undefined);
+  }
+  function accept(setup: Wire["Setup"], response: Wire["Review"]) {
+    const { targets, target_id } = response;
     if (target_id ? !eligible(targets, languages, target_id, chosen) : chosen) {
       setChosen(undefined);
       setStatus("configMismatch");
       return;
     }
+    if (catalog && !agreesWithCatalog(catalog, response)) {
+      conflict();
+      return;
+    }
+    if (!consistent(setup, response)) {
+      setStatus("configError");
+      return;
+    }
+    setObsolete(false);
+    setReview(reviewedSetup(setup, response));
     setTargets(targets);
     setStatus("configOK");
   }
 
   async function run(
-    ...[operation, file]: ["file", File] | ["template"] | ["validate"]
+    ...[operation, file]:
+      | ["file", File]
+      | ["template"]
+      | ["validate"]
+      | ["catalog"]
   ) {
     if (task.current || !active()) return;
     const controller = new AbortController();
@@ -108,24 +163,56 @@ export function useConfiguration({
     const { signal } = controller;
     const current = () => !signal.aborted && active();
     const client = setupApi(signal);
-    setStatus(pending[operation]);
-    setDiagnostics([]);
     try {
+      if (operation === "catalog") {
+        setCatalogStatus("loadingCatalog");
+        const result = await client.catalog();
+        if (!current()) return;
+        if (!usable(result)) {
+          setCatalogStatus("catalogError");
+          return;
+        }
+        if (review && !agreesWithCatalog(result, review.settings)) {
+          conflict();
+          return;
+        }
+        if (obsolete) {
+          setDraft(undefined);
+          setReview(undefined);
+          setObsolete(false);
+          setStatus("");
+          setDiagnostics([]);
+        }
+        setCatalog(result);
+        setCatalogStatus("");
+        return;
+      }
+      if (operation === "validate" && obsolete && draft) return;
+      setStatus(pending[operation]);
+      setDiagnostics([]);
       if (operation === "validate") {
+        setReview(undefined);
         const issue = explicit && problem(yaml);
         if (issue) {
           setStatus(issue);
           return;
         }
-        const result = await client.validate({
+        const selection = selectionFor(draft, catalog);
+        if (selection === null) {
+          setStatus("selectionMissing");
+          return;
+        }
+        const setup: Wire["Setup"] = {
+          ...(selection && { selection }),
           url,
           revision: inspection.revision,
           config: explicit
             ? { source: "explicit", yaml }
             : { source: "repository" },
           ...(chosen && { target_id: chosen.id }),
-        });
-        if (current()) accept(result);
+        };
+        const result = await client.validate(setup);
+        if (current()) accept(setup, result);
       } else {
         const result =
           operation === "file"
@@ -145,16 +232,28 @@ export function useConfiguration({
       }
     } catch (error) {
       if (!current()) return;
+      if (error instanceof ApiFailure && error.status === 401) {
+        expire();
+        return;
+      }
+      if (operation === "catalog") {
+        setCatalogStatus(
+          error instanceof ApiFailure && error.code === "SERVICE_UNAVAILABLE"
+            ? "setupUnavailable"
+            : "catalogError",
+        );
+        return;
+      }
       if (error instanceof ApiFailure) {
-        if (error.status === 401) {
-          expire();
-          return;
-        }
         if (error.code === "STALE_SETUP") {
           stale();
           return;
         }
         setDiagnostics(error.diagnostics ?? []);
+        if (error.code === "INVALID_SELECTION" && draft) {
+          setStatus("selectionRejected");
+          return;
+        }
         setStatus(
           error.code === "AMBIGUOUS_TARGET" && !chosen
             ? "configUnresolved"
@@ -175,6 +274,14 @@ export function useConfiguration({
     choose,
     change,
     run,
-    busy: Object.values(pending).includes(status),
+    catalog,
+    catalogStatus,
+    obsolete,
+    review,
+    draft,
+    edit,
+    busy:
+      catalogStatus === "loadingCatalog" ||
+      Object.values(pending).includes(status),
   };
 }

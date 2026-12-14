@@ -62,7 +62,7 @@ export async function checkContrast(page: Page) {
       document.querySelector("header") ?? document.body,
     ).backgroundColor;
     const targets = document.querySelectorAll(
-      "nav a, header button, header fieldset, form input, form textarea, form button, section:has(#config-status) :is(button, fieldset, textarea, #config-status), main label:has(input[type=radio]), .analysis select, .analysis button, .status-label, dd",
+      "nav a, header button, header fieldset, form input, form textarea, form button, section:has(#config-status) :is(button, fieldset, textarea, #config-status), main label:has(input[type=radio]), main input:is([type=checkbox],[type=radio]):focus-visible, .analysis select, .analysis button, .status-label, dd",
     );
     for (const element of targets) {
       const style = getComputedStyle(element);
@@ -83,8 +83,21 @@ export async function checkContrast(page: Page) {
       check(style.color, 4.5, "text");
       if (style.outlineStyle === "solid") {
         check(style.outlineColor, 3, "focus");
-        if (parseFloat(style.outlineOffset) > 0)
-          check(style.outlineColor, 3, "outer focus", panel);
+        if (parseFloat(style.outlineOffset) > 0) {
+          // A focused filter can sit on a tinted category row inside the panel.
+          let surface = element.parentElement;
+          while (
+            surface &&
+            getComputedStyle(surface).backgroundColor === "rgba(0, 0, 0, 0)"
+          )
+            surface = surface.parentElement;
+          check(
+            style.outlineColor,
+            3,
+            "outer focus",
+            surface ? getComputedStyle(surface).backgroundColor : panel,
+          );
+        }
       }
       if (
         style.borderTopStyle === "solid" &&

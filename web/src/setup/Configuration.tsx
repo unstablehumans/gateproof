@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../shared/ui/Button";
 import { Panel } from "../shared/ui/Panel";
 import { problem } from "./document";
+import { Review } from "./Review";
+import { Selection } from "./Selection";
 import { Targets } from "./Targets";
 import { type ConfigurationProps, useConfiguration } from "./useConfiguration";
 
@@ -23,7 +25,14 @@ export function Configuration(props: ConfigurationProps) {
     change,
     run,
     busy,
+    catalog,
+    catalogStatus,
+    obsolete,
+    review,
+    draft,
+    edit,
   } = useConfiguration(props);
+  const validateButton = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
   const replace = () => !yaml || window.confirm(t("configConfirm"));
@@ -124,12 +133,34 @@ export function Configuration(props: ConfigurationProps) {
         ) : (
           <p className="mt-3 text-secondary">{t("configPrivate")}</p>
         )}
+        {catalog && (
+          <Selection
+            catalog={catalog}
+            draft={draft}
+            edit={edit}
+            invalid={
+              status === "selectionMissing" || status === "selectionRejected"
+            }
+          />
+        )}
+        {obsolete && (
+          <div role="alert" className="mt-4 text-attention">
+            {t("catalogConflict")}
+          </div>
+        )}
+        {draft && (
+          <div className="mt-3 text-xs text-secondary">
+            {t("overrideActive")} ·{" "}
+            <code className="text-accent">{draft.profile}</code>
+          </div>
+        )}
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <Button
             className="gap-2 border border-accent bg-selected px-4 text-accent! hover:underline"
-            aria-disabled={busy}
+            ref={validateButton}
+            aria-disabled={busy || (obsolete && !!draft)}
             onClick={() => {
-              if (busy) return;
+              if (busy || (obsolete && draft)) return;
               if (explicit && problem(yaml)) editor.current?.focus();
               void run("validate");
             }}
@@ -137,6 +168,34 @@ export function Configuration(props: ConfigurationProps) {
             <ListChecks size={16} aria-hidden />
             {t("configValidate")}
           </Button>
+          {!catalog && (
+            <Button
+              aria-disabled={busy}
+              className="h-auto! min-h-8 border border-control py-1"
+              onClick={() => {
+                if (!busy) void run("catalog");
+              }}
+            >
+              {t(
+                obsolete
+                  ? draft
+                    ? "reloadReset"
+                    : "reloadCatalog"
+                  : "loadCatalog",
+              )}
+            </Button>
+          )}
+          {obsolete && draft && (
+            <Button
+              className="border border-control"
+              onClick={() => {
+                validateButton.current?.focus();
+                edit(undefined);
+              }}
+            >
+              {t("inheritSelection")}
+            </Button>
+          )}
           <div
             role="status"
             id="config-status"
@@ -176,7 +235,14 @@ export function Configuration(props: ConfigurationProps) {
             )}
           </div>
         </div>
+        {!catalog && !obsolete && (
+          <div className="mt-2 text-xs text-secondary">{t("catalogHint")}</div>
+        )}
+        <div role="status" className="text-attention">
+          {catalogStatus && t(catalogStatus)}
+        </div>
       </Panel>
+      {review && <Review review={review} target={chosen} />}
     </>
   );
 }

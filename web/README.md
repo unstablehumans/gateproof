@@ -132,6 +132,57 @@ requires a new inspection.
 и проверьте документ ещё раз. Оценка не запускается. Используйте файлы
 UTF-8 до 1 МиБ без секретов. Весь JSON-запрос тоже ограничен одним МиБ.
 
+## Scenario selection
+
+After inspection, choose **Load catalog**. Open **Conditions** under
+REL-001. The catalog describes when a scenario applies. The engine
+checks applicability during assessment. You can still validate the
+configuration without loading the catalog.
+
+После проверки проекта нажмите **Загрузить каталог**. Раскройте
+**Условия** под REL-001. При оценке движок проверит, применим ли
+сценарий. Проверить конфигурацию можно и без загрузки каталога.
+
+Select **custom**. Include category REL and scenario REL-001, then
+exclude REL-002. Validate to see only REL-001. Exclude REL as well and
+validate to see the rejection. Clear that exclusion and retry. Choose
+**Use configuration** to clear all overrides and validate again. The
+sample repository selects both scenarios.
+
+Выберите **custom**. Включите категорию REL и сценарий REL-001,
+исключите REL-002 и проверьте конфигурацию. Останется только REL-001.
+Исключите также REL и повторите проверку, чтобы увидеть ошибку.
+Снимите это исключение и повторите проверку. Выберите **Из конфигурации**,
+чтобы сбросить фильтры. После проверки примера из репозитория в списке
+будут оба сценария.
+
+### Review effective settings
+
+Choose `worker` with the repository file and validate. Compare the
+[selection](docs/selection.png) and [effective settings](docs/review.png).
+Only the service determines the selected IDs, gate names and limits.
+Changing a filter, target or document clears the review. If the catalog
+changes, reload it explicitly, choose the filters again and revalidate.
+
+Clear the target, upload [the exact file](mock/explicit.yaml) and validate.
+Discovery lists `api` without choosing it. Select it and validate again.
+Expect `vet`, `unit`, 10.5 seconds and 4096 bytes per gate. Load the
+template, confirm and validate to see an incomplete review with no gates.
+Validation never starts an assessment.
+
+Выберите `worker` и проверьте файл репозитория. Сравните
+[выбор сценариев](docs/selection-mobile.png) и
+[итоговые настройки](docs/review-mobile.png). Сервер определяет набор
+сценариев, проверки и лимиты. При изменении фильтров, объекта или YAML
+сводка исчезнет. Если версия каталога изменилась, обновите его, заново
+задайте фильтры и повторите проверку.
+
+Снимите выбор объекта, загрузите [пример файла](mock/explicit.yaml)
+и проверьте его. Выберите найденный объект `api` и повторите проверку.
+В сводке появятся `vet`, `unit`, лимит 10,5 секунды на оценку и 4096 байт
+на вывод каждой проверки. Загрузите шаблон, подтвердите замену и проверьте
+его. В нём нет проверок. Оценка не запускается.
+
 ## Web contract
 
 Edit [the OpenAPI contract](../api/openapi.yaml) and its synthetic examples
