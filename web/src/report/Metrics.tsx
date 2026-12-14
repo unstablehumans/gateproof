@@ -1,5 +1,7 @@
+import { createContext, useContext } from "react";
 import { useTranslation } from "react-i18next";
 import type { Wire } from "../shared/api/validate";
+import { exactValues } from "./numbers";
 
 const rates = [
   "detection_rate",
@@ -26,13 +28,19 @@ export function percentage(rate: Wire["Rate"], locale: string) {
     style: "percent",
     maximumFractionDigits: 2,
   });
-  if (rate.value > 0 && rate.value < 0.0001) return `<${format.format(0.0001)}`;
-  if (rate.value > 0.9999 && rate.value < 1) return `>${format.format(0.9999)}`;
+  const interior = exactValues.get(rate)?.interiorRate;
+  if ((rate.value > 0 || interior) && rate.value < 0.0001)
+    return `<${format.format(0.0001)}`;
+  if (rate.value > 0.9999 && (rate.value < 1 || interior))
+    return `>${format.format(0.9999)}`;
   return format.format(rate.value);
 }
 
+export const ShowPartialCounts = createContext(false);
+
 export function Metrics({ metrics }: { metrics: Wire["Metrics"] }) {
   const { t, i18n } = useTranslation();
+  const showPartial = useContext(ShowPartialCounts);
   return (
     <>
       <dl className="rate-grid">
@@ -58,6 +66,14 @@ export function Metrics({ metrics }: { metrics: Wire["Metrics"] }) {
         })}
       </dl>
       <dl className="mt-4 flex flex-wrap gap-x-5 gap-y-1">
+        {showPartial &&
+          "partial" in metrics &&
+          typeof metrics.partial === "number" && (
+            <div>
+              <dt>{t("partialCount")}</dt>
+              <dd>{metrics.partial}</dd>
+            </div>
+          )}
         {(["evaluated", "applicable"] as const).map((key) => (
           <div key={key} className="flex items-center gap-2">
             <dt className="text-secondary">{t(key)}</dt>

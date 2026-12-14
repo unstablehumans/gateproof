@@ -14,6 +14,7 @@ import {
 import { ExecutionRoute } from "../execution/ExecutionRoute";
 import { demoReport } from "../home/demoReport";
 import { Home } from "../home/Home";
+import { ImportReport } from "../import/ImportReport";
 import { DemoOverview } from "../report/Overview";
 import { ReportRoute } from "../report/ReportRoute";
 import { Assessment } from "../setup/Assessment";
@@ -74,6 +75,7 @@ function Shell() {
         >
           <Routes>
             <Route path={paths.home} element={<Home />} />
+            <Route path={paths.importReport} element={<ImportReport />} />
             <Route
               path={paths.demo}
               element={<DemoOverview report={demoReport} />}

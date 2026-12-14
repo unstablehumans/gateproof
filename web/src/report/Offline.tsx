@@ -5,9 +5,10 @@ import { Brand } from "../app/Brand";
 import { LanguageProvider, Preferences } from "../app/Preferences";
 import type { Wire } from "../shared/api/validate";
 import validation from "../shared/api/validation.json" with { type: "json" };
-import { exactLimits } from "./Context";
 import { saveJSON } from "./download";
+import { exactValues } from "./numbers";
 import { ReportView } from "./Overview";
+import { Threshold } from "./Threshold";
 
 // Only CLI settings can exceed the transport limits of the hosted API.
 const schemas = structuredClone(validation.schemas);
@@ -50,7 +51,7 @@ function parse(data: string) {
             BigInt(raw) > 9223372036854775807n
           )
             throw Error("Invalid CLI limit");
-          exactLimits.set(this, { ...exactLimits.get(this), [key]: raw });
+          exactValues.set(this, { ...exactValues.get(this), [key]: raw });
         }
         return value;
       },
@@ -110,7 +111,10 @@ function LocalPage({
               {t("localReport")}
             </span>
             {report.threshold && (
-              <Threshold threshold={report.threshold} data={data} />
+              <Threshold
+                threshold={report.threshold}
+                minimum={/"minimum_percent"\s*:\s*([0-9.]+)/.exec(data)?.[1]}
+              />
             )}
           </ReportView>
         ) : (
@@ -118,34 +122,5 @@ function LocalPage({
         )}
       </main>
     </>
-  );
-}
-
-function Threshold({
-  threshold,
-  data,
-}: {
-  threshold: NonNullable<Wire["ReportV2"]["threshold"]>;
-  data: string;
-}) {
-  const { t } = useTranslation();
-  // The public encoder emits this numeric field once. Preserve all decimal
-  // places even when the displayed rate or a JS number would round it.
-  const minimum = /"minimum_percent"\s*:\s*([0-9.]+)/.exec(data)?.[1];
-  const { reason, confirmed } = threshold;
-  return (
-    <p className="basis-full">
-      {t("minimumPrevention")} {minimum}% ·{" "}
-      {t(confirmed ? "thresholdYes" : "thresholdNo")}
-      {!confirmed && (
-        <>
-          {" "}
-          ·{" "}
-          {["state", "no_results", "incomplete", "below"].includes(reason)
-            ? t(`threshold_${reason}`)
-            : reason}
-        </>
-      )}
-    </p>
   );
 }

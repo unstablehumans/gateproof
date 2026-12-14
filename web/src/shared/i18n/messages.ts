@@ -55,6 +55,27 @@ const en = {
     "This fictional example shows how to read a report. No assessment ran.",
 
   localReport: "Saved report",
+  importTitle: "Open JSON report",
+  importPrivacy:
+    "Your report stays in this tab’s memory. Nothing is uploaded. Reopen the file after leaving or refreshing this page.",
+  importSource:
+    "Use a GateProof JSON file from the CLI or Web. In a standalone HTML report, choose Download JSON first.",
+  importDrop: "Drop one JSON file here",
+  importLimit: "Schemas 1 and 2 · Up to 64 MiB",
+  importChoose: "Choose JSON file",
+  importReplace: "Open another file",
+  importClose: "Close report",
+  importReading: "Checking report…",
+  importOne: "Choose or drop one file at a time.",
+  importRead: "Could not read the file. Check access and try again.",
+  importEncoding: "The file is not valid UTF-8. Choose a UTF-8 JSON file.",
+  importSize: "The file exceeds 64 MiB. Choose a smaller report.",
+  importComplex:
+    "This report is too complex to display safely. Choose a smaller report.",
+  importSyntax: "Could not parse JSON. Choose a complete JSON file.",
+  importVersion: "Unsupported report version. Choose schema 1 or 2.",
+  importInvalid: "The GateProof report is invalid. Choose another JSON file.",
+  partialCount: "Partial results",
   minimumPrevention: "Minimum Prevention Rate",
   thresholdYes: "Confirmed",
   thresholdNo: "Unconfirmed",
@@ -380,6 +401,28 @@ const ru: typeof en = {
     "Вымышленный пример показывает, как читать отчёт. Оценка проекта не запускалась.",
 
   localReport: "Сохранённый отчёт",
+  importTitle: "Открыть JSON-отчёт",
+  importPrivacy:
+    "Отчёт остаётся в памяти этой вкладки. Файл не отправляется на сервер. После ухода со страницы или её обновления откройте файл заново.",
+  importSource:
+    "Выберите JSON из GateProof CLI или Web. В автономном HTML-отчёте сначала нажмите «Скачать JSON».",
+  importDrop: "Перетащите сюда один JSON-файл",
+  importLimit: "Схемы 1 и 2 · До 64 МиБ",
+  importChoose: "Выбрать JSON-файл",
+  importReplace: "Открыть другой файл",
+  importClose: "Закрыть отчёт",
+  importReading: "Проверяем отчёт…",
+  importOne: "Выберите или перетащите один файл.",
+  importRead:
+    "Не удалось прочитать файл. Проверьте доступ и повторите попытку.",
+  importEncoding: "Ошибка кодировки. Выберите JSON-файл в UTF-8.",
+  importSize: "Файл больше 64 МиБ. Выберите отчёт меньшего размера.",
+  importComplex:
+    "Отчёт слишком сложен для безопасного отображения. Выберите отчёт меньшего размера.",
+  importSyntax: "Не удалось разобрать JSON. Выберите полный JSON-файл.",
+  importVersion: "Версия отчёта не поддерживается. Выберите схему 1 или 2.",
+  importInvalid: "Некорректный отчёт GateProof. Выберите другой JSON-файл.",
+  partialCount: "Частичные результаты",
   minimumPrevention: "Минимальная доля блокирования",
   thresholdYes: "Подтверждено",
   thresholdNo: "Не подтверждено",

@@ -9,7 +9,7 @@ import {
   ListChecks,
   ShieldAlert,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { Wire } from "../shared/api/validate";
 import { Button } from "../shared/ui/Button";
@@ -18,17 +18,14 @@ import { Status, TechnicalLabel } from "../shared/ui/Status";
 import { Analysis } from "./Analysis";
 import { Context } from "./Context";
 import { Metrics, percentage } from "./Metrics";
+import { durationText } from "./numbers";
 import "./report.css";
 
 type Report = Wire["Report"];
 
 function Scope({ report: r }: { report: Report }) {
   const { t, i18n } = useTranslation();
-  const duration = new Intl.NumberFormat(i18n.language, {
-    style: "unit",
-    unit: "second",
-    maximumFractionDigits: 9,
-  }).format(r.duration / 1e9);
+  const duration = durationText(r, i18n.language, t("reviewSeconds"));
   const facts = [
     [t("identity"), r.assessment_id],
     [t("revision"), r.project.revision],
@@ -312,17 +309,25 @@ export function ReportView({
   download,
   feedback,
   children,
+  focusHeading,
 }: {
   result: OverviewProps["result"];
   download: OverviewProps["download"];
   feedback: OverviewProps["feedback"];
   children: ReactNode;
+  focusHeading?: boolean;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    if (focusHeading) heading.current?.focus();
+  }, [focusHeading]);
   const { t } = useTranslation();
   return (
     <div className="report">
       <div className="col-span-full flex flex-wrap items-center gap-3">
-        <h1>{t("report")}</h1>
+        <h1 ref={heading} tabIndex={focusHeading ? -1 : undefined}>
+          {t("report")}
+        </h1>
         <ReportStatus result={result} />
         {children}
         {download && (
