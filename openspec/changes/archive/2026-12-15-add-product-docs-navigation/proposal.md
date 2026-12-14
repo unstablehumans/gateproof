@@ -21,9 +21,9 @@ navigation from headings in the article. Cover all published EN/RU guides.
 
 ## Impact
 
-**Track D.** See the [post-MVP roadmap](../../../docs/product/post-mvp-roadmap.md#track-d--product-documentation),
-[MVP roadmap](../../../docs/product/implementation-roadmap.md) and
-[product requirements](../../../docs/product/gateproof-mvp-requirements.md)
+**Track D.** See the [post-MVP roadmap](../../../../docs/product/post-mvp-roadmap.md#track-d--product-documentation),
+[MVP roadmap](../../../../docs/product/implementation-roadmap.md) and
+[product requirements](../../../../docs/product/gateproof-mvp-requirements.md)
 §§21–23. This reader-requested enhancement belongs to Track D between
 archived D05 and D06. Record it as D05a in the Track D checklist at
 archive. Track D owns the navigation, labels, styles and verification
