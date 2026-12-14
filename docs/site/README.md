@@ -35,28 +35,62 @@ For fast edits use `pnpm dev` or `pnpm dev --locale ru`. Development serves
 one language at a time. Test language switching and search in the built
 preview. Pagefind indexes the rendered articles during `pnpm build`.
 
+## Write a task page
+
+Copy the [task-page template](../developer/product-page-template.md) into
+`docs/`. Choose a unique ID and slug. Write the English page and put the
+Russian translation at the same relative path under
+`i18n/ru/docusaurus-plugin-content-docs/current/`. Keep the ID, slug and
+explicit anchors such as `{#steps}` identical. The language switch links the
+two pages. Link the task from an existing page in each language and remove
+all author prompts before review.
+
+### Share examples
+
+In task pages, fence every code block, including blocks inside lists and
+quotes. After the opening backticks write only `language example=name`.
+Start each language and name with an ASCII letter or digit. The remaining
+characters may be ASCII letters, digits, `_` or `-`.
+
+The template uses `yaml example=reader`. Its synthetic data matches
+[`examples/reader.yaml.txt`](examples/reader.yaml.txt). For each new example,
+save the exact block body without fences in `examples/name.language.txt`.
+Use a nonempty file with synthetic data. Avoid symlinks. Keep the same
+examples in the same order in both languages.
+
+Run `pnpm examples` to compare each block in the template and both page
+trees with its fixture. The checker normalizes line endings and ignores
+one final newline in the fixture. It checks syntax for `yaml`, `yml` and
+`json` without executing any examples. If a block differs, check the intended
+input against the feature before updating the fixture or either translation.
+
 ## Verify a change
 
 Start with the locked install above and stop any existing preview. Run
 
 ```sh
 pnpm test
+pnpm examples
 pnpm build
 pnpm links
 pnpm test:e2e
 ```
 
 The build checks source parity before Docusaurus renders either language.
-Fix missing translations in `i18n/ru/docusaurus-plugin-content-docs/current/`
-alongside the English originals in `docs/`. Use the same document ID, slug
-and explicit section anchors in both files. Site messages live in
-`src/messages/` and search labels in `src/components/Search/`.
+Site messages live in `src/messages/` and search labels in
+`src/components/Search/`.
 
 The link check reads the generated files and the repository README in
 this checkout. It checks README fragments without visiting GitHub.
 Playwright starts its own preview. Inspect the PNG files under
 `test-results/` for both languages, themes and widths. Docs CI also
 attaches them to the workflow run as `docs-screenshots`.
+
+For a guide change, follow each path in both languages against the feature
+in a trusted environment with synthetic inputs. Check the expected result
+and recovery. Inspect any illustrations at reading size. Include the steps
+tried, observed results, Docs checks and relevant screenshots in the
+feature's implementation PR.
 
 ## Search dependency upgrades
 
