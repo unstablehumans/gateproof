@@ -28,10 +28,10 @@ None.
 
 ## Impact
 
-- **Track D, D03.** [Product Documentation](../../../docs/product/post-mvp-roadmap.md#track-d--product-documentation)
+- **Track D, D03.** [Product Documentation](../../../../docs/product/post-mvp-roadmap.md#track-d--product-documentation)
   follows archived D02, `integrate-product-docs-workflow`. The
-  [MVP roadmap](../../../docs/product/implementation-roadmap.md) and
-  [requirements](../../../docs/product/gateproof-mvp-requirements.md)
+  [MVP roadmap](../../../../docs/product/implementation-roadmap.md) and
+  [requirements](../../../../docs/product/gateproof-mvp-requirements.md)
   §§1–3, 7–11, 14, 18 and 20–23 cover the existing source build,
   assessment, evidence and trust boundary.
 - **Ownership.** Track D updates the EN/RU index, quick start, site
