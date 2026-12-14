@@ -31,6 +31,16 @@ const explanations: Partial<Record<ApiFailure["code"], string>> = {
   SERVICE_UNAVAILABLE: "setupUnavailable",
 };
 
+function usable(catalog: Wire["Catalog"]) {
+  const { categories, profiles, scenarios } = catalog;
+  return (
+    [categories, profiles, scenarios.map((s) => s.id)].every(
+      (values) =>
+        values.length > 0 && new Set<string>(values).size === values.length,
+    ) && scenarios.every((s) => categories.includes(s.category))
+  );
+}
+
 function eligible(
   targets: Target[],
   languages: string[],
@@ -57,6 +67,8 @@ export function useConfiguration({
   stale,
 }: ConfigurationProps) {
   const { inspection, languages, active } = project;
+  const [catalog, setCatalog] = useState<Wire["Catalog"]>();
+  const [catalogStatus, setCatalogStatus] = useState("");
   const [chosen, setChosen] = useState<Target>();
   const [targets, setTargets] = useState(inspection.targets);
   const [explicit, setExplicit] = useState(!inspection.has_repository_config);
@@ -70,17 +82,21 @@ export function useConfiguration({
   }, []);
   useLayoutEffect(() => cancel, [cancel]);
 
-  function choose(target?: Target) {
-    if (!active()) return;
+  function invalidate() {
     cancel();
+    setCatalogStatus("");
     setStatus("");
     setDiagnostics([]);
+  }
+
+  function choose(target?: Target) {
+    if (!active()) return;
+    invalidate();
     setChosen(target);
   }
   function change(nextSource: boolean, text = yaml, message = "") {
     if (!active()) return;
-    cancel();
-    setDiagnostics([]);
+    invalidate();
     setTargets(inspection.targets);
     setYaml(text);
     setExplicit(nextSource);
@@ -100,7 +116,11 @@ export function useConfiguration({
   }
 
   async function run(
-    ...[operation, file]: ["file", File] | ["template"] | ["validate"]
+    ...[operation, file]:
+      | ["file", File]
+      | ["template"]
+      | ["validate"]
+      | ["catalog"]
   ) {
     if (task.current || !active()) return;
     const controller = new AbortController();
@@ -108,9 +128,21 @@ export function useConfiguration({
     const { signal } = controller;
     const current = () => !signal.aborted && active();
     const client = setupApi(signal);
-    setStatus(pending[operation]);
-    setDiagnostics([]);
     try {
+      if (operation === "catalog") {
+        setCatalogStatus("loadingCatalog");
+        const result = await client.catalog();
+        if (!current()) return;
+        if (!usable(result)) {
+          setCatalogStatus("catalogError");
+          return;
+        }
+        setCatalog(result);
+        setCatalogStatus("");
+        return;
+      }
+      setStatus(pending[operation]);
+      setDiagnostics([]);
       if (operation === "validate") {
         const issue = explicit && problem(yaml);
         if (issue) {
@@ -145,11 +177,19 @@ export function useConfiguration({
       }
     } catch (error) {
       if (!current()) return;
+      if (error instanceof ApiFailure && error.status === 401) {
+        expire();
+        return;
+      }
+      if (operation === "catalog") {
+        setCatalogStatus(
+          error instanceof ApiFailure && error.code === "SERVICE_UNAVAILABLE"
+            ? "setupUnavailable"
+            : "catalogError",
+        );
+        return;
+      }
       if (error instanceof ApiFailure) {
-        if (error.status === 401) {
-          expire();
-          return;
-        }
         if (error.code === "STALE_SETUP") {
           stale();
           return;
@@ -175,6 +215,10 @@ export function useConfiguration({
     choose,
     change,
     run,
-    busy: Object.values(pending).includes(status),
+    catalog,
+    catalogStatus,
+    busy:
+      catalogStatus === "loadingCatalog" ||
+      Object.values(pending).includes(status),
   };
 }

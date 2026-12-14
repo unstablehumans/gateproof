@@ -132,6 +132,17 @@ requires a new inspection.
 и проверьте документ ещё раз. Оценка не запускается. Используйте файлы
 UTF-8 до 1 МиБ без секретов. Весь JSON-запрос тоже ограничен одним МиБ.
 
+## Scenario selection
+
+After inspection, choose **Load catalog**. Open **Conditions** under
+REL-001. The catalog describes when a scenario applies. The engine
+checks applicability during assessment. You can still validate the
+configuration without loading the catalog.
+
+После проверки проекта нажмите **Загрузить каталог**. Раскройте
+**Условия** под REL-001. При оценке движок проверит, применим ли
+сценарий. Проверить конфигурацию можно и без загрузки каталога.
+
 ## Web contract
 
 Edit [the OpenAPI contract](../api/openapi.yaml) and its synthetic examples
