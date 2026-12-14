@@ -22,9 +22,9 @@ function example(index = 0) {
 const id = example().assessment_id;
 const other = id.replace("0001", "0002");
 const path = (key: string) => `#/assessment/${key}/report`;
-const session = { expires_at: "2099-01-02T03:04:05Z" };
+const session = { setup_expires_at: "2001-01-02T03:04:05Z" };
 const snapshot: Wire["Snapshot"] = {
-  ...session,
+  expires_at: "2099-01-02T03:04:05Z",
   assessment_id: id,
   state: "COMPLETED",
   baseline: [],
@@ -338,6 +338,7 @@ test.each(["RUNNING", "TIMEOUT", "FAILED", "CANCELLED"] as const)(
     const report = state === "RUNNING" ? "pending" : "unavailable";
     const requests = open(session, {
       ...snapshot,
+      ...(report === "pending" ? { expires_at: undefined } : {}),
       report,
       state,
     });
@@ -358,7 +359,7 @@ test.each(["RUNNING", "TIMEOUT", "FAILED", "CANCELLED"] as const)(
 test.each([
   [409, "REPORT_PENDING", "Report pending"],
   [409, "REPORT_UNAVAILABLE", "Report unavailable"],
-  [401, "SESSION_UNAVAILABLE", "Session unavailable"],
+  [401, "SESSION_UNAVAILABLE", "Access ended"],
   [404, "NOT_FOUND", "Report not found"],
 ] as const)(
   "handles %s %s without disclosure",
@@ -383,7 +384,7 @@ test.each([
   ["state", snapshot, example(1)],
   ["report ID", snapshot, { ...example(), assessment_id: other }],
   ["status ID", { ...snapshot, assessment_id: other }, example()],
-  ["deadline", { ...snapshot, expires_at: "2098-01-02T03:04:05Z" }, example()],
+  ["deadline", { ...snapshot, expires_at: undefined }, example()],
 ])("fails safely on %s", async (_, status, report) => {
   open(session, status, report);
   await screen.findByText("Could not load report");
@@ -409,7 +410,7 @@ test.each([true, false])(
     const late = delayed();
     await act(async () => {
       open(
-        expiry,
+        session,
         { ...snapshot, ...expiry },
         pending ? late.promise : example(),
       );
@@ -423,7 +424,7 @@ test.each([true, false])(
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.queryByRole("combobox")).toBeNull();
     await act(async () => late.resolve(example()));
-    expect(screen.getByText("Session unavailable")).toBeTruthy();
+    expect(screen.getByText("Access ended")).toBeTruthy();
     expect(screen.queryByText(id)).toBeNull();
   },
 );
@@ -451,7 +452,7 @@ test("restoring from page cache requires fresh authorization", async () => {
       new PageTransitionEvent("pageshow", { persisted: true }),
     );
   });
-  await screen.findByText("Session unavailable");
+  await screen.findByText("Access ended");
   expect(screen.queryByRole("combobox")).toBeNull();
   expect(requests).toHaveLength(4);
 });
@@ -1101,7 +1102,7 @@ for (const status of [401, 404]) {
     badResponses.push([
       `${status} ${kind}`,
       response,
-      status === 401 ? "Session unavailable" : "Report not found",
+      status === 401 ? "Access ended" : "Report not found",
     ]);
 }
 test.each(badResponses)(
@@ -1166,7 +1167,7 @@ test.each(["restore", "replace", "expire"] as const)(
     const late = delayed();
     await act(async () => {
       open(
-        expiry,
+        session,
         { ...snapshot, ...expiry },
         example(),
         late.promise,
@@ -1201,7 +1202,7 @@ test.each(["restore", "replace", "expire"] as const)(
     );
     expect(blob).not.toHaveBeenCalled();
     expect(
-      screen.getByText(mode === "expire" ? "Session unavailable" : next),
+      screen.getByText(mode === "expire" ? "Access ended" : next),
     ).toBeTruthy();
     expect(localStorage.length + sessionStorage.length).toBe(0);
   },
@@ -1381,4 +1382,23 @@ test("schema 1 retains its existing target and has no invented settings", async 
   expect(
     screen.queryByRole("button", { name: "Effective configuration" }),
   ).toBeNull();
+});
+
+test("legacy results retain only JSON while schema 2 exports require an unchanged fresh read", async () => {
+  await show(example());
+  expect(screen.queryByRole("button", { name: "Download HTML" })).toBeNull();
+  cleanup();
+  const report = JSON.parse(
+    readFileSync("../api/examples/report-v2.json", "utf8"),
+  )[0].response;
+  report.assessment_id = id;
+  const late = delayed();
+  const requests = open(session, snapshot, report, late.promise);
+  const button = await screen.findByRole("button", { name: "Download HTML" });
+  fireEvent.click(button);
+  fireEvent.click(screen.getByRole("button", { name: "Download JSON" }));
+  await act(async () => late.resolve({ ...report, duration: 1 }));
+  expect(requests).toHaveLength(4);
+  expect(screen.getByText("Could not load report")).toBeTruthy();
+  expect(screen.queryByText(id)).toBeNull();
 });

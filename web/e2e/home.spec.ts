@@ -167,7 +167,7 @@ test("injected values cannot replace demo content or authorize its ID", async ({
     if (path.startsWith("/api/")) reads.push(path);
   });
   await page.route("/api/v1/session", (route) =>
-    reply(route, "Session", { expires_at: "2099-01-02T03:04:05Z" }),
+    reply(route, "Session", { setup_expires_at: "2099-01-02T03:04:05Z" }),
   );
   await page.route(`/api/v1/assessments/${id}`, (route) =>
     reply(route, "ApiError", { code: "NOT_FOUND" }, 404),

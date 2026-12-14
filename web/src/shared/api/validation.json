@@ -3,6 +3,7 @@
     "capabilities": {
       "200": "Capabilities",
       "401": ["SESSION_UNAVAILABLE"],
+      "409": ["STALE_SETUP"],
       "503": ["SERVICE_UNAVAILABLE"]
     },
     "bootstrap": {
@@ -27,6 +28,7 @@
     "catalog": {
       "200": "Catalog",
       "401": ["SESSION_UNAVAILABLE"],
+      "409": ["STALE_SETUP"],
       "503": ["SERVICE_UNAVAILABLE"]
     },
     "inspect": {
@@ -34,12 +36,14 @@
       "400": ["BAD_REQUEST"],
       "401": ["SESSION_UNAVAILABLE"],
       "403": ["POLICY_DENIED"],
+      "409": ["STALE_SETUP"],
       "422": ["UNSUPPORTED_LANGUAGE"],
       "503": ["SERVICE_UNAVAILABLE"]
     },
     "template": {
       "200": "Template",
       "401": ["SESSION_UNAVAILABLE"],
+      "409": ["STALE_SETUP"],
       "503": ["SERVICE_UNAVAILABLE"]
     },
     "validate": {
@@ -156,8 +160,8 @@
     "Session": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["expires_at"],
-      "properties": { "expires_at": { "$ref": "#/$defs/Timestamp" } }
+      "required": ["setup_expires_at"],
+      "properties": { "setup_expires_at": { "$ref": "#/$defs/Timestamp" } }
     },
     "Diagnostic": {
       "type": "object",
@@ -607,7 +611,6 @@
         "total",
         "logs",
         "truncated",
-        "expires_at",
         "report",
         "sequence"
       ],
@@ -652,6 +655,7 @@
       },
       "if": { "properties": { "state": { "$ref": "#/$defs/Terminal" } } },
       "then": {
+        "required": ["expires_at"],
         "properties": {
           "report": { "type": "string", "enum": ["available", "unavailable"] }
         },
@@ -668,6 +672,7 @@
         }
       },
       "else": {
+        "not": { "required": ["expires_at"] },
         "properties": { "report": { "type": "string", "enum": ["pending"] } }
       }
     },

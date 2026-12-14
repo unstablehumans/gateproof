@@ -82,7 +82,7 @@ const service = () =>
 async function open() {
   const expires_at = new Date(Date.now() + 60_000).toISOString();
   const replies: unknown[] = [
-    { expires_at },
+    { setup_expires_at: expires_at },
     { languages: ["go"], adapters: [], limits },
     { revision, has_repository_config: true, targets: [target] },
   ];
@@ -557,6 +557,7 @@ test.each(["stale", "ref", "reinspect", "pagehide", "back"])(
       });
     else if (mode === "reinspect") {
       replies.push(
+        { setup_expires_at: new Date(Date.now() + 60000).toISOString() },
         { languages: ["go"], adapters: [], limits },
         { revision, has_repository_config: true, targets: [target] },
       );
@@ -794,21 +795,34 @@ test("stalled launch checks status only once even if the late response is unusab
   await act(async () => wait.resolve({}));
   expect(calls).toHaveLength(6);
 });
-test("deadline while launching clears the draft and discards late acceptance", async () => {
+test("review cutoff during uncertain launch drops retry but preserves status recovery", async () => {
   vi.useFakeTimers();
-  const { send, expires_at, calls } = await ready();
+  const { send, replies, calls } = await ready();
   const wait = deferred();
-  await send(start, wait.promise);
+  replies.push(wait.promise, denied(404, "NOT_FOUND"));
+  await send(start);
   await act(async () => vi.advanceTimersByTimeAsync(60001));
-  await act(async () => wait.resolve(done(expires_at)));
-  expect(screen.getByText("Session unavailable")).toBeTruthy();
-  expect(screen.queryByText("COMPLETED")).toBeNull();
+  expect(screen.queryByRole("button", { name: retry })).toBeNull();
+  expect(screen.getByRole("button", { name: statusButton })).toBeTruthy();
+  expect(document.body.textContent).not.toContain("retry the same launch");
+  await send(statusButton, done("2099-01-02T00:00:00Z"));
+  expect(screen.getByText("COMPLETED")).toBeTruthy();
   expect(calls[4]?.signal.aborted).toBe(true);
 });
 test("access loss while launching clears the request without status recovery", async () => {
   const { send, calls } = await ready();
   await send(start, new Response(new ReadableStream(), { status: 401 }));
-  expect(screen.getByText("Session unavailable")).toBeTruthy();
+  expect(screen.getByText("Access ended")).toBeTruthy();
   expect(screen.queryByRole("button", { name: retry })).toBeNull();
   expect(calls).toHaveLength(5);
+});
+
+test("a stale catalog invalidates an earlier ready review", async () => {
+  const { send } = await open();
+  chooseTarget();
+  await send(validate, review);
+  expect(summary()).toBeTruthy();
+  await send(load, denied(409, "STALE_SETUP"));
+  expect(summary()).toBeNull();
+  expect(screen.getByText(/out of date/)).toBeTruthy();
 });

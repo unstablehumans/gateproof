@@ -144,14 +144,14 @@ async function start(name = "success") {
   await api.bootstrap();
   return { api, client, clock, server, dispose: mock.dispose };
 }
-test("fixed bootstrap and idle expiry release capacity", async () => {
+test("renewed bootstrap and idle expiry release capacity", async () => {
   const { api, clock, client } = await start();
   const initial = await api.session();
   clock.advance(1000);
-  expect(await api.bootstrap()).toEqual(initial);
+  expect(await api.bootstrap()).not.toEqual(initial);
   for (let i = 1; i < 32; i++) await client().bootstrap();
   await expect(client().bootstrap()).rejects.toMatchObject({ status: 503 });
-  clock.advance(900000);
+  clock.advance(1800000);
   expect(clock.timers.size).toBe(0);
   await expect(api.session()).rejects.toMatchObject({ status: 401 });
   expect(await api.bootstrap()).not.toEqual(initial);
@@ -276,6 +276,28 @@ async function run(name = "success") {
   });
   return { ...ctx, review };
 }
+test.each([true, false])(
+  "schema 2 hosted fixture supports partial=%s",
+  async (partial) => {
+    const { api, clock, review } = await run("v2");
+    if (partial) {
+      clock.advance(3500);
+      await api.cancel(id);
+    }
+    clock.advance(30000);
+    const status = await api.status(id);
+    const report = await api.report(id);
+    expect(report.schema_version).toBe(2);
+    for (const row of report.scenarios)
+      for (const finding of row.evidence) {
+        const gate = row.gates.find((g) => g.name === finding.gate_name);
+        expect(finding.message).toBe("matched");
+        expect(finding.source).toBe(gate?.executable);
+      }
+    expect(report.state).toBe(partial ? "CANCELLED" : "COMPLETED");
+    checkReport(review, status, report);
+  },
+);
 function checkReport(
   review: Wire["Review"],
   status: Wire["Snapshot"],
@@ -532,12 +554,31 @@ test("logs truncate independently of replay, recovery continues after disconnect
     state: "COMPLETED",
   });
 });
-test.each(["expiry", "end", "restart"])(
+test("work and results survive setup expiry until their own cutoff", async () => {
+  const { api, clock } = await run("expiry");
+  clock.advance(2000);
+  expect((await api.status(id)).expires_at).toBeUndefined();
+  await expect(api.capabilities()).rejects.toMatchObject({
+    code: "STALE_SETUP",
+  });
+  for (
+    let step = 0;
+    step < 30 && (await api.status(id)).report === "pending";
+    step++
+  )
+    clock.advance(500);
+  const result = await api.status(id);
+  expect(Date.parse(result.expires_at ?? "")).toBe(clock.now() + 2000);
+  await api.bootstrap();
+  clock.advance(1999);
+  expect(await api.status(id)).toEqual(result);
+  clock.advance(1);
+  await expect(api.status(id)).rejects.toMatchObject({ status: 401 });
+});
+test.each(["end", "restart"])(
   "session %s cuts off streams and invalidates every owned resource",
   async (mode) => {
-    const { api, client, clock, dispose } = await run(
-      mode === "expiry" ? mode : "success",
-    );
+    const { api, client, clock, dispose } = await run("success");
     const other = client();
     await other.bootstrap();
     const calls = (a: typeof api) => [
@@ -555,8 +596,7 @@ test.each(["expiry", "end", "restart"])(
     await denied(other, 404);
     const stream = await api.raw(events());
     expect(stream.ok).toBe(true);
-    if (mode === "expiry") clock.advance(2000);
-    else if (mode === "restart") dispose();
+    if (mode === "restart") dispose();
     else await api.endSession();
     const text = await stream.text();
     expect(text).not.toContain("COMPLETED");
@@ -708,4 +748,27 @@ test("a stale review can be repeated under the new ceiling", async () => {
     (await api.launch({ ...launch, assessment_id: review.assessment_id ?? "" }))
       .state,
   ).toBe("QUEUED");
+});
+
+test("the first outcome expires while a second remains readable", async () => {
+  const { api, clock } = await run("expiry");
+  clock.advance(1000);
+  const second = (await api.validate(setup)).assessment_id;
+  if (!second) throw Error("No second review");
+  await api.launch({ ...launch, assessment_id: second });
+  for (let i = 0; i < 30 && (await api.status(id)).report === "pending"; i++)
+    clock.advance(500);
+  const first = await api.status(id);
+  clock.advance(1000);
+  const last = await api.status(second);
+  expect(
+    Date.parse(last.expires_at ?? "") - Date.parse(first.expires_at ?? ""),
+  ).toBe(1000);
+  clock.advance(1000);
+  await expect(api.status(id)).rejects.toMatchObject({ status: 404 });
+  await expect(api.launch(launch)).rejects.toMatchObject({ status: 404 });
+  expect(await api.status(second)).toEqual(last);
+  clock.advance(1000);
+  expect(clock.timers.size).toBe(0);
+  await expect(api.status(second)).rejects.toMatchObject({ status: 401 });
 });

@@ -52,6 +52,9 @@ export function execution(
 ) {
   let stopped = false;
   let deadline: number | undefined;
+  let reviewDeadline: number | undefined;
+  let authorized = false;
+  let uncertain = false;
   let timer: number | undefined;
   let stream: EventSource | undefined;
   let request: AbortController | undefined;
@@ -95,16 +98,21 @@ export function execution(
   }
   function active() {
     if (stopped || !onRoute()) return false;
+    if (reviewDeadline !== undefined && Date.now() >= reviewDeadline) {
+      reviewDeadline = undefined;
+      payload = undefined;
+      if (canRetry) display(uncertain ? "uncertain" : "configStale", uncertain);
+    }
     if (deadline === undefined || Date.now() < deadline) return true;
     expire();
     return false;
   }
   function arm() {
-    if (active() && deadline !== undefined)
-      timer = window.setTimeout(
-        arm,
-        Math.min(deadline - Date.now(), 2147483647),
-      );
+    window.clearTimeout(timer);
+    if (!active()) return;
+    const cutoff = deadline ?? reviewDeadline;
+    if (cutoff !== undefined)
+      timer = window.setTimeout(arm, Math.min(cutoff - Date.now(), 2147483647));
   }
 
   function subscribe(sequence: number) {
@@ -143,7 +151,8 @@ export function execution(
     recovering: boolean,
   ) {
     if (
-      Date.parse(result.expires_at) !== deadline ||
+      (result.report !== "pending" &&
+        !Number.isFinite(Date.parse(result.expires_at ?? ""))) ||
       result.sequence < minimum ||
       (awaitingTerminal && result.report === "pending") ||
       result.completed > result.total ||
@@ -154,9 +163,15 @@ export function execution(
       throw new ApiFailure("INVALID_RESPONSE");
     request = undefined;
     payload = undefined;
+    uncertain = false;
+    reviewDeadline = undefined;
+    window.clearTimeout(timer);
     snapshot = result;
     if (result.report !== "pending") {
       interrupt();
+      deadline = Date.parse(result.expires_at ?? "");
+      arm();
+      if (!active()) return;
       display();
       return;
     }
@@ -186,14 +201,20 @@ export function execution(
       if (reason) {
         const retry = reason === "queueFull" || reason === "setupUnavailable";
         if (!retry) payload = undefined;
-        display(reason, false, retry);
+        uncertain = false;
+        display(
+          retry && !payload ? "configStale" : reason,
+          false,
+          retry && !!payload,
+        );
         return;
       }
+      uncertain = true;
       display("checkingLaunch");
       void run("status");
       return;
     }
-    if (error instanceof ApiFailure && error.status === 404 && !payload) {
+    if (error instanceof ApiFailure && error.status === 404 && !uncertain) {
       const initial = !snapshot;
       snapshot = undefined;
       display("runMissing", initial);
@@ -205,7 +226,7 @@ export function execution(
       void run("status");
       return;
     }
-    display(payload ? "uncertain" : "disconnected", true, !!payload);
+    display(uncertain ? "uncertain" : "disconnected", true, !!payload);
   }
 
   async function run(operation: Operation, recovering = false) {
@@ -224,14 +245,10 @@ export function execution(
     const client = transport(controller.signal);
     const minimum = Math.max(cursor, sequenceNow());
     try {
-      if (deadline === undefined) {
-        const session = await client.session();
+      if (!authorized) {
+        await client.session();
         if (!current()) return;
-        const expires = Date.parse(session.expires_at);
-        if (!Number.isFinite(expires)) throw new ApiFailure("INVALID_RESPONSE");
-        deadline = expires;
-        arm();
-        if (!current()) return;
+        authorized = true;
       }
       const result =
         operation === "launch" && payload
@@ -255,7 +272,7 @@ export function execution(
     void run("status");
   }
   function launch() {
-    if (!payload || request || !active()) return;
+    if (!active() || !payload || request) return;
     display("submitting");
     void run("launch");
   }
@@ -276,7 +293,8 @@ export function execution(
       if (canRetry) launch();
     },
     start(body: Launch, expires: number) {
-      deadline = expires;
+      authorized = true;
+      reviewDeadline = expires;
       payload = body;
       arm();
       launch();

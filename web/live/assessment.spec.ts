@@ -212,8 +212,15 @@ for (const [kind, url, ref] of [
       unexpectedDownloads.push(file.suggestedFilename()),
     );
     if (kind === "private") {
+      const session = await page.request.get(`${origin}/api/v1/session`);
+      expect(Date.parse((await session.json()).setup_expires_at)).toBeLessThan(
+        Date.now(),
+      );
+      expect(
+        (await page.request.get(`${origin}/api/v1/capabilities`)).status(),
+      ).toBe(409);
       await screenshots(page, "report");
-      await expect(page.getByText("Session unavailable")).toBeVisible({
+      await expect(page.getByText("Access ended")).toBeVisible({
         timeout: 65000,
       });
     } else
@@ -233,14 +240,14 @@ for (const [kind, url, ref] of [
       .toBe(401);
     if (kind !== "private") {
       await button(page, "Download JSON").press("Enter");
-      await expect(page.getByText("Session unavailable")).toBeVisible();
+      await expect(page.getByText("Access ended")).toBeVisible();
     }
     await expect(
       page.getByRole("button", { name: "Download JSON" }),
     ).toHaveCount(0);
     await expect(page.locator("main")).not.toContainText("QLT-001");
     await page.reload();
-    await expect(page.getByText("Session unavailable")).toBeVisible();
+    await expect(page.getByText("Access ended")).toBeVisible();
     await expect(page.locator("main")).not.toContainText(id);
     expect(unexpectedDownloads).toEqual([]);
     replay?.();

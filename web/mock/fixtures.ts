@@ -149,6 +149,7 @@ export function reportFor(
   id: string,
   review: Wire["Review"],
   cancelled = false,
+  portable = false,
 ): Wire["Report"] {
   const base = cancelled ? partial : full;
   const report = structuredClone(base);
@@ -195,5 +196,65 @@ export function reportFor(
       escape_rate: { available: true, value: 1 },
     };
   }
-  return report;
+  if (!portable) return report;
+  const selected = review.scenario_ids.length;
+  const metrics = {
+    ...report.metrics,
+    selected,
+    applicable: selected,
+    unknown_applicability: 0,
+    unstarted: selected - report.scenarios.length,
+  };
+  const empty = { ids: [], categories: [] };
+  const v2 = {
+    ...report,
+    schema_version: 2,
+    environment: { os: "linux", arch: "amd64", mode: "native" },
+    project: { ...report.project, kind: "git", name: "sample" },
+    limitations: ["command_only", "catalog_only"],
+    metrics,
+    categories: [{ category: "REL", metrics }],
+    incomplete: !!report.incomplete || cancelled,
+    high_critical: report.high_critical ?? {
+      scenario_ids: [],
+      evaluated: 0,
+      escape_rate: metrics.escape_rate,
+    },
+    scenarios: report.scenarios.map((s) => ({
+      ...s,
+      evidence: s.evidence.map((f) => ({
+        ...f,
+        message: "matched",
+        source: s.gates.find((g) => g.name === f.gate_name)?.executable,
+      })),
+      gates: s.gates.map((g) => ({ ...g, verdict: g.verdict ?? "CANCELLED" })),
+      incomplete: !!s.incomplete || cancelled,
+    })),
+    selection: {
+      ...report.selection,
+      include: { ...empty, ...review.selection.include },
+      exclude: { ...empty, ...review.selection.exclude },
+      inventory: catalog.scenarios
+        .filter((s) => review.scenario_ids.includes(s.id))
+        .map(({ id, version, category, severity }) => ({
+          id,
+          version,
+          category,
+          severity,
+          applicability: "yes",
+        })),
+      gates: report.baseline.map(({ name, executable }) => ({
+        name,
+        executable,
+        scope: ".",
+        adapter: "text",
+        findings: "stdout",
+        timeout: review.limits.timeout_ns,
+        success: [0],
+        blocking: [1],
+      })),
+    },
+  };
+  if (!matches("ReportV2", v2)) throw Error("Invalid portable report");
+  return v2;
 }

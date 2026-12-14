@@ -27,11 +27,18 @@ export function saveReport(report: Wire["Report"], active: () => boolean) {
 }
 
 export function saveJSON(id: string, data: string, active: () => boolean) {
-  const blob = new Blob([data], { type: "application/json" });
+  saveFile(id, "json", new Blob([data], { type: "application/json" }), active);
+}
+export function saveFile(
+  id: string,
+  format: "html" | "json",
+  blob: Blob,
+  active: () => boolean,
+) {
   const link = document.createElement("a");
   const url = URL.createObjectURL(blob);
   try {
-    link.download = `gateproof-${id}.json`;
+    link.download = `gateproof-${id}.${format}`;
     link.href = url;
     document.body.append(link);
     if (active()) link.click();

@@ -6,7 +6,8 @@ import { reply } from "./evidence";
 import { checkContrast, checkLayout } from "./layout";
 
 const viewer = readFileSync("../internal/report/viewer.html", "utf8");
-const hostile = '</script><img src="https://example.invalid/x"> & Путь';
+const hostile =
+  '</script><img src="https://example.invalid/x"> & Путь {{REPORT}} $&';
 
 function writeFile(info: TestInfo, data: string) {
   const path = info.outputPath("report.html");
@@ -49,7 +50,7 @@ async function online(page: Page, report: Wire["ReportV2"]) {
   const { assessment_id, state, baseline } = report;
   const root = `/api/v1/assessments/${assessment_id}`;
   await page.route("/api/v1/session", (route) =>
-    reply(route, "Session", { expires_at }),
+    reply(route, "Session", { setup_expires_at: expires_at }),
   );
   await page.route(root, (route) =>
     reply(route, "Snapshot", {
@@ -170,4 +171,68 @@ test("a damaged report cannot trigger a download or remote read", async ({
     0,
   );
   expect(requests).toEqual([url]);
+});
+
+test("hosted HTML export remains usable offline after the owner loses access", async ({
+  page,
+  browser,
+}, info) => {
+  const report = sample();
+  report.selection.format = "json";
+  await online(page, report);
+  await expect(page.getByText(/Available until/)).toBeVisible();
+  const html = page.getByRole("button", { name: "Download HTML" });
+  await html.focus();
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 860 });
+    for (const lang of ["EN", "RU"]) {
+      await page
+        .getByRole("button", { name: new RegExp(`^${lang}`) })
+        .press("Enter");
+      for (const dark of [false, true]) {
+        const toggle = page.getByRole("button", {
+          name: /Dark theme|Тёмная тема/,
+        });
+        if ((await toggle.getAttribute("aria-pressed")) !== String(dark))
+          await toggle.press("Space");
+        const button = page.getByRole("button", {
+          name: /Download HTML|Скачать HTML/,
+        });
+        await button.focus();
+        await expect(button).toBeFocused();
+        await checkLayout(page);
+        await checkContrast(page);
+        await page.screenshot({
+          path: info.outputPath(
+            `export-${lang}-${dark ? "dark" : "light"}-${width}.png`,
+          ),
+          fullPage: true,
+        });
+      }
+    }
+  }
+  const pending = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Скачать HTML" }).press("Enter");
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe(
+    `gateproof-${report.assessment_id}.html`,
+  );
+  const path = info.outputPath("saved.html");
+  await download.saveAs(path);
+  await page.context().clearCookies();
+  await page.close();
+  const context = await browser.newContext({ offline: true });
+  const local = await context.newPage();
+  const requests: string[] = [];
+  local.on("request", (r) => requests.push(r.url()));
+  await local.goto(pathToFileURL(path).href);
+  await expect(local.getByText(hostile)).toBeVisible();
+  await expect(local.locator("img,nav,time")).toHaveCount(0);
+  const json = local.waitForEvent("download");
+  await local.getByRole("button", { name: "Download JSON" }).press("Enter");
+  expect(JSON.parse(readFileSync(await (await json).path(), "utf8"))).toEqual(
+    report,
+  );
+  expect(requests).toEqual([pathToFileURL(path).href]);
+  await context.close();
 });

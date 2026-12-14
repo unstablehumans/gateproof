@@ -165,7 +165,10 @@ func (s *Server) review(ctx context.Context, input setup, ref string, inspect bo
 	}
 	var cfg config.Config
 	var ids []string
-	started := time.Now()
+	started := job.Started
+	if started.IsZero() {
+		started = time.Now()
+	}
 	ceiling := config.Limits{}.RepositoryCeilings().Timeout
 	if !inspect {
 		if !sha.MatchString(input.Revision) {
@@ -308,38 +311,7 @@ func (s *Server) prepare(ctx context.Context, w http.ResponseWriter, r *http.Req
 		return
 	}
 	if launching {
-		s.mu.Lock()
-		if !v.live() {
-			s.mu.Unlock()
-			lost.send(w)
-			return
-		}
-		previous := v.runs[in.ID]
-		_, known := v.reviews[in.ID]
-		if previous != nil && previous.request == digest(in) {
-			snapshot := previous.snapshot()
-			s.mu.Unlock()
-			respond(w, 200, snapshot)
-			return
-		}
-		s.mu.Unlock()
-		if previous == nil && !known {
-			missing.send(w)
-			return
-		}
-	}
-	job := Job{ID: in.ID, ScenarioConcurrency: s.o.ScenarioConcurrency}
-	review, f := s.review(ctx, in.Setup, query.Ref, inspect, &job)
-	if !v.live() {
-		lost.send(w)
-		return
-	}
-	if f != nil {
-		f.send(w)
-		return
-	}
-	if launching {
-		code, data, f := s.admit(v, in, job, review)
+		code, data, f := s.launch(ctx, v, in)
 		if f != nil {
 			f.send(w)
 		} else {
@@ -347,27 +319,152 @@ func (s *Server) prepare(ctx context.Context, w http.ResponseWriter, r *http.Req
 		}
 		return
 	}
-	if !inspect && in.Setup.Target != "" {
-		id, err := report.NewAssessmentID()
-		if err != nil {
-			unavailable.send(w)
-			return
-		}
-		s.mu.Lock()
-		if !v.live() {
-			s.mu.Unlock()
-			lost.send(w)
-			return
-		}
+	var job Job
+	review, f := s.review(ctx, in.Setup, query.Ref, inspect, &job)
+	cutoff, _ := ctx.Deadline()
+	s.mu.Lock()
+	now := time.Now()
+	switch {
+	case !v.prune(now):
+		f = lost
+	case !now.Before(cutoff):
+		f = stale
+	case f == nil && !inspect && in.Setup.Target != "":
 		if len(v.reviews) >= 32 {
-			for key := range v.reviews {
-				delete(v.reviews, key)
-				break
+			for key, b := range v.reviews {
+				if b.pending == nil {
+					delete(v.reviews, key)
+					break
+				}
 			}
 		}
-		v.reviews[id] = binding{digest(in.Setup), digest(review)}
-		s.mu.Unlock()
-		review["assessment_id"] = id
+		id, err := report.NewAssessmentID()
+		if err != nil || len(v.reviews) >= 32 {
+			f = unavailable
+		} else {
+			v.reviews[id] = binding{input: digest(in.Setup), effective: digest(review), until: cutoff, budget: job.Deadline.Sub(job.Started), total: len(review["scenario_ids"].([]string))}
+			review["assessment_id"] = id
+		}
+	}
+	s.mu.Unlock()
+	if f != nil {
+		f.send(w)
+		return
 	}
 	respond(w, 200, review)
+}
+
+// launch protects a valid binding across slow source acquisition. Only the
+// holder performs review. Identical submissions wait without holding the lock.
+func (s *Server) launch(ctx context.Context, v *session, in launch) (int, object, *failure) {
+	key, input := digest(in), digest(in.Setup)
+	s.mu.Lock()
+	if !v.prune(time.Now()) {
+		s.mu.Unlock()
+		return 0, nil, lost
+	}
+	if previous := v.runs[in.ID]; previous != nil {
+		if previous.request != key {
+			s.mu.Unlock()
+			return s.changedLaunch(ctx, v, in)
+		}
+		snapshot := previous.snapshot()
+		s.mu.Unlock()
+		return 200, snapshot, nil
+	}
+	b, ok := v.reviews[in.ID]
+	if !ok {
+		s.mu.Unlock()
+		return 0, nil, missing
+	}
+	if pending := b.pending; pending != nil {
+		s.mu.Unlock()
+		if pending.request != key {
+			return s.changedLaunch(ctx, v, in)
+		}
+		select {
+		case <-ctx.Done():
+			if v.ctx.Err() != nil {
+				return 0, nil, lost
+			}
+			return 0, nil, unavailable
+		case <-pending.done:
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if v.ctx.Err() != nil {
+			return 0, nil, lost
+		}
+		if pending.failure != nil {
+			return 0, nil, pending.failure
+		}
+		if !v.prune(time.Now()) {
+			return 0, nil, lost
+		}
+		if j := v.runs[in.ID]; j != nil {
+			return 200, j.snapshot(), nil
+		}
+		return 0, nil, missing
+	}
+	if b.input != input || in.Catalog != s.o.Ports.Catalog.Version() {
+		s.mu.Unlock()
+		return s.changedLaunch(ctx, v, in)
+	}
+	pending := &reservation{request: key, done: make(chan struct{})}
+	b.pending = pending
+	v.reviews[in.ID] = b
+	s.mu.Unlock()
+
+	// After reservation, losing the HTTP connection cannot revoke a launch.
+	// Review and execution share one deadline and the owner's cancellation.
+	started := time.Now()
+	job := Job{ID: in.ID, ScenarioConcurrency: s.o.ScenarioConcurrency, Started: started, Deadline: started.Add(b.budget)}
+	budget, cancel := context.WithDeadline(v.ctx, job.Deadline)
+	defer cancel()
+	review, f := s.review(budget, in.Setup, "", false, &job)
+	// Use the pinned review budget even when repository YAML is unavailable
+	// until acquisition finishes. A source-specific failure is not a timeout.
+	if f != nil && f != denied && !time.Now().Before(job.Deadline) {
+		review, f = nil, nil
+	}
+	var code int
+	var data object
+	if f == nil {
+		code, data, f = s.admit(v, in, job, review)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if v.ctx.Err() != nil {
+		f = lost
+	}
+	if f != nil && v.reviews[in.ID].pending == pending {
+		if time.Now().Before(b.until) && (f == unavailable || f.status == 429) {
+			b.pending = nil
+			v.reviews[in.ID] = b
+		} else {
+			delete(v.reviews, in.ID)
+		}
+	}
+	pending.failure = f
+	close(pending.done)
+	return code, data, f
+}
+
+// Preserve policy denial precedence for changed input without reserving it.
+func (s *Server) changedLaunch(ctx context.Context, v *session, in launch) (int, object, *failure) {
+	_, f := s.review(ctx, in.Setup, "", false, &Job{})
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !v.prune(time.Now()) {
+		return 0, nil, lost
+	}
+	if v.runs[in.ID] == nil {
+		if _, ok := v.reviews[in.ID]; !ok {
+			return 0, nil, missing
+		}
+	}
+	if f != nil {
+		return 0, nil, f
+	}
+	return 0, nil, stale
 }

@@ -124,15 +124,15 @@ export function useInspection() {
     // Delivery can race cancellation, including when a 401 arrives late.
     const current = () => !signal.aborted && onRoute() && live();
     try {
-      if (deadline.current === undefined) {
-        const { expires_at } = await api.bootstrap();
-        if (!current()) return;
-        const expires = Date.parse(expires_at);
-        if (!Number.isFinite(expires)) throw new ApiFailure("INVALID_RESPONSE");
-        deadline.current = expires;
-        arm();
-        if (!current()) return;
-      }
+      window.clearTimeout(timer.current);
+      deadline.current = undefined;
+      const { setup_expires_at } = await api.bootstrap();
+      if (!current()) return;
+      const expires = Date.parse(setup_expires_at);
+      if (!Number.isFinite(expires)) throw new ApiFailure("INVALID_RESPONSE");
+      deadline.current = expires;
+      arm();
+      if (!current()) return;
       const { languages } = await api.capabilities();
       if (!current()) return;
       const inspection = await api.inspect(ref.trim() ? { url, ref } : { url });
@@ -148,6 +148,8 @@ export function useInspection() {
     } catch (error) {
       if (!current()) return;
       if (error instanceof ApiFailure && error.status === 401) expire();
+      else if (error instanceof ApiFailure && error.code === "STALE_SETUP")
+        stale();
       else setView(failure(error));
     } finally {
       if (pending.current === controller) pending.current = null;

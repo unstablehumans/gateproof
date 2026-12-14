@@ -78,9 +78,9 @@ export class Run {
     clock: Clock,
     id: string,
     review: Wire["Review"],
-    expires_at: string,
+    private readonly finish: () => string,
   ) {
-    const full = reportFor(id, review);
+    const full = reportFor(id, review, false, name === "v2");
     if (name === "baseline") {
       const first = full.baseline[0];
       if (!first) throw new Error("Missing baseline");
@@ -94,7 +94,7 @@ export class Run {
       total: review.scenario_ids.length,
       logs: [],
       truncated: false,
-      expires_at,
+
       report: "pending",
       sequence: 0,
     };
@@ -107,7 +107,7 @@ export class Run {
           snapshot.active_scenarios?.includes("REL-001") &&
           snapshot.current_gate === "vet"
         ) {
-          this.report = reportFor(id, review, true);
+          this.report = reportFor(id, review, true, name === "v2");
         }
         change = state("CANCELLED");
       }
@@ -153,6 +153,7 @@ export class Run {
         s.state = change.payload.state;
         if (matches("Terminal", s.state)) {
           s.report = this.report ? "available" : "unavailable";
+          s.expires_at = this.finish();
           delete s.current_gate;
           delete s.active_scenarios;
         }

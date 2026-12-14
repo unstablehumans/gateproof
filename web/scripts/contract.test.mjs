@@ -106,7 +106,35 @@ test("only explicit bootstrap permits missing session and all writes require ori
     [created.status, resumed.status, current.status],
     [201, 200, 200],
   );
-  assert.equal(current.response.expires_at, created.response.expires_at);
+  assert.ok(created.response.setup_expires_at);
+  assert.notEqual(
+    created.response.setup_expires_at,
+    resumed.response.setup_expires_at,
+  );
+  assert.equal(
+    current.response.setup_expires_at,
+    resumed.response.setup_expires_at,
+  );
+  assert.throws(() =>
+    checkExchange(spec, {
+      ...current,
+      response: { expires_at: created.response.setup_expires_at },
+    }),
+  );
+});
+test("only terminal snapshots carry result expiry", () => {
+  const spec = document();
+  const runs = examples("runs");
+  const active = runs.find((x) => x.response?.state === "QUEUED");
+  const done = runs.find((x) => x.response?.state === "COMPLETED");
+  assert.throws(() =>
+    checkExchange(spec, {
+      ...active,
+      response: { ...active.response, expires_at: "2099-01-01T00:00:00Z" },
+    }),
+  );
+  delete done.response.expires_at;
+  assert.throws(() => checkExchange(spec, done));
 });
 test("inspection and validation model pinned sources, discovery and exclusive config", () => {
   assert.ok(spec.paths["/api/v1/projects/inspect"]);

@@ -1,12 +1,13 @@
 import { useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { matchPath, Navigate, parsePath, useParams } from "react-router";
+import { Link, matchPath, Navigate, parsePath, useParams } from "react-router";
 import { paths } from "../app/paths";
 import { ApiFailure, createApi } from "../shared/api/client";
 import { matches, type Wire } from "../shared/api/validate";
 import { Panel } from "../shared/ui/Panel";
 import { sameDocument, saveReport } from "./download";
+import { saveHTML } from "./html";
 import { Overview, type OverviewProps } from "./Overview";
 
 type View =
@@ -92,9 +93,16 @@ function load(id: string, publish: (view: View) => void) {
 
   function display(expires: string, result: Wire["Report"]) {
     let busy = false;
-    const ready = { expires, result, download };
+    const ready = {
+      expires,
+      result,
+      download: () => download("json"),
+      ...(result.schema_version === 2 && {
+        downloadHTML: () => download("html"),
+      }),
+    };
     publish(ready);
-    async function download() {
+    async function download(format: "json" | "html") {
       if (busy || !currentReport()) return;
       busy = true;
       publish({ ...ready, feedback: "preparingDownload" });
@@ -103,7 +111,9 @@ function load(id: string, publish: (view: View) => void) {
         if (!currentReport()) return;
         if (!sameDocument(result, current))
           return fail(new ApiFailure("INVALID_RESPONSE"));
-        saveReport(current, currentReport);
+        if (format === "html") {
+          saveHTML(current, currentReport);
+        } else saveReport(current, currentReport);
         if (currentReport()) publish(ready);
       } catch (error) {
         if (!currentReport()) return;
@@ -121,17 +131,17 @@ function load(id: string, publish: (view: View) => void) {
   }
 
   async function read() {
-    const session = await api.session();
-    deadline = Date.parse(session.expires_at);
-    if (!Number.isFinite(deadline)) throw new ApiFailure("INVALID_RESPONSE");
+    await api.session();
     if (!currentReport()) return;
-    arm();
     const snapshot = await api.status(id);
     if (!currentReport()) return;
-    const { expires_at: expires, state, baseline } = snapshot;
-    if (Date.parse(expires) !== deadline)
-      throw new ApiFailure("INVALID_RESPONSE");
     if (snapshot.report === "pending") return publish("pending");
+    const { expires_at: expires, state, baseline } = snapshot;
+    if (!expires || !Number.isFinite(Date.parse(expires)))
+      throw new ApiFailure("INVALID_RESPONSE");
+    deadline = Date.parse(expires);
+    arm();
+    if (!currentReport()) return;
     if (snapshot.report === "available") {
       try {
         const result = await api.report(id);
@@ -192,6 +202,14 @@ function ReportPage({ id }: { id: string }) {
       <h1>{t("report")}</h1>
       <Panel>
         <p role="status">{t(view)}</p>
+        {view === "expired" && (
+          <Link
+            className="mt-3 inline-block text-accent underline"
+            to={paths.assessment}
+          >
+            {t("backSetup")}
+          </Link>
+        )}
       </Panel>
     </>
   );

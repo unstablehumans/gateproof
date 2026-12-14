@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/unstablehumans/gateproof/internal/app"
@@ -91,13 +93,23 @@ func customFixture(t *testing.T, run backend.Runner, ttl time.Duration) (*browse
 }
 func repositoryFixture(t *testing.T, run backend.Runner, ttl time.Duration, approved string) (*browser, *atomic.Int32) {
 	t.Helper()
+	return captureFixture(t, run, ttl, approved, nil)
+}
+func captureFixture(t *testing.T, run backend.Runner, ttl time.Duration, approved string, beforeCapture func(context.Context, int32)) (*browser, *atomic.Int32) {
+	t.Helper()
 	a, err := app.New()
 	if err != nil {
 		t.Fatal(err)
 	}
 	var calls atomic.Int32
 	capture := func(ctx context.Context, repo source.Repository, ref string) (domain.Snapshot, error) {
-		calls.Add(1)
+		call := calls.Add(1)
+		if beforeCapture != nil {
+			beforeCapture(ctx, call)
+			if ctx.Err() != nil {
+				return domain.Snapshot{}, ctx.Err()
+			}
+		}
 		if repo.URL != approved {
 			t.Fatal("unapproved source")
 		}
@@ -129,9 +141,13 @@ func TestSession(t *testing.T) {
 		}
 	}
 	first := b.call("POST", "session", nil, 201)
-	if b.call("GET", "session", nil, 200)["expires_at"] != first["expires_at"] || b.call("POST", "session", nil, 200)["expires_at"] != first["expires_at"] {
-		t.Fatal("expiry changed")
+	if first["setup_expires_at"] == nil || b.call("GET", "session", nil, 200)["setup_expires_at"] != first["setup_expires_at"] {
+		t.Fatal("session read must preserve setup cutoff")
 	}
+	if b.call("POST", "session", nil, 200)["setup_expires_at"] == first["setup_expires_at"] {
+		t.Fatal("explicit inspection must renew setup")
+	}
+
 	if len(b.call("GET", "scenarios", nil, 200)["scenarios"].([]any)) != 24 {
 		t.Fatal("catalog")
 	}
@@ -297,6 +313,13 @@ func TestOperator(t *testing.T) {
 	if _, err := readPolicy(strings.NewReader(valid)); err != nil {
 		t.Fatal(err)
 	}
+	for _, seconds := range []int{0, 1, 86400, 86401} {
+		raw := strings.Replace(valid, `"address"`, fmt.Sprintf(`"report_retention_seconds":%d,"address"`, seconds), 1)
+		_, err := readPolicy(strings.NewReader(raw))
+		if (err == nil) != (seconds == 1 || seconds == 86400) {
+			t.Errorf("retention %d: %v", seconds, err)
+		}
+	}
 	parallel := strings.Replace(valid, `"address"`, `"scenario_workers":4,"address"`, 1)
 	p, err := readPolicy(strings.NewReader(parallel))
 	if err != nil || p.ScenarioWorkers != 4 {
@@ -398,28 +421,67 @@ func TestShutdownWaitsForCapture(t *testing.T) {
 	<-done
 }
 
-func TestSessionLifetime(t *testing.T) {
-	stopped := make(chan struct{})
-	b, _ := customFixture(t, func(ctx context.Context, _ backend.Job, _ func(backend.Update)) (*backend.Result, error) {
-		<-ctx.Done()
-		close(stopped)
-		return nil, ctx.Err()
-	}, 500*time.Millisecond)
-	b.call("POST", "session", nil, 201)
-	in := b.launchInput()
-	b.call("POST", "assessments", in, 202)
-	path := "assessments/" + in["assessment_id"].(string)
-	b.wait(path, "PREPARING")
-	next, _ := fixture(t, nil)
-	next.cookie = b.cookie
-	next.call("GET", path, nil, 401)
-	select {
-	case <-stopped:
-	case <-time.After(3 * time.Second):
-		t.Fatal("work survived expiry")
-	}
-	b.call("GET", path, nil, 401)
-	b.call("GET", path+"/report", nil, 401)
+func TestSetupAndResultLifetimes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, _ := customFixture(t, func(ctx context.Context, _ backend.Job, _ func(backend.Update)) (*backend.Result, error) {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}, time.Second)
+		b.call("POST", "session", nil, 201)
+		first, second, unused := b.launchInput(), b.launchInput(), b.launchInput()
+		path := "assessments/" + first["assessment_id"].(string)
+		queued := "assessments/" + second["assessment_id"].(string)
+		if _, ok := b.call("POST", "assessments", first, 202)["expires_at"]; ok {
+			t.Error("active deadline")
+		}
+		b.call("POST", "assessments", second, 202)
+		time.Sleep(time.Second)
+		synctest.Wait()
+		b.call("GET", "capabilities", nil, 409)
+		b.call("POST", "assessments", unused, 404)
+		b.call("POST", "assessments", first, 200)
+		b.call("GET", path, nil, 200)
+		b.call("POST", queued+"/cancel", nil, 202)
+		expiry := time.Now().Add(24 * time.Hour)
+		if got := b.call("GET", queued, nil, 200)["expires_at"]; got != expiry.UTC().Format(time.RFC3339Nano) {
+			t.Fatalf("deadline %v", got)
+		}
+		time.Sleep(time.Second)
+		b.call("POST", path+"/cancel", nil, 202)
+		synctest.Wait()
+		b.call("GET", path, nil, 200)
+		time.Sleep(time.Until(expiry) - time.Nanosecond)
+		b.call("GET", queued, nil, 200)
+		time.Sleep(time.Nanosecond)
+		for _, suffix := range []string{"", "/report", "/events?after=0"} {
+			b.call("GET", queued+suffix, nil, 404)
+		}
+		b.call("POST", queued+"/cancel", nil, 404)
+		b.call("POST", "assessments", second, 404)
+		b.call("GET", path, nil, 200)
+		time.Sleep(time.Second)
+		b.call("GET", path, nil, 401)
+		b.call("GET", path+"/report", nil, 401)
+	})
+}
+
+func TestExpiredResultsReleaseCapacity(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, _ := customFixture(t, func(context.Context, backend.Job, func(backend.Update)) (*backend.Result, error) {
+			return nil, errors.New("synthetic failure")
+		}, 24*time.Hour)
+		b.call("POST", "session", nil, 201)
+		for range 16 {
+			b.call("POST", "assessments", b.launchInput(), 202)
+			synctest.Wait()
+		}
+		time.Sleep(time.Second)
+		b.call("POST", "session", nil, 200)
+		next := b.launchInput()
+		b.call("POST", "assessments", next, 429)
+		time.Sleep(24*time.Hour - time.Second)
+		b.call("POST", "assessments", next, 202)
+	})
 }
 
 func TestReviewIdentityAndReplay(t *testing.T) {
@@ -439,6 +501,9 @@ func TestReviewIdentityAndReplay(t *testing.T) {
 	b.call("POST", "assessments", input, 202)
 	before := calls.Load()
 	b.call("POST", "assessments", input, 200)
+	update["url"] = "https://unapproved.example.test/repo"
+	input["setup"] = update
+	b.call("POST", "assessments", input, 403)
 	if calls.Load() != before {
 		t.Fatal("replay refetched Git")
 	}
@@ -507,4 +572,113 @@ func TestGitHubPageLaunch(t *testing.T) {
 		t.Error("unexpected number of acquisitions")
 	}
 	b.call("DELETE", "session", nil, 204)
+}
+
+func TestSetupCutoffDuringCapture(t *testing.T) {
+	for _, mode := range []string{"launch", "disconnect", "revoke", "validation", "timeout"} {
+		t.Run(mode, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				started, release := make(chan struct{}), make(chan struct{})
+				b, calls := captureFixture(t, func(ctx context.Context, _ backend.Job, _ func(backend.Update)) (*backend.Result, error) {
+					if mode == "timeout" {
+						t.Error("dispatched after acquisition timeout")
+					}
+					<-ctx.Done()
+					return nil, ctx.Err()
+				}, time.Second, remote, func(ctx context.Context, n int32) {
+					if n == 2 {
+						close(started)
+						select {
+						case <-release:
+						case <-ctx.Done():
+						}
+					}
+				})
+				b.call("POST", "session", nil, 201)
+				input := b.launchInput()
+				path := "assessments/" + input["assessment_id"].(string)
+				next, _ := fixture(t, nil)
+				next.cookie = b.cookie
+				next.call("GET", path, nil, 401)
+				delivery, disconnect := context.WithCancel(t.Context())
+				defer disconnect()
+				post := func(route string, data object) <-chan int {
+					result := make(chan int, 1)
+					raw, err := json.Marshal(data)
+					if err != nil {
+						t.Fatal(err)
+					}
+					req := httptest.NewRequestWithContext(delivery, "POST", origin+"/api/v1/"+route, bytes.NewReader(raw))
+					req.Header.Set("Origin", origin)
+					req.Header.Set("X-GateProof-Request", "1")
+					req.AddCookie(b.cookie)
+					go func() {
+						w := httptest.NewRecorder()
+						b.h.ServeHTTP(w, req)
+						result <- w.Code
+					}()
+					return result
+				}
+				if mode == "validation" {
+					result := post("config/validate", setup())
+					<-started
+					time.Sleep(500 * time.Millisecond)
+					b.call("POST", "session", nil, 200)
+					time.Sleep(500 * time.Millisecond)
+					close(release)
+					if code := <-result; code != 409 {
+						t.Errorf("stale review returned %d", code)
+					}
+					return
+				}
+				first := post("assessments", input)
+				<-started
+				if mode == "disconnect" {
+					disconnect()
+					synctest.Wait()
+					b.call("GET", path, nil, 404)
+					close(release)
+					if code := <-first; code != 202 {
+						t.Fatalf("disconnected launch returned %d", code)
+					}
+					b.call("GET", path, nil, 200)
+					b.call("POST", "assessments", input, 200)
+					if calls.Load() != 2 {
+						t.Error("duplicate capture after disconnect")
+					}
+					return
+				}
+				if mode == "timeout" {
+					if code := <-first; code != 202 {
+						t.Fatalf("timeout returned %d", code)
+					}
+					b.wait(path, "TIMEOUT")
+					return
+				}
+				duplicate := post("assessments", input)
+				synctest.Wait()
+				time.Sleep(time.Second)
+				if mode == "revoke" {
+					b.call("DELETE", "session", nil, 204)
+					close(release)
+					if a, b := <-first, <-duplicate; a != 401 || b != 401 {
+						t.Errorf("revoked %d %d", a, b)
+					}
+					return
+				}
+				b.call("POST", "session", nil, 200)
+				for range 33 {
+					b.launchInput()
+				}
+				close(release)
+				if a, b := <-first, <-duplicate; a != 202 || b != 200 {
+					t.Errorf("admission %d %d", a, b)
+				}
+				if calls.Load() != 35 {
+					t.Error("duplicate capture")
+				}
+				b.call("GET", path, nil, 200)
+			})
+		})
+	}
 }

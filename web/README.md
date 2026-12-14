@@ -34,14 +34,15 @@ Run `pnpm dev:mock` from `web/` and open the printed loopback address in
 a dedicated browser profile. Use synthetic data only. Start with Home and
 the demo, try [project setup](#project-setup) and [configuration](#configuration),
 then follow the [local mock API walkthrough](#local-mock-api) for a
-session-bound report and JSON download. Stop the server with Ctrl+C.
+report and JSON download. Use the `v2` case to try HTML too. Stop the server with Ctrl+C.
 
 Для ручной проверки установите указанные выше версии Node.js и pnpm.
 В каталоге `web/` выполните `pnpm install --frozen-lockfile`, затем
 `pnpm dev:mock`. Откройте показанный локальный адрес в отдельном профиле
 браузера. Используйте только синтетические данные. Начните с главной
 страницы и демо-отчёта, проверьте проект и YAML. Для отчёта со скачиванием
-JSON пройдите [запуск оценки](#local-mock-api). Ctrl+C остановит сервер.
+JSON пройдите [запуск оценки](#local-mock-api). Для проверки HTML выберите
+сценарий `v2`. Ctrl+C остановит сервер.
 
 ### Explore Home and the Demo Report
 
@@ -219,8 +220,8 @@ async function recover(id: string) {
 
 Run `pnpm dev:mock` and open the printed `http://127.0.0.1` address in a
 dedicated browser profile. Cookies on one host span ports. The mock uses
-the v1 HttpOnly cookie and holds data in memory for 15 minutes from
-bootstrap. It accepts 32 sessions, 64 reviews ready for launch per session
+the v1 HttpOnly cookie, a 30-minute setup window and 24-hour retention
+for each completed or interrupted run. It accepts 32 sessions, 64 reviews ready for launch per session
 and eight simultaneous subscribers per run. Restart to reset all state.
 Use synthetic inputs only. No source is contacted and no command runs.
 The mock cannot establish backend safety or live assessment behavior.
@@ -246,9 +247,11 @@ The mock cannot establish backend safety or live assessment behavior.
 
 The address is `#/assessment/:id/execution`. A lost response triggers a
 status check. If acceptance is still uncertain, check again or explicitly
-choose **Retry launch** for the same ID and input. Only this visit retains
-that request in memory. After reload you can check status only. When the
-session ends the page clears protected data. Start again from setup.
+choose **Retry launch** for the same ID and input. The browser discards
+the retry payload at the setup cutoff. After that or after a reload,
+only status checks are available. A launch already under review can
+still start. Losing access or reaching the result deadline clears
+protected data. Return to setup to start a new assessment.
 
 ### Запуск оценки
 
@@ -263,7 +266,7 @@ session ends the page clears protected data. Start again from setup.
    Изменение настроек сбрасывает подтверждение. При запуске черновик удалится.
 3. На экране [Ход оценки](docs/execution-mobile.png) проверьте результаты
    базовой проверки, счётчик сценариев и журнал. Обновите страницу во время
-   RUNNING. Оценка продолжится в текущей сессии без повторного запуска.
+   RUNNING. Обновление страницы не прервёт оценку и не запустит её повторно.
    Если обновления остановились, нажмите **Проверить состояние**.
 4. После COMPLETED нажмите **Открыть отчёт** и **Скачать JSON**. В новом
    запуске нажмите **Отменить оценку** и дождитесь фактического результата.
@@ -271,8 +274,10 @@ session ends the page clears protected data. Start again from setup.
 
 Если ответ на запуск потерян, приложение проверит состояние по тому же ID.
 Пока результат неизвестен, можно проверить его снова или нажать **Повторить
-запуск** для отправки того же запроса. После обновления страницы доступна
-только проверка состояния. По окончании сессии данные исчезнут.
+запуск** для отправки того же запроса. После обновления страницы или
+истечения срока настройки доступна только проверка состояния. Сервер
+может завершить уже начатую проверку запроса и запустить оценку.
+При утрате доступа или истечении срока результата данные исчезнут.
 
 ### Inputs
 
@@ -306,7 +311,8 @@ Ordinary development, production builds and `pnpm preview` have no mock API.
 | `stale`                | Launch lowers the timeout cap to 60 seconds. Review again after a 409. The explicit 10.5-second setup remains valid. |
 | `lost`                 | Launch disconnects after acceptance. The UI automatically finds the same run by ID without another launch.           |
 | `logs`                 | 110 additional masked logs. After 100 entries the UI marks truncation and shows the latest 100 summaries.            |
-| `expiry`               | Access ends after two seconds, including active streams. Protected calls return 401.                                 |
+| `expiry`               | Setup and each result expire independently after two seconds. Active work continues.                                 |
+| `v2`                   | Full schema 2 results or a partial report if cancelled during the first scenario. Both JSON and HTML are available.  |
 
 For a partial report, choose **Cancel assessment** while REL-001
 is running its first gate (steps 7–9 of the default run: both scenarios
@@ -321,11 +327,25 @@ its manual clock, including dropped connections and replay cursor tests.
 Для проверки ошибок перезапустите сервер с нужным вариантом, например
 `GATEPROOF_MOCK_CASE=baseline pnpm dev:mock`. При BASELINE_FAILED сценарии
 не запустятся. Сравните `queue` (очередь заполнена), `lost` (восстановление
-по ID), `logs` (последние 100 записей) и `expiry` (сессия на две секунды).
+по ID), `logs` (последние 100 записей) и `expiry` (по две секунды на настройку и хранение результата). В режиме `v2` доступны JSON и HTML.
 Для частичного отчёта в обычном запуске отмените оценку, пока в REL-001
 выполняется `vet`. При отмене на этапе FINALIZING оценка успеет завершиться.
 
 ## Report overview
+
+For both export options run `GATEPROOF_MOCK_CASE=v2 pnpm dev:mock`.
+Choose **Download HTML** and open the file with networking disabled.
+Verify that filters and evidence work and **Download JSON** recovers
+the entire original document. Legacy schema 1 supports only JSON.
+A saved file contains project data and remains accessible after cleanup.
+
+Запустите `GATEPROOF_MOCK_CASE=v2 pnpm dev:mock`. Нажмите **Скачать HTML**
+и откройте файл без сети. Фильтры и подробности работают локально,
+а **Скачать JSON** сохраняет полный отчёт. Для старой схемы 1 доступен
+только JSON. Поле **Доступен до** показывает время удаления результата
+в UTC. По умолчанию это 24 часа после завершения оценки. Перезапуск
+сервера, отзыв доступа или потеря cookie закроют доступ раньше. Сохранённые
+файлы содержат данные проекта и не удаляются вместе с отчётом на сервере.
 
 Complete the [mock walkthrough](#local-mock-api) and choose **Open report**
 when results are available. For a failed baseline without a report, inspect
@@ -337,7 +357,9 @@ the individual gates on the progress screen.
 The direct link is `#/assessment/:id/report`. Only the owning session can
 read the assessment. Opening this link reads the current session, then the
 snapshot, then the report if available. The ID grants no access by itself.
-The time shown is the fixed session deadline in UTC. Reload before expiry
+**Available until** gives the result deadline in UTC. Each result has
+its own fixed deadline, normally 24 hours after termination. Restart,
+revocation or cookie loss can end access earlier. Reload before expiry
 to read the latest snapshot. A pending view does not poll. Expiry or a
 401 clears the results. After restarting the mock server, reload to verify
 that the session is unavailable. Another tab ending the session is detected
@@ -465,9 +487,9 @@ Add the same message key to both dictionaries in
 from `useTranslation()`. Provide accessible names in both languages.
 The component tests check key parity and English fallback.
 
-## Standalone CLI viewer
+## Standalone report viewer
 
-`src/offline.tsx` renders the saved CLI report using the production report
+`src/offline.tsx` renders HTML exports from the CLI and Web using the same report
 components. It reads the embedded document and uses in-memory preferences.
 The local download saves the original JSON. Keep session checks and
 authorized downloads in the hosted route.
@@ -547,7 +569,7 @@ repository configuration with no scenario overrides. After policy denial,
 choose [**Load go vet example**](docs/policy-recovery.png). Review the
 replacement and validate again.
 The server still checks the command. Confirm native execution only for
-the reviewed revision. The test reloads the report and checks its JSON.
+the reviewed revision. The test reloads the report and checks both downloads.
 
 В Chromium и WebKit проверка ссылки на разрешённый репозиторий GitHub
 без указания ветки только читает проект. Для запуска укажите проверенный
@@ -569,9 +591,10 @@ The opt-in test is separate from standalone CI and the mock walkthrough.
 The live report check runs QLT-001 and QLT-002 with the same gate.
 It expects one blocked and one missed defect. The browser hides the
 second result with filters, opens the first finding, switches to Russian
-and downloads the entire JSON document after a fresh authorized read.
+and downloads JSON and HTML with a fresh authorized read for each.
 The public run checks revocation. A second loopback listener uses a
-60-second session for the private run, so the open report expires without
+five-second setup window and 60-second result retention for the private run.
+The open report expires without
 a reload. The CLI then reads the downloaded file offline. Compare the
 [desktop report](docs/live-report.png) and [mobile report](docs/live-report-mobile.png)
 with the screenshots in `test-results/live`.
