@@ -210,7 +210,7 @@ func TestCatalogNativeScan(t *testing.T) {
 		{"default", ".", "", 20, evaluator.VerdictUnknown},
 		{"extended", "services/api", "selection: {profile: extended}", 24, evaluator.VerdictUnknown},
 		{"sibling", "services/api", selection, 1, evaluator.VerdictNotApplicable},
-		{"unresolvable", "services/api", selection, 1, evaluator.VerdictError},
+		{"unresolvable", "services/api", selection, 0, evaluator.VerdictUnknown},
 		{"incompatible", "services/api", selection, 1, evaluator.VerdictInvalid},
 		{"collision", "services/api", selection, 1, evaluator.VerdictError},
 		{"shared", "services/api", selection, 1, evaluator.VerdictInvalid},
@@ -283,8 +283,10 @@ targets:
 				t.Fatalf("source files changed: %v", err)
 			}
 			if tt.count == 0 {
-				if result.State != domain.StateFailed || len(result.Baseline) != 0 {
-					t.Fatal("empty selection reached baseline")
+				// An empty selection stops before the baseline; an unresolvable
+				// local replacement fails dependency preparation before any gate.
+				if result.State != domain.StateFailed || len(result.Baseline) != 0 || len(result.Scenarios) != 0 {
+					t.Fatalf("state=%s err=%v baseline=%+v scenarios=%d, want a failure before any gate", result.State, result.Err, result.Baseline, len(result.Scenarios))
 				}
 				return
 			}

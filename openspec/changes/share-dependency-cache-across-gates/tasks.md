@@ -25,9 +25,9 @@
 
 ## 5. Composition wiring
 
-- [ ] 5.1 Write a failing app integration test behind the `integration` build tag: `RunNative` on a fixture whose gate prints the Go module cache, build cache and proxy settings records the injected cache locations and `off` in the baseline gate output, a scenario gate reports the same values, and the assessment completes with the offline proxy. Verify the test fails before task 5.2.
-- [ ] 5.2 Implement the wiring in `internal/app/native.go`: authorize `golang.DownloadArgs()` as an internal command next to the existing fixed vectors, and set the executor's gate environment from the Go tools after the cache containment checks. Verify with `go test -race ./internal/app/...` and `go test -tags integration ./internal/app/...`.
-- [ ] 5.3 Write security validation tests: a cache directory that overlaps the assessed source still fails the assessment before any command runs, and a gate definition that carries an environment key is rejected by configuration validation. Add the missing cases next to the existing containment and strict-parser tests. Verify with `go test ./internal/config/... ./internal/app/...`.
+- [x] 5.1 Write a failing app integration test behind the `integration` build tag: `RunNative` on a fixture whose gate prints the Go module cache, build cache and proxy settings records the injected cache locations and `off` in the baseline gate output, a scenario gate reports the same values, and the assessment completes with the offline proxy. Verify the test fails before task 5.2.
+- [x] 5.2 Implement the wiring in `internal/app/native.go`: authorize `golang.DownloadArgs()` as an internal command next to the existing fixed vectors, and set the executor's gate environment from the Go tools after the cache containment checks. Verify with `go test -race ./internal/app/...` and `go test -tags integration ./internal/app/...`.
+- [x] 5.3 Write security validation tests: a cache directory that overlaps the assessed source still fails the assessment before any command runs, and a gate definition that carries an environment key is rejected by configuration validation. Add the missing cases next to the existing containment and strict-parser tests. Verify with `go test ./internal/config/... ./internal/app/...`.
 
 ## 6. End-to-end verification
 

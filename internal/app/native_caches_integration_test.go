@@ -8,6 +8,7 @@ import (
 
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/engine"
+	"github.com/unstablehumans/gateproof/internal/execution/native"
 )
 
 // TestRunNativeInjectsGoCacheOverrides proves the NativeOptions cache and
@@ -54,5 +55,30 @@ func TestRunNativeResolvesHostGoCaches(t *testing.T) {
 	entries, err := os.ReadDir(build)
 	if err != nil || len(entries) == 0 {
 		t.Fatalf("caller-resolved build cache was not used: %v %v", entries, err)
+	}
+}
+
+// TestRunNativeGatesRunOfflineAgainstHostCaches proves gate commands run
+// against the injected host caches with dependency fetching disabled: a
+// gate printing the Go cache locations and proxy reports the injected
+// directories and "off", identically on the baseline and in a scenario.
+func TestRunNativeGatesRunOfflineAgainstHostCaches(t *testing.T) {
+	a, o, _ := fixtureApp(t)
+	o.Policy.Commands = append(o.Policy.Commands, native.Command{
+		Program: "go", Path: o.GoPath, Arguments: []string{"env", "GOMODCACHE", "GOCACHE", "GOPROXY"},
+	})
+	f := fixtureSource{doc: "version: 1\nlocale: en\ngates:\n" +
+		"  - {name: goenv, executable: go, args: ['env', 'GOMODCACHE', 'GOCACHE', 'GOPROXY'], adapter: controlled, timeout: 10s, findings: stdout, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}\n"}
+	result := a.RunNative(t.Context(), engine.Assessment{Project: &engine.Project{Locale: "en"}}, f, o, engine.Publisher{})
+	assertEmpty(t, o.Parent)
+	if result.State != domain.StateCompleted || len(result.Baseline) != 1 || len(result.Scenarios) != 1 || len(result.Scenarios[0].GateRuns) != 1 {
+		t.Fatalf("state = %s (err: %v), baseline %d, scenarios %d", result.State, result.Err, len(result.Baseline), len(result.Scenarios))
+	}
+	want := o.GoModCache + "\n" + o.GoBuildCache + "\noff\n"
+	if got := result.Baseline[0].Result.Stdout; got != want {
+		t.Errorf("baseline gate environment = %q, want %q", got, want)
+	}
+	if got := result.Scenarios[0].GateRuns[0].Result.Stdout; got != want {
+		t.Errorf("scenario gate environment = %q, want %q", got, want)
 	}
 }
