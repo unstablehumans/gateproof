@@ -17,6 +17,7 @@ test("Web CI is a read-only pull request check", () => {
       paths: [
         "api/**",
         "internal/report/testdata/saved/v2-*.json",
+        "internal/report/viewer.html",
         "web/**",
         ".github/workflows/web-ci.yml",
       ],
@@ -38,6 +39,7 @@ test("all product checks through Playwright are mandatory", () => {
     "pnpm check",
     "pnpm typecheck",
     "pnpm test",
+    "pnpm viewer:check",
     "pnpm build",
     "pnpm exec playwright install --with-deps --only-shell chromium",
     "pnpm test:e2e",

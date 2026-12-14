@@ -23,16 +23,24 @@ function save(key: string, value: string) {
   }
 }
 
-export function LanguageProvider({ children }: { children: ReactNode }) {
+export function LanguageProvider({
+  children,
+  locale,
+}: {
+  children: ReactNode;
+  locale?: Locale;
+}) {
   const [i18n] = useState(() =>
-    createTranslations(read(localeKey) === "ru" ? "ru" : "en"),
+    createTranslations(locale ?? (read(localeKey) === "ru" ? "ru" : "en")),
   );
   return <I18nextProvider i18n={i18n}>{children}</I18nextProvider>;
 }
 
-export function Preferences() {
+export function Preferences({ persist = true }: { persist?: boolean }) {
   const { t, i18n } = useTranslation();
-  const [dark, setDark] = useState(() => read(themeKey) !== "light");
+  const [dark, setDark] = useState(
+    () => !persist || read(themeKey) !== "light",
+  );
   const ThemeIcon = dark ? Sun : Moon;
 
   useLayoutEffect(() => {
@@ -42,7 +50,7 @@ export function Preferences() {
 
   function chooseLocale(locale: Locale) {
     void i18n.changeLanguage(locale);
-    save(localeKey, locale);
+    if (persist) save(localeKey, locale);
   }
 
   return (
@@ -68,7 +76,7 @@ export function Preferences() {
         aria-pressed={dark}
         onClick={() => {
           setDark(!dark);
-          save(themeKey, dark ? "light" : "dark");
+          if (persist) save(themeKey, dark ? "light" : "dark");
         }}
       >
         <ThemeIcon size={16} aria-hidden="true" />

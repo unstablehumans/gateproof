@@ -77,6 +77,7 @@ cli.catalog.rule: Rule
 cli.catalog.message: Message contains
 cli.catalog.guidance: Recommendations
 cli.flag.format: "Output format (terminal, json)"
+cli.scan.format: "Output format (terminal, json, html)"
 cli.flag.target: "Select one target by ID"
 cli.flag.timeout: "Assessment time ceiling (e.g. 10m)"
 cli.flag.min_prevention_rate: "Minimum Prevention Rate in percent (0–100)"

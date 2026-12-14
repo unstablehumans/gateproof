@@ -270,3 +270,68 @@ func TestScanNoSupportedTargets(t *testing.T) {
 		})
 	}
 }
+
+func TestScanHTML(t *testing.T) {
+	dir := t.TempDir()
+	writeConfig(t, filepath.Join(dir, "go.mod"), "module example.org/check\n\ngo 1.24\n")
+	const config = `version: 1
+locale: ru
+report: {format: json}
+selection: {profile: custom, include: {ids: [QLT-001]}}
+gates:
+  - {name: "</script><img>", executable: go, args: [version, private-marker], adapter: text, timeout: 10s, findings: stdout, success: {exit_codes: [42]}, blocking: {exit_codes: [1]}}
+`
+	path := filepath.Join(dir, ".gateproof.yaml")
+	writeConfig(t, path, config)
+	var out, diag strings.Builder
+	const minimum = "91.000000000000000001"
+	if code := execute([]string{"scan", dir, "--format=html", "--min-prevention-rate", minimum}, nil, &out, &diag); code != 3 {
+		t.Fatalf("exit %d: %s", code, diag.String())
+	}
+	doc := out.String()
+	if !strings.HasPrefix(doc, "<!doctype html>") || !strings.HasSuffix(doc, "</html>\n") || !strings.Contains(diag.String(), "прокси") ||
+		strings.Contains(doc, "прокси") || strings.Contains(doc, "private-marker") || strings.Contains(doc, "</script><img>") {
+		t.Fatalf("invalid document or streams, stderr = %q", diag.String())
+	}
+	saved, err := report.ReadFile(replayFile(t, []byte(htmlPayload(t, doc))))
+	if err != nil || saved.Selection.Format != "html" || saved.Selection.Locale != "ru" || saved.State.String() != "BASELINE_FAILED" || saved.Threshold == nil || saved.Threshold.Minimum.String() != minimum || saved.Baseline[0].Name != "</script><img>" {
+		t.Fatalf("HTML payload: %v, %+v", err, saved)
+	}
+	writeConfig(t, path, strings.Replace(config, "format: json", "format: html", 1))
+	out.Reset()
+	if code := execute([]string{"scan", dir}, nil, &out, io.Discard); code != 2 || out.Len() != 0 {
+		t.Fatalf("YAML html: exit %d, %d bytes", code, out.Len())
+	}
+}
+
+func htmlPayload(t *testing.T, doc string) string {
+	t.Helper()
+	_, rest, ok := strings.Cut(doc, `<script type="application/json" id="report">`)
+	data, _, end := strings.Cut(rest, "</script>")
+	if !ok || !end {
+		t.Fatal("missing report data block")
+	}
+	return data
+}
+
+func TestScanHTMLCancelledBeforeCapture(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	var out strings.Builder
+	err := executeScan(t, ctx, &out, io.Discard, "scan", t.TempDir(), "--format=html", "--locale=ru")
+	if code := exitCodeOf(t, err); code != 130 {
+		t.Fatalf("exit %d", code)
+	}
+	requireText(t, htmlPayload(t, out.String()), `"state":"CANCELLED"`, `"format":"html"`, `"locale":"ru"`)
+}
+
+func TestHTMLFormatHelp(t *testing.T) {
+	for _, locale := range []string{"en", "ru"} {
+		t.Run(locale, func(t *testing.T) {
+			requireText(t, runCLI(t, 0, "help", "scan", "--locale", locale), "terminal, json, html")
+			if strings.Contains(runCLI(t, 0, "help", "report", "--locale", locale), "html") {
+				t.Error("HTML offered for report")
+			}
+		})
+	}
+}

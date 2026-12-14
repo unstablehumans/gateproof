@@ -1,5 +1,5 @@
 // Package report builds the versioned assessment report shared by all
-// interfaces and renders it as terminal text or JSON. The model carries no
+// interfaces and renders it as terminal text, JSON or HTML. The model carries no
 // gate arguments: they never appear in any rendering.
 package report
 

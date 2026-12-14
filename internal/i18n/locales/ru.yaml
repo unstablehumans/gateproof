@@ -77,6 +77,7 @@ cli.catalog.rule: Правило
 cli.catalog.message: Фрагмент сообщения
 cli.catalog.guidance: Рекомендации
 cli.flag.format: "Формат вывода (terminal, json)"
+cli.scan.format: "Формат вывода (terminal, json, html)"
 cli.flag.target: "Выбрать одну цель по ID"
 cli.flag.timeout: "Максимальное время оценки (например, 10m)"
 cli.flag.min_prevention_rate: "Минимальная доля блокирования в процентах (0–100)"

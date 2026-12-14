@@ -81,7 +81,7 @@ func newScanCommand(translator *i18n.Translator) *cobra.Command {
 	f := scan.Flags()
 	f.StringVar(&flags.configFile, "config", "", "explicit configuration file")
 	f.StringVar(&flags.target, "target", "", "assess the target with this identifier")
-	f.StringVar(&flags.format, "format", "", "report format override (terminal, json)")
+	f.StringVar(&flags.format, "format", "", translator.Message(i18n.DefaultLocale, "cli.scan.format"))
 	f.DurationVar(&flags.timeout, "timeout", 0, "assessment time ceiling (caller limit)")
 	f.StringVar(&flags.minimum, "min-prevention-rate", "", "minimum prevention percent")
 	f.StringVar(&flags.ref, "ref", "", "Git ref")
@@ -109,7 +109,7 @@ func runScan(
 	}
 	locale := i18n.ResolveLocale(flags.locale, "")
 	invalid := func() error { return exitError{usageError(stderr, translator, locale)} }
-	if !slices.Contains(translator.Locales(), locale) || flags.timeout < 0 || !slices.Contains([]string{"", "terminal", "json"}, flags.format) || flags.minimum != "" && !report.ValidMinimum(flags.minimum) {
+	if !slices.Contains(translator.Locales(), locale) || flags.timeout < 0 || !slices.Contains([]string{"", "terminal", "json", "html"}, flags.format) || flags.minimum != "" && !report.ValidMinimum(flags.minimum) {
 		return invalid()
 	}
 	selection, err := flags.selection()

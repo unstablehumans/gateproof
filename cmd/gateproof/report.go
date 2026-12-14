@@ -41,6 +41,9 @@ func newReportCommand(t *i18n.Translator) *cobra.Command {
 }
 
 func renderReport(w io.Writer, r report.Report, t *i18n.Translator, locale, format string) error {
+	if format == "html" {
+		return report.WriteHTML(w, r)
+	}
 	if format == "json" {
 		return report.WriteJSON(w, r)
 	}

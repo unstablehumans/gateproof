@@ -423,11 +423,12 @@ func sanitizeLegacy(r *Report) {
 
 func validReport(r Report) bool {
 	sel := r.Selection
+	validFormat := slices.Contains([]string{"", "terminal", "json"}, sel.Format) || r.SchemaVersion == SchemaVersion && sel.Format == "html"
 	if safeError(r.Err, false) != r.Err || r.AssessmentID == "" || r.CatalogVersion == "" || r.EngineVersion == "" || !r.State.IsTerminal() || r.Duration < 0 ||
 		sel.Scenarios < 0 || sel.OutputBytes < 0 || sel.Timeout < 0 || !validMetrics(r.Metrics) ||
 		!slices.Contains([]string{"", "standard", "extended", "custom"}, sel.Profile) ||
 		!slices.Contains([]string{"", "ru", "en"}, sel.Locale) ||
-		!slices.Contains([]string{"", "terminal", "json"}, sel.Format) ||
+		!validFormat ||
 		r.Target.Language != "" && r.Target.Language.Validate() != nil || relative(r.Target.Path) != r.Target.Path {
 		return false
 	}

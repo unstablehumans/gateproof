@@ -9,6 +9,8 @@
     "check": "biome check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "viewer:refresh": "node scripts/viewer.mjs --write",
+    "viewer:check": "node scripts/viewer.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "test:e2e": "playwright test",

@@ -56,6 +56,7 @@ The CLI checks their resolved paths before use, including symlinks.
 /tmp/gateproof validate
 /tmp/gateproof scan --profile custom --include-id QLT-001
 /tmp/gateproof scan --format json > ../gateproof-report.json
+/tmp/gateproof scan --format html > ../gateproof-report.html
 /tmp/gateproof report ../gateproof-report.json --locale ru
 ```
 
@@ -77,6 +78,39 @@ Keep saved reports outside the assessed tree. Progress and the native
 warning go to stderr. JSON uses schema 2 with a 64 MiB limit. The viewer
 also reads schema 1. See [developer notes](docs/developer/architecture.md#scan-command)
 for selection rules, exit codes and report compatibility.
+
+### Offline HTML report
+
+Choose one format per scan. Use `--format html` to open the
+[interactive report](web/docs/cli-report.png) in a modern browser with
+JavaScript enabled. The single file works offline. Switch language or
+theme, filter scenarios and open [evidence](web/docs/cli-report-mobile.png).
+**Download JSON** saves the full report even with filters applied.
+Use `gateproof report` on that JSON. Older readers may reject the
+recorded `html` format. YAML v1 still accepts only `terminal` and `json`.
+
+Open only trusted HTML files. Both formats retain project and finding
+details without expiry. Keep them private. A failed write can leave a
+truncated file. Check the exit code and stderr before sharing it.
+
+### Автономный HTML-отчёт
+
+Выберите один формат на запуск. Из корня проверяемого проекта выполните
+`/tmp/gateproof scan --format html > ../gateproof-report.html` для HTML
+или `/tmp/gateproof scan --format json > ../gateproof-report.json` для JSON.
+Прогресс и предупреждения идут в stderr. Храните файлы вне проекта.
+
+Откройте HTML в современном браузере с включённым JavaScript. Сеть и
+сервер не нужны. Доступны обе темы, смена языка, фильтры и подробности
+сценариев. Кнопка **Скачать JSON** сохраняет полный отчёт независимо от
+фильтров. Его можно открыть командой `gateproof report`. Старые версии
+могут отклонить значение `html` в отчёте. В YAML v1 доступны только
+`terminal` и `json`.
+
+Открывайте HTML только из доверенных источников. Файлы обоих форматов
+содержат сведения о проекте и результатах без срока действия. Ограничьте
+доступ к ним. При ошибке записи файл может оказаться неполным. Проверьте
+код выхода и сообщения в stderr перед передачей отчёта.
 
 ## Trusted Web assessment
 

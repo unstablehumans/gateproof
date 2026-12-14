@@ -55,6 +55,14 @@ const en = {
   demoExplanation:
     "This fictional example shows how to read a report. No assessment ran.",
 
+  localReport: "Saved report",
+  minimumPrevention: "Minimum Prevention Rate",
+  thresholdYes: "Confirmed",
+  thresholdNo: "Unconfirmed",
+  threshold_state: "Assessment did not complete",
+  threshold_no_results: "No evaluated scenarios",
+  threshold_incomplete: "Incomplete results",
+  threshold_below: "Below the minimum",
   downloadJSON: "Download JSON",
   preparingDownload: "Preparing download…",
   downloadFailure: "Could not download the report. Try again.",
@@ -370,6 +378,14 @@ const ru: typeof en = {
   demoExplanation:
     "Вымышленный пример показывает, как читать отчёт. Оценка проекта не запускалась.",
 
+  localReport: "Сохранённый отчёт",
+  minimumPrevention: "Минимальная доля блокирования",
+  thresholdYes: "Подтверждено",
+  thresholdNo: "Не подтверждено",
+  threshold_state: "Оценка не завершена",
+  threshold_no_results: "Нет оценённых сценариев",
+  threshold_incomplete: "Неполные результаты",
+  threshold_below: "Ниже порога",
   downloadJSON: "Скачать JSON",
   preparingDownload: "Подготовка файла…",
   downloadFailure: "Не удалось скачать отчёт. Повторите попытку.",
