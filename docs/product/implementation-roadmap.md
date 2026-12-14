@@ -83,7 +83,7 @@ Start W07c after both W07b and `remove-web-ui-preview` are archived.
 
 - [x] W07a. `implement-web-project-setup` — Git URL, ref, resolved revision and single target selection.
 - [x] W07b. `implement-web-configuration-editor` — repository YAML, upload, template, editing and validation diagnostics.
-- [ ] W07c. `implement-web-scenario-selection` — catalog, profiles, categories, scenario selection and configuration review.
+- [x] W07c. `implement-web-scenario-selection` — catalog, profiles, categories, scenario selection and configuration review.
 
 #### Integration
 

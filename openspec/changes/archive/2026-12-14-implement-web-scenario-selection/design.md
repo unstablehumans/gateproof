@@ -2,13 +2,13 @@
 
 ## Context
 
-[W07a](../../specs/web-project-setup/spec.md) owns inspection and the
-session deadline. [W07b](../../specs/web-configuration-editor/spec.md)
+[W07a](../../../specs/web-project-setup/spec.md) owns inspection and the
+session deadline. [W07b](../../../specs/web-configuration-editor/spec.md)
 validates one source and reconciles target candidates. Today
-[useConfiguration](../../../web/src/setup/useConfiguration.ts) keeps
+[useConfiguration](../../../../web/src/setup/useConfiguration.ts) keeps
 the candidates and a status string and discards the rest of the response.
-The [v1 client](../../../web/src/shared/api/client.ts) already exposes
-`catalog()` and `validate(Setup)`. The [review contract](../../../api/README.md#reviewed-launch)
+The [v1 client](../../../../web/src/shared/api/client.ts) already exposes
+`catalog()` and `validate(Setup)`. The [review contract](../../../../api/README.md#reviewed-launch)
 allows discovery and binds a prospective ID to the exact reviewed input.
 
 ## Goals / Non-Goals
@@ -23,7 +23,7 @@ or another API. W08 owns acknowledgment and all execution interactions.
 
 ### D1. Load a catalog on demand
 
-In [Configuration](../../../web/src/setup/Configuration.tsx) expose
+In [Configuration](../../../../web/src/setup/Configuration.tsx) expose
 a scenario section after inspection, independent of validation and target
 choice. A labeled action reads the catalog once through `setupApi(signal)`.
 Avoid prefetch on inspection or validation. This keeps discovery usable
@@ -63,7 +63,7 @@ input is editable. Build that type at submission in a small pure helper
 in `web/src/setup/selectionDraft.ts`. Emit each selected value once per list
 in catalog order. Omit empty arrays and empty filter objects. A category
 and one of its members can both appear. Preserve overlaps between include
-and exclude. Explain [profile and filter semantics](../../../docs/developer/architecture.md#configuration-v1)
+and exclude. Explain [profile and filter semantics](../../../../docs/developer/architecture.md#configuration-v1)
 next to the controls. Avoid a local preview count or expansion into IDs.
 The service applies the profile, restricts it by the union of inclusions
 when supplied and subtracts exclusions. Only the response gives the
@@ -138,7 +138,7 @@ or error. Keep catalog feedback distinct from configuration diagnostics.
 | URL or ref edit, reinspection, departure, page hide or history restoration | Drop the entire inspected project including the catalog and any override. |
 | Current HTTP 401 or deadline | Clear the entire setup through W07a, including Git fields. No implicit session or retry. |
 
-Reuse [setup transport](../../../web/src/setup/useInspection.ts) for
+Reuse [setup transport](../../../../web/src/setup/useInspection.ts) for
 401 handling before body parsing. Ignore superseded failures, including
 late 401s. Reuse W07b safe diagnostics and explain `INVALID_SELECTION` in
 terms of the active source or override. Render supplied strings as text
@@ -151,8 +151,8 @@ repository YAML retrieval, command details or error excerpts.
 Use W02 panels, buttons, theme tokens, native labeled controls, visible
 focus, live feedback and linked errors. Keep the focused control stable
 through preference changes. Test wrapping, 4.5:1 text and 3:1 control
-and focus contrast. Follow the [Web checks](../../../web/README.md#verification)
-and [loopback walkthrough](../../../web/README.md#local-mock-api).
+and focus contrast. Follow the [Web checks](../../../../web/README.md#verification)
+and [loopback walkthrough](../../../../web/README.md#local-mock-api).
 Inspect actual screenshots and include representative evidence in the
 implementation PR. Keep all synthetic variations in tests and the existing
 mock environment. No Preview site or deployment.
