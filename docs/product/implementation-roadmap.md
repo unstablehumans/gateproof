@@ -119,7 +119,7 @@ Verify both changes against the real backend in a trusted environment.
 Mock results alone cannot satisfy the Web acceptance criteria in MVP
 §§16–19, 23 and 25.
 
-- [ ] 11. `implement-web-assessment` — integrate the SPA with the Go server, verify real assessments of public and approved private repositories, progress, cancellation, session recovery and cleanup.
+- [x] 11. `implement-web-assessment` — integrate the SPA with the Go server, verify real assessments of public and approved private repositories, progress, cancellation, session recovery and cleanup.
 - [ ] 12. `implement-web-reporting` — verify the shared report, evidence, JSON export, session-bound access and expiry end to end in both locales and themes.
 
 ## Milestones
