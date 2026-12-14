@@ -40,3 +40,56 @@ report.escape_rate: Доля утечек
 report.coverage_rate: Покрытие сценариями
 report.incomplete: Незавершенные
 cli.scan.short: Запустить оценку для локального проекта
+cli.error.usage: Неверная команда, аргументы или параметры. Для справки выполните gateproof --help.
+cli.error.host: Не удалось выполнить команду GateProof на этом компьютере.
+cli.error.output: Не удалось записать результат работы GateProof.
+cli.help.short: Справка по команде
+cli.help.usage: Использование
+cli.help.command: '[команда]'
+cli.help.options: '[параметры]'
+cli.help.commands: Команды
+cli.help.flags: Параметры
+cli.flag.locale: Язык сообщений (en, ru)
+cli.flag.help: Показать справку
+cli.flag.config: Явно указанный файл конфигурации
+cli.version.engine: Версия движка
+cli.version.catalog: Версия каталога
+cli.init.short: Вывести шаблон конфигурации YAML без команд
+cli.validate.short: Проверить файл конфигурации (по умолчанию .gateproof.yaml)
+cli.validate.success: Конфигурация корректна. Статическая проверка не оценивает готовность к запуску.
+cli.scenarios.short: Просмотреть встроенный каталог сценариев
+cli.list.short: Показать все встроенные сценарии
+cli.show.short: Показать сведения о сценарии, подтверждения и рекомендации
+cli.catalog.version: Версия
+cli.catalog.category: Категория
+cli.catalog.severity: Серьёзность
+cli.catalog.optional: Опциональный
+cli.catalog.description: Описание
+cli.catalog.no: нет
+cli.catalog.yes: да
+cli.catalog.implementation: Реализация
+cli.catalog.applicability: Применимость
+cli.catalog.unconditional: Дополнительные зависимости проекта не требуются
+cli.catalog.missing_otel_trace: Необходима прямая или косвенная зависимость от go.opentelemetry.io/otel/trace
+cli.catalog.evidence: Подтверждение дефекта
+cli.catalog.file: Файл
+cli.catalog.rule: Правило
+cli.catalog.message: Фрагмент сообщения
+cli.catalog.guidance: Рекомендации
+cli.flag.format: "Формат вывода (terminal, json)"
+cli.flag.target: "Выбрать одну цель по ID"
+cli.flag.timeout: "Максимальное время оценки (например, 10m)"
+cli.flag.min_prevention_rate: "Минимальная доля блокирования в процентах (0–100)"
+cli.flag.ref: "Ветка, тег или полный SHA коммита Git (по умолчанию HEAD)"
+cli.flag.trust_remote: "Разрешить нативный запуск доверенного проекта Git по HTTPS"
+cli.flag.profile: "Заменить выбор (standard, extended, custom)"
+cli.flag.include_category: "Включить категорию (можно повторять)"
+cli.flag.exclude_category: "Исключить категорию (можно повторять)"
+cli.flag.include_id: "Включить ID сценария (можно повторять)"
+cli.flag.exclude_id: "Исключить ID сценария (можно повторять)"
+scan.remote: "Для доверенного проекта укажите публичный HTTPS URL Git и флаг --trust-remote"
+scan.gate: "Не удалось найти программу проверки"
+scan.target: "Выберите одну поддерживаемую цель через --target. Доступные ID"
+scan.failed: "Оценка прервана или произошла ошибка выполнения"
+cli.report.short: "Показать сохранённый отчёт"
+report.invalid: "Не удалось прочитать отчёт. Нужен корректный файл JSON схемы 1 или 2 размером до 64 МиБ."

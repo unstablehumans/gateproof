@@ -40,3 +40,56 @@ report.escape_rate: Escape Rate
 report.coverage_rate: Scenario Coverage
 report.incomplete: Incomplete
 cli.scan.short: Run an assessment against a local project
+cli.error.usage: Invalid command, arguments or options. Run gateproof --help for usage.
+cli.error.host: GateProof could not complete the command on this host.
+cli.error.output: GateProof could not write the output.
+cli.help.short: Show help for a command
+cli.help.usage: Usage
+cli.help.command: '[command]'
+cli.help.options: '[options]'
+cli.help.commands: Commands
+cli.help.flags: Options
+cli.flag.locale: Message language (en, ru)
+cli.flag.help: Show help
+cli.flag.config: Explicit configuration file
+cli.version.engine: engine version
+cli.version.catalog: catalog version
+cli.init.short: Print the command-free YAML configuration template
+cli.validate.short: Check the configuration file (default .gateproof.yaml)
+cli.validate.success: Configuration is valid. Static validation does not check assessment readiness.
+cli.scenarios.short: Browse the built-in scenario catalog
+cli.list.short: List all built-in scenarios
+cli.show.short: Show scenario details, evidence and recommendations
+cli.catalog.version: Version
+cli.catalog.category: Category
+cli.catalog.severity: Severity
+cli.catalog.optional: Optional
+cli.catalog.description: Description
+cli.catalog.no: 'no'
+cli.catalog.yes: 'yes'
+cli.catalog.implementation: Implementation
+cli.catalog.applicability: Applicability
+cli.catalog.unconditional: No additional project dependencies required
+cli.catalog.missing_otel_trace: Requires a direct or indirect dependency on go.opentelemetry.io/otel/trace
+cli.catalog.evidence: Expected Evidence
+cli.catalog.file: File
+cli.catalog.rule: Rule
+cli.catalog.message: Message contains
+cli.catalog.guidance: Recommendations
+cli.flag.format: "Output format (terminal, json)"
+cli.flag.target: "Select one target by ID"
+cli.flag.timeout: "Assessment time ceiling (e.g. 10m)"
+cli.flag.min_prevention_rate: "Minimum Prevention Rate in percent (0–100)"
+cli.flag.ref: "Git branch, tag or full commit SHA (default HEAD)"
+cli.flag.trust_remote: "Allow native execution of a reviewed HTTPS Git project"
+cli.flag.profile: "Replace selection (standard, extended, custom)"
+cli.flag.include_category: "Include category (repeatable)"
+cli.flag.exclude_category: "Exclude category (repeatable)"
+cli.flag.include_id: "Include scenario ID (repeatable)"
+cli.flag.exclude_id: "Exclude scenario ID (repeatable)"
+scan.remote: "Expected a public HTTPS Git URL and explicit --trust-remote for a trusted project"
+scan.gate: "Cannot resolve gate executable"
+scan.target: "Select one supported target with --target. Eligible IDs"
+scan.failed: "Assessment interrupted or execution failed"
+cli.report.short: "Display a saved assessment report"
+report.invalid: "Cannot read this report. Expected a valid schema 1 or 2 JSON file up to 64 MiB."

@@ -3,18 +3,89 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"strings"
+
+	"github.com/unstablehumans/gateproof/internal/i18n"
 )
 
 func main() {
-	if err := newRootCommand().Execute(); err != nil {
-		var exit exitError
-		if errors.As(err, &exit) {
-			os.Exit(exit.code)
-		}
-		// Host and internal failures are execution errors (§14 exit 4);
-		// exit 1 is reserved for an unconfirmed threshold.
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(4)
+	os.Exit(execute(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+}
+
+// Cobra help and progress callbacks cannot return write failures.
+type checkedWriter struct {
+	writer io.Writer
+	err    error
+}
+
+func (w *checkedWriter) Write(data []byte) (int, error) {
+	if w.err != nil {
+		return 0, w.err
 	}
+	n, err := w.writer.Write(data)
+	if n < len(data) && err == nil {
+		err = io.ErrShortWrite
+	}
+	w.err = err
+	return n, err
+}
+
+func execute(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	translator, err := i18n.NewEmbedded()
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "GateProof: unavailable locale bundles")
+		return 4
+	}
+	out, diag := &checkedWriter{writer: stdout}, &checkedWriter{writer: stderr}
+	cli := buildCLI(translator)
+	cli.SetArgs(append([]string{}, args...)) // nil would make Cobra read os.Args
+	cli.SetIn(stdin)
+	cli.SetOut(out)
+	cli.SetErr(diag)
+	err = cli.Execute()
+	var exit exitError
+	switch {
+	case diag.err != nil:
+		return 4
+	case out.err != nil:
+		_, _ = fmt.Fprintln(diag, translator.Message(cli.locale, "cli.error.output"))
+		return 4
+	case cli.invalidHelpLocale:
+		return usageError(diag, translator, "")
+	case err == nil:
+		return 0
+	case errors.As(err, &exit):
+		return exit.code
+	case !cli.started:
+		return usageError(diag, translator, usageLocale(args))
+	default:
+		_, _ = fmt.Fprintln(diag, translator.Message(cli.locale, "cli.error.host"))
+		return 4
+	}
+}
+
+// Cobra can reject a command or flag before parsing --locale. Inspect only
+// the locale for diagnostics and leave all command decisions to Cobra.
+func usageLocale(args []string) string {
+	var locale string
+	for i, arg := range args {
+		if arg == "--" {
+			break
+		}
+		if arg == "--locale" && i+1 < len(args) {
+			locale = args[i+1]
+		} else if value, ok := strings.CutPrefix(arg, "--locale="); ok {
+			locale = value
+		}
+	}
+	return locale
+}
+
+func usageError(w io.Writer, translator *i18n.Translator, locale string) int {
+	if _, err := fmt.Fprintln(w, translator.Message(locale, "cli.error.usage")); err != nil {
+		return 4
+	}
+	return 2
 }
