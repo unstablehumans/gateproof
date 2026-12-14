@@ -3,15 +3,18 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
 } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../app/App";
 import type { Wire } from "../shared/api/validate";
+import { useConfiguration } from "./useConfiguration";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.useRealTimers();
   history.replaceState(null, "", "/");
   localStorage.clear();
@@ -244,3 +247,320 @@ test("custom requires an inclusion and allows correction after service rejection
   expect(screen.getByText("Configuration validated.")).toBeTruthy();
   expect(calls).toHaveLength(7);
 });
+const summary = () =>
+  screen.queryByRole("region", { name: "Effective settings" });
+const reload = /Reload catalog/;
+test("inherited review preserves service settings, order and units without exposing the binding", async () => {
+  const { calls, send } = await open();
+  chooseTarget();
+  await send(validate, {
+    ...review,
+    gate_names: ["<img src='/probe'>", "unit"],
+    selection: {
+      profile: "extended",
+      include: { categories: ["REL"] },
+      exclude: { ids: ["REL-001"] },
+    },
+    scenario_ids: ["OPT-001", "REL-002"],
+  });
+  const text = summary()?.textContent;
+  for (const part of [
+    revision,
+    "Repository file",
+    "api",
+    "go",
+    "services/api",
+    "catalog-7",
+    "extended",
+    "REL",
+    "REL-001",
+    "<img src='/probe'>",
+    "unit",
+    "10.5 s",
+    "10500000000 ns",
+    "4096 bytes",
+  ])
+    expect(text).toContain(part);
+  expect(text).toMatch(/Scenarios.*2.*OPT-001.*REL-002/);
+  expect(document.querySelector("img")).toBeNull();
+  expect(document.body.innerHTML).not.toContain(review.assessment_id);
+  expect(calls).toHaveLength(4);
+  expect(
+    JSON.stringify([
+      location.href,
+      history.state,
+      localStorage,
+      sessionStorage,
+    ]),
+  ).not.toContain("OPT-001");
+});
+test("discovery cannot confirm a target even with a prospective id", async () => {
+  const { send } = await open();
+  await send(validate, review);
+  expect(summary()?.textContent).toContain("Choose a target");
+  chooseTarget();
+  expect(summary()).toBeNull();
+  await send(validate, { ...review, target_id: "other" });
+  expect(summary()).toBeNull();
+  expect(screen.getByText(/Target mismatch/)).toBeTruthy();
+});
+test.each([
+  { gate_names: [] },
+  { scenario_ids: [] },
+  { assessment_id: undefined },
+])("incomplete setup %j retains effective settings", async (fields) => {
+  const { send } = await open();
+  chooseTarget();
+  await send(validate, { ...review, ...fields });
+  expect(summary()?.textContent).toContain("Review incomplete");
+  expect(summary()?.textContent).toContain("4096 bytes");
+});
+test.each([
+  { gate_names: ["same", "same"] },
+  { scenario_ids: ["REL-001", "REL-001"] },
+  { selection: { profile: "extended" } },
+  { selection: { profile: "standard", exclude: { categories: ["REL"] } } },
+])(
+  "inconsistent validation %j cannot leave a previous result visible",
+  async (fields) => {
+    const { send } = await open();
+    await send(load, catalog);
+    select("standard");
+    chooseTarget();
+    await send(validate, review);
+    expect(summary()).toBeTruthy();
+    await send(validate, { ...review, ...fields });
+    expect(summary()).toBeNull();
+    expect(screen.getByText(/Could not validate/)).toBeTruthy();
+    expect(profile("standard").checked).toBe(true);
+  },
+);
+test("equivalent filter sets can be reordered without recomputing the effective IDs", async () => {
+  const { send } = await open();
+  await send(load, catalog);
+  select("custom");
+  toggle(include);
+  toggle("Include scenario REL-001");
+  await send(validate, {
+    ...review,
+    selection: {
+      profile: "custom",
+      include: { ids: ["OPT-001", "REL-001"], categories: [] },
+      exclude: {},
+    },
+  });
+  expect(summary()?.textContent).toContain("REL-001");
+});
+for (const first of ["catalog", "review"])
+  test.each([
+    { catalog_version: "other" },
+    { selection: { profile: "extended" } },
+    { selection: { profile: "standard", include: { ids: ["unknown"] } } },
+    {
+      selection: { profile: "standard", exclude: { categories: ["unknown"] } },
+    },
+    { scenario_ids: ["unknown"] },
+  ])(`conflict when ${first} arrives first %j`, async (fields) => {
+    const { send } = await open();
+    const limited = { ...catalog, profiles: ["standard"] };
+    if (first === "catalog") await send(load, limited);
+    await send(validate, { ...review, ...fields });
+    if (first === "review") await send(load, limited);
+    expect(summary()).toBeNull();
+    expect(screen.getByText(/Catalog mismatch/)).toBeTruthy();
+    await send(reload, catalog);
+    expect(summary()).toBeNull();
+    await send(validate, review);
+    expect(summary()).toBeTruthy();
+  });
+test.each(["reload", "reset"])(
+  "conflict blocks obsolete overrides through failed reload until explicit %s",
+  async (action) => {
+    const { calls, send } = await open();
+    await send(load, catalog);
+    select("standard");
+    await send(validate, { ...review, catalog_version: "later" });
+    await send(/Reload catalog and clear/, service());
+    click(validate);
+    expect(calls).toHaveLength(6);
+    if (action === "reload") await send(reload, catalog);
+    else click("Use configuration");
+    await send(validate, review);
+    expect(await calls.at(-1)?.json()).not.toHaveProperty("selection");
+    expect(summary()).toBeTruthy();
+  },
+);
+test("changes cancel older requests without disturbing current results", async () => {
+  const { replies, send, calls } = await open();
+  const read = deferred();
+  replies.push(read.promise);
+  click(load);
+  chooseTarget();
+  await send(load, catalog);
+  await act(async () => read.resolve(new Response(null, { status: 401 })));
+  select("standard");
+  await send(validate, review);
+  expect(summary()).toBeTruthy();
+  const pending = deferred();
+  replies.push(pending.promise);
+  click(validate);
+  expect(summary()).toBeNull();
+  toggle(include);
+  toggle(include);
+  await send(validate, review);
+  await act(async () => pending.resolve(new Response(null, { status: 401 })));
+  expect(summary()).toBeTruthy();
+  expect(calls[3]?.signal.aborted).toBe(true);
+  select("extended");
+  expect(summary()).toBeNull();
+});
+test("catalog access loss clears a reviewed project before reading a stalled body", async () => {
+  const { send, source, calls } = await open();
+  chooseTarget();
+  await send(validate, review);
+  expect(summary()).toBeTruthy();
+  const cancel = vi.fn();
+  await send(
+    load,
+    new Response(new ReadableStream({ cancel }), { status: 401 }),
+  );
+  expect(source.value).toBe("");
+  expect(summary()).toBeNull();
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(calls).toHaveLength(5);
+});
+test("a hidden tab discards selection and review at the original session deadline", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const { send, source } = await open();
+  await send(load, catalog);
+  chooseTarget();
+  select("standard");
+  await send(validate, review);
+  expect(summary()).toBeTruthy();
+  vi.setSystemTime(Date.now() + 61000);
+  fireEvent(document, new Event("visibilitychange"));
+  expect(source.value).toBe("");
+  expect(summary()).toBeNull();
+  expect(screen.queryByText("OPT-001")).toBeNull();
+});
+test("editing filters cancels pending template replacement and invalidates the effective settings", async () => {
+  const { send, replies } = await open();
+  await send(load, catalog);
+  click("Use my YAML");
+  const yaml = screen.getByLabelText<HTMLTextAreaElement>("YAML document");
+  fireEvent.change(yaml, { target: { value: "version: 1" } });
+  select("standard");
+  await send(validate, review);
+  expect(summary()).toBeTruthy();
+  const held = deferred();
+  vi.spyOn(window, "confirm").mockReturnValueOnce(true);
+  replies.push(held.promise);
+  click("Load template");
+  toggle(include);
+  await act(async () => held.resolve({ yaml: "version: 2" }));
+  expect(yaml.value).toBe("version: 1");
+  expect(summary()).toBeNull();
+});
+test("only a confirmed, complete review binds the original setup, version and private id", async () => {
+  const replies: unknown[] = [
+    review,
+    { ...review, gate_names: [] },
+    catalog,
+    review,
+  ];
+  vi.stubGlobal("fetch", async () => Response.json(replies.shift()));
+  const { result } = renderHook(() =>
+    useConfiguration({
+      url,
+      project: {
+        active: () => true,
+        languages: ["go"],
+        inspection: {
+          revision,
+          targets: [target],
+          has_repository_config: true,
+        },
+      },
+      expire: vi.fn(),
+      stale: vi.fn(),
+    }),
+  );
+  const validateNow = () => act(async () => result.current.run("validate"));
+  await validateNow();
+  expect(result.current.review?.binding).toBeUndefined();
+  expect(JSON.stringify(result.current)).not.toContain(review.assessment_id);
+  act(() => result.current.choose(target));
+  await validateNow();
+  expect(result.current.review?.binding).toBeUndefined();
+  await act(async () => result.current.run("catalog"));
+  act(() => result.current.edit({ profile: "standard" }));
+  act(() => result.current.change(true, "version: 1\r\n"));
+  await validateNow();
+  expect(result.current.review?.binding).toEqual({
+    setup: {
+      url,
+      revision,
+      config: { source: "explicit", yaml: "version: 1\r\n" },
+      target_id: "api",
+      selection: { profile: "standard" },
+    },
+    assessment_id: review.assessment_id,
+    catalog_version: "catalog-7",
+  });
+  act(() => result.current.change(true, "version: 1\n"));
+  expect(result.current.review).toBeUndefined();
+});
+test("the largest v1 limit retains every digit in seconds", async () => {
+  const { send } = await open();
+  await send(validate, {
+    ...review,
+    limits: { ...limits, timeout_ns: Number.MAX_SAFE_INTEGER },
+  });
+  expect(summary()?.textContent).toContain("9,007,199.254740991 s");
+});
+test("a keyboard reset after conflict restores focus and clears obsolete feedback", async () => {
+  const { send } = await open();
+  await send(load, catalog);
+  select("standard");
+  await send(validate, { ...review, catalog_version: "later" });
+  button("Use configuration").focus();
+  click("Use configuration");
+  expect(document.activeElement).toBe(button(validate));
+  await send(validate, review);
+  expect(summary()).toBeTruthy();
+  expect(screen.queryByText(/Catalog mismatch/)).toBeNull();
+});
+test.each(["stale", "ref", "reinspect", "pagehide", "back"])(
+  "discard a reviewed selection on %s",
+  async (mode) => {
+    const { send, replies, source } = await open();
+    await send(load, catalog);
+    chooseTarget();
+    select("standard");
+    await send(validate, review);
+    expect(summary()).toBeTruthy();
+    if (mode === "stale") {
+      await send(
+        validate,
+        Response.json({ code: "STALE_SETUP" }, { status: 409 }),
+      );
+      expect(source.value).toBe(url);
+    } else if (mode === "ref")
+      fireEvent.change(screen.getByRole("textbox", { name: /Git ref/ }), {
+        target: { value: "another" },
+      });
+    else if (mode === "reinspect") {
+      replies.push(
+        { languages: ["go"], adapters: [], limits },
+        { revision, has_repository_config: true, targets: [target] },
+      );
+      await send("Inspect project");
+    } else
+      fireEvent(
+        window,
+        mode === "back" ? new PopStateEvent("popstate") : new Event("pagehide"),
+      );
+    expect(summary()).toBeNull();
+    expect(screen.queryByText("OPT-001")).toBeNull();
+  },
+);

@@ -156,6 +156,33 @@ sample repository selects both scenarios.
 чтобы сбросить фильтры. После проверки примера из репозитория в списке
 будут оба сценария.
 
+### Review effective settings
+
+Choose `worker` with the repository file and validate. Compare the
+[selection](docs/selection.png) and [effective settings](docs/review.png).
+Only the service determines the selected IDs, gate names and limits.
+Changing a filter, target or document clears the review. If the catalog
+changes, reload it explicitly, choose the filters again and revalidate.
+
+Clear the target, upload [the exact file](mock/explicit.yaml) and validate.
+Discovery lists `api` without choosing it. Select it and validate again.
+Expect `vet`, `unit`, 10.5 seconds and 4096 bytes per gate. Load the
+template, confirm and validate to see an incomplete review with no gates.
+Validation never starts an assessment.
+
+Выберите `worker` и проверьте файл репозитория. Сравните
+[выбор сценариев](docs/selection-mobile.png) и
+[итоговые настройки](docs/review-mobile.png). Сервер определяет набор
+сценариев, проверки и лимиты. При изменении фильтров, объекта или YAML
+сводка исчезнет. Если версия каталога изменилась, обновите его, заново
+задайте фильтры и повторите проверку.
+
+Снимите выбор объекта, загрузите [пример файла](mock/explicit.yaml)
+и проверьте его. Выберите найденный объект `api` и повторите проверку.
+В сводке появятся `vet`, `unit`, лимит 10,5 секунды на оценку и 4096 байт
+на вывод каждой проверки. Загрузите шаблон, подтвердите замену и проверьте
+его. В нём нет проверок. Оценка не запускается.
+
 ## Web contract
 
 Edit [the OpenAPI contract](../api/openapi.yaml) and its synthetic examples

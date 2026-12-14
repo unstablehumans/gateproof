@@ -157,6 +157,25 @@ const en = {
   selectionRejected:
     "Adjust the filters or choose a different profile and validate again.",
   overrideActive: "Selection override",
+  reviewTitle: "Effective settings",
+  reviewDiscovery:
+    "Choose a target and validate again to confirm these settings.",
+  reviewIncomplete:
+    "Review incomplete. Check your configuration and selection, then validate again.",
+  reviewConfirmed: "Target confirmed",
+  reviewExplicit: "Explicit YAML",
+  reviewTimeout: "Assessment timeout",
+  reviewOutput: "Output per gate",
+  reviewGates: "Gates",
+  reviewNoGates: "No gates",
+  reviewEmpty: "No scenarios",
+  reviewNone: "None",
+  reviewBytes: "bytes",
+  reviewSeconds: "s",
+  reviewNs: "ns",
+  catalogConflict: "Catalog mismatch. Reload the catalog and validate again.",
+  reloadCatalog: "Reload catalog",
+  reloadReset: "Reload catalog and clear selection",
   setupOpen: "Set up project",
   setupTitle: "Git repository",
   setupHint:
@@ -399,6 +418,26 @@ const ru: typeof en = {
   selectionMissing: "Для custom включите хотя бы одну категорию или сценарий.",
   selectionRejected: "Измените фильтры или профиль и повторите проверку.",
   overrideActive: "Выбор вместо настроек файла",
+  reviewTitle: "Итоговые настройки",
+  reviewDiscovery:
+    "Выберите объект оценки и повторите проверку, чтобы подтвердить настройки.",
+  reviewIncomplete:
+    "Проверка неполная. Уточните конфигурацию и выбор сценариев и повторите проверку.",
+  reviewConfirmed: "Объект подтверждён",
+  reviewExplicit: "Свой YAML",
+  reviewTimeout: "Лимит времени оценки",
+  reviewOutput: "Лимит вывода на проверку",
+  reviewGates: "Проверки",
+  reviewNoGates: "Нет проверок",
+  reviewEmpty: "Нет сценариев",
+  reviewNone: "Нет",
+  reviewBytes: "байт",
+  reviewSeconds: "с",
+  reviewNs: "нс",
+  catalogConflict:
+    "Каталог не совпадает с результатом проверки. Обновите каталог и повторите проверку.",
+  reloadCatalog: "Обновить каталог",
+  reloadReset: "Обновить каталог и сбросить выбор",
   setupOpen: "Настроить проект",
   setupTitle: "Git-репозиторий",
   setupHint:
