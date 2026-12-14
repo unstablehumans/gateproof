@@ -3,5 +3,17 @@
   "docs": "Документация",
   "outline": "На этой странице",
   "dark": "Тёмная тема",
-  "switchLanguage": "Читать по-английски"
+  "switchLanguage": "Читать по-английски",
+  "guides": "Руководства",
+  "openGuides": "Открыть руководства",
+  "closeGuides": "Закрыть руководства",
+  "startGroup": "С чего начать",
+  "overview": "Обзор",
+  "quickStart": "Быстрый старт",
+  "workflowGroup": "Работа с проектом",
+  "assessment": "Запустить оценку",
+  "gateRecipes": "Подключить проверку",
+  "referenceGroup": "Справочник",
+  "cli": "Команды CLI",
+  "configuration": "Конфигурация"
 }

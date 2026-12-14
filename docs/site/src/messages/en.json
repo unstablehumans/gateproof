@@ -3,5 +3,17 @@
   "docs": "Documentation",
   "outline": "On this page",
   "dark": "Dark theme",
-  "switchLanguage": "Read in Russian"
+  "switchLanguage": "Read in Russian",
+  "guides": "Guides",
+  "openGuides": "Open guides",
+  "closeGuides": "Close guides",
+  "startGroup": "Get started",
+  "overview": "Overview",
+  "quickStart": "Quick start",
+  "workflowGroup": "Workflows",
+  "assessment": "Run an assessment",
+  "gateRecipes": "Connect a gate",
+  "referenceGroup": "Reference",
+  "cli": "CLI commands",
+  "configuration": "Configuration"
 }
