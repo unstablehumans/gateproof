@@ -79,15 +79,19 @@ or evidence availability.
 
 ### Requirement: Download the full authorized report
 
-The report SHALL offer JSON download only for a validated report before
-its fixed session deadline. Each explicit download SHALL require a fresh
-authorized report read. The saved JSON SHALL equal the displayed report
+The report SHALL offer JSON for validated reports and standalone HTML
+alongside it for schema 2, only before the result deadline. Each explicit download SHALL require a fresh
+authorized report read. The saved or embedded JSON SHALL equal the displayed report
 as a complete document, irrespective of filtering, open details, theme
 or UI language. A snapshot alone SHALL NOT be downloadable.
 
+#### Scenario: Legacy report
+- **WHEN** a validated schema 1 report is open
+- **THEN** JSON remains available and the viewer offers no incompatible HTML action
+
 #### Scenario: Save while filtered
-- **WHEN** a reviewer filters to one of two scenarios, switches to Russian and requests JSON
-- **THEN** the file parses to the same versioned report with both scenarios, original order, both languages, baseline, settings, evidence, recommendations and unchanged metrics
+- **WHEN** a reviewer filters to one of two scenarios, switches to Russian and requests either format
+- **THEN** the standalone or embedded JSON parses to the same versioned report with both scenarios, original order, both languages, baseline, settings, evidence, recommendations and unchanged metrics
 - **AND** the file contains no UI state, session credentials, gate arguments or raw command output
 
 #### Scenario: Retained document
@@ -96,12 +100,12 @@ or UI language. A snapshot alone SHALL NOT be downloadable.
 - **AND** a pending, unavailable, invalid, missing or expired report offers no download
 
 #### Scenario: Concurrent activation
-- **WHEN** the action is activated again while its read is pending
+- **WHEN** a second download in either format is requested during a pending read
 - **THEN** the reviewer receives progress feedback and at most one read and one file result from the pending action
 
 ### Requirement: Fail safely on access loss or a changed report
 
-The view SHALL prevent download on access loss, expiry, departure, an
+The view SHALL prevent both downloads on access loss, expiry, departure, an
 invalid or changed response or any failure. It SHALL discard protected
 data on known access loss, expiry or departure. It SHALL NOT save a cached
 copy on failure, start a new session or deliver late results.
@@ -111,7 +115,7 @@ precedence over response format and body validation errors.
 #### Scenario: Revoked or foreign access
 - **WHEN** the current download returns 401 or 404, including with malformed JSON, an unexpected Content-Type or an invalid error structure
 - **THEN** no file is offered and the overview, analysis, details and download action disappear
-- **AND** 401 shows the localized session message and 404 gives the same missing message for foreign and unknown assessments
+- **AND** 401 shows localized guidance about lost access without session terminology and 404 gives the same missing message for foreign and unknown assessments
 - **AND** neither result offers a retry against the old document
 
 #### Scenario: Interrupted request
@@ -151,12 +155,13 @@ URLs apart from the existing assessment ID.
 ### Requirement: Live report acceptance
 
 The production browser flow SHALL provide session-bound analysis and
-full JSON export of real assessments compatible with offline CLI reading.
+full JSON and offline HTML export of real assessments. The original and
+embedded JSON SHALL remain compatible with offline CLI reading.
 
 #### Scenario: Inspect and download
 - **WHEN** the owner opens and reloads a real report, filters results and inspects a scenario
 - **THEN** assessment identity, baseline, metrics, category, matrix verdict, evidence attribution and localized recommendation agree with the shared document
-- **AND** a fresh authorized download preserves the entire report independent of filters or locale and the CLI reads it after the session ends
+- **AND** each fresh authorized download preserves the entire report independent of filters or locale and the CLI reads the JSON after the session ends
 
 #### Scenario: Access boundaries
 - **WHEN** another session opens the same URL or the owner session expires or ends
@@ -166,3 +171,24 @@ full JSON export of real assessments compatible with offline CLI reading.
 #### Scenario: Live bilingual accessibility
 - **WHEN** a reviewer inspects the real report in EN and RU, both themes, mobile and desktop
 - **THEN** report controls, evidence, technical values, focus and contrast remain usable with keyboard navigation
+
+### Requirement: Portable Web report
+
+The owner SHALL be able to save an authorized schema 2 report as one
+self-contained HTML file with the existing offline viewer, filters,
+evidence, both languages and themes and full JSON recovery. The UI
+SHALL explain that saved files outlive online access. Report data SHALL
+remain inert and SHALL NOT supply code, links or remote resources.
+
+#### Scenario: Save and reopen
+- **WHEN** an owner downloads a filtered partial report as HTML and opens the file offline after server cleanup
+- **THEN** the file shows the full report with its original facts, locale and format metadata, without session UI, online actions or external requests
+- **AND** JSON extracted offline matches the authorized public document regardless of view preferences
+
+#### Scenario: Hostile values
+- **WHEN** report text includes script end tags, template markers, substitution tokens, markup, Unicode or URLs
+- **THEN** the file displays literal text without introducing code, links, requests, credentials, sensitive logs or storage
+
+#### Scenario: No authorized document
+- **WHEN** a demo is open or the fresh report read fails, changes or loses access during export
+- **THEN** no HTML file or cached fallback is delivered

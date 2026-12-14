@@ -118,7 +118,7 @@ acknowledged launch of that confirmed review.
 ### Requirement: Keep the review current and private
 
 The UI SHALL bind catalog, selection, review and pending work to the
-current inspection and fixed session deadline. It SHALL discard obsolete
+current inspection and its own setup deadline. It SHALL discard obsolete
 feedback and prevent superseded completions from affecting current
 state. It SHALL keep setup data in memory only, outside URLs, history
 state, storage, logs and telemetry.
@@ -138,8 +138,8 @@ state, storage, logs and telemetry.
 - **THEN** the prior catalog, choices and review are discarded and no late operation restores them
 
 #### Scenario: Lose access
-- **WHEN** the original deadline passes or a current catalog or validation call receives HTTP 401 even with an unreadable body
-- **THEN** the whole setup including Git inputs, document, catalog and review is cleared with localized guidance
+- **WHEN** the current setup deadline passes or a current catalog or validation call receives HTTP 401 even with an unreadable body
+- **THEN** the whole setup including Git inputs, document, catalog and review is cleared with localized guidance to inspect again without session terminology
 - **AND** there is no automatic bootstrap, replay or retry
 
 #### Scenario: Untrusted content

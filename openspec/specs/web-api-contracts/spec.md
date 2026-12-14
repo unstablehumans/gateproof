@@ -35,7 +35,7 @@ SHALL stay out of URLs and application storage.
 
 #### Scenario: Refresh in the same session
 - **WHEN** the current session is read again before expiry
-- **THEN** its expiry remains unchanged and an owned assessment can be recovered by ID
+- **THEN** no deadline is extended and an owned assessment can be recovered by ID
 - **AND** reading session status never creates a new session
 
 #### Scenario: Access ends
@@ -44,12 +44,26 @@ SHALL stay out of URLs and application storage.
 - **AND** it specifies cancellation of outstanding work and cleanup of temporary data
 
 #### Scenario: Foreign assessment
-- **WHEN** a valid session requests another session's assessment by ID
+- **WHEN** a valid session requests an expired or foreign assessment by ID
 - **THEN** every assessment-specific operation specifies the same 404 response as for an unknown ID
 
 #### Scenario: Cross-origin mutation
 - **WHEN** a launch or session change lacks the required origin or request header
 - **THEN** the contract specifies rejection before any side effect
+
+#### Scenario: Automatic ownership for explicit inspection
+- **WHEN** POST /session creates or resumes the owner before inspection
+- **THEN** it returns 201 or 200 respectively with a fresh setup_expires_at UTC timestamp and preserves all existing result deadlines
+- **AND** GET /session reports that setup timestamp even if it has passed while the owner has work or results
+
+#### Scenario: Setup ends while results remain
+- **WHEN** a live owner requests capabilities, catalog, inspection, template or validation after its setup cutoff
+- **THEN** the service returns 409 STALE_SETUP without renewal and earlier results remain accessible
+- **AND** a delayed setup response cannot issue a binding past the original request cutoff even after renewal in another tab
+
+#### Scenario: Expired review
+- **WHEN** another inspection renews setup after a prospective ID reaches its own cutoff
+- **THEN** the old unused ID cannot authorize a launch and a retained accepted ID remains recoverable
 
 ### Requirement: Project and configuration review
 
@@ -88,7 +102,7 @@ The contract SHALL define asynchronous creation after native execution
 acknowledgment, status and cancellation. Status SHALL distinguish all
 shared assessment states and expose baseline, progress as the ordered set
 of active scenarios with completed and total scenario counts, bounded
-masked logs, expiry, sequence and report availability. A cancellation
+masked logs, terminal result expiry, sequence and report availability. A cancellation
 request SHALL preserve the actual state until termination is confirmed.
 
 #### Scenario: Reviewed configuration changes
@@ -122,6 +136,11 @@ request SHALL preserve the actual state until termination is confirmed.
 - **WHEN** a run ends in FAILED, CANCELLED or TIMEOUT
 - **THEN** the snapshot distinguishes an available partial report from an unavailable report
 - **AND** requesting a pending or unavailable report returns a conflict with a distinct reason
+
+#### Scenario: Result deadline
+- **WHEN** a launch, status, replay or cancellation response carries a snapshot
+- **THEN** expires_at is absent during work and required as a fixed UTC timestamp on every terminal snapshot
+- **AND** contract checks reject an active result deadline or missing terminal deadline
 
 ### Requirement: Recoverable event stream
 
