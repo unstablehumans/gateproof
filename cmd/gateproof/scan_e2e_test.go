@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"go/version"
 	"io"
 	"io/fs"
 	"os"
@@ -13,8 +14,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"go/version"
 
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/evaluator"
@@ -133,7 +132,7 @@ func TestScanEndToEnd(t *testing.T) {
 		if err := json.Unmarshal([]byte(stdout.String()), &r); err != nil {
 			t.Fatalf("stdout is not a JSON report: %v:\n%s", err, stdout.String())
 		}
-		if r.SchemaVersion != 1 || r.AssessmentID == "" || len(r.Scenarios) != 5 {
+		if r.SchemaVersion != 2 || r.AssessmentID == "" || len(r.Scenarios) != 5 {
 			t.Errorf("json report = %+v", r)
 		}
 		if strings.Contains(stderr.String(), "{") {

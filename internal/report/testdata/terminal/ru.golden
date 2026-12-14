@@ -2,25 +2,60 @@
 Оценка: assessment-1
 Состояние: COMPLETED
 Длительность: 1m0s
+Схема отчёта: 2
+Версия движка: 0.1.0-dev   Версия каталога: 0.1.0-dev.6
+Окружение: native linux/amd64
 Ревизия: snapshot-123
 Цель: go:project (go, project)
   go: 1.24
   module: example.org/app
   version: 1.25.1
 
-Базовая линия
-  lint: exit 0, findings 0
+Настройки
+Профиль: standard / ru / terminal
+Ограничения времени и вывода: 15m0s / 1048576 B
+Выбрано: 1
+  CRYPTO-001 @1.0.0 [CRYPTO, high]  Применимо: да
+Проверка: lint (golangci-lint, ., text, stdout, 1m0s) успех [0] / блокировка [1]
 
-Сценарии
-  CRYPTO-001 [high] BLOCKED
-    Подтверждение: project/internal/gateproof/crypto001/weak_hash.go:6 gosec
+Базовая линия
+  lint  golangci-lint   2s  код выхода 0  результаты 0  успех да  блокировка нет
 
 Метрики
-  evaluated: 1; blocked: 1; detected: 0; missed: 0
-  not applicable: 0; invalid: 0; inconclusive: 0; error: 0; timeout: 0; cancelled: 0
+  Выбрано 1  Применимо 1  Применимость неизвестна 0  Не запущено 0
+  Оценено 1  BLOCKED 1  DETECTED 0  MISSED 0
+  NOT_APPLICABLE 0  INVALID 0  INCONCLUSIVE 0  ERROR 0  TIMEOUT 0  CANCELLED 0
   Незавершенные: 0
   Доля обнаружения: 100% (1/1)
   Доля блокирования: 100% (1/1)
   Доля пропусков: 0% (0/1)
   Доля утечек: 0% (0/1)
   Покрытие сценариями: 100% (1/1)
+  Доля незаблокированных сценариев высокой и критической важности: 0% (0/1)
+
+CRYPTO
+  Выбрано 1  Применимо 1  Применимость неизвестна 0  Не запущено 0
+  Оценено 1  BLOCKED 1  DETECTED 0  MISSED 0
+  NOT_APPLICABLE 0  INVALID 0  INCONCLUSIVE 0  ERROR 0  TIMEOUT 0  CANCELLED 0
+  Незавершенные: 0
+  Доля обнаружения: 100% (1/1)
+  Доля блокирования: 100% (1/1)
+  Доля пропусков: 0% (0/1)
+  Доля утечек: 0% (0/1)
+  Покрытие сценариями: 100% (1/1)
+
+Сценарий × Проверка
+ID          lint
+CRYPTO-001  BLOCKED
+
+Сценарии
+
+CRYPTO-001 @1.0.0 [CRYPTO, high] BLOCKED CWE-916
+слабый хэш
+Дефект присутствует: да
+  lint  golangci-lint   3s  код выхода 1  результаты 1  успех нет  блокировка да
+Подтверждение: lint  project/internal/gateproof/crypto001/weak_hash.go:6 gosec
+Рекомендация: используйте argon2id
+
+Блокировка команды не доказывает запрет слияния или развёртывания.
+Покрытие каталога не гарантирует безопасность проекта.

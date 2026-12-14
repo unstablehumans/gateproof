@@ -292,7 +292,7 @@ targets:
 				t.Fatalf("state=%s err=%v baseline=%+v scenarios=%d", result.State, result.Err, result.Baseline, len(result.Scenarios))
 			}
 			r := report.Build(result, "catalog", time.Second)
-			if r.CatalogVersion != "0.1.0-dev.6" || r.SchemaVersion != 1 {
+			if r.CatalogVersion != "0.1.0-dev.6" || r.SchemaVersion != 2 {
 				t.Fatal("wrong report versions")
 			}
 			for i, sc := range r.Scenarios {

@@ -20,7 +20,7 @@ config.pattern_adapter: The pattern field requires the pattern adapter
 config.pattern_compile: The pattern must compile as a regular expression
 config.pattern_groups: The pattern must capture the file and message groups
 execution.warning: Native commands run directly on this host without container isolation. Internal Go operations may fetch toolchains and dependencies from the public Go module proxy. Only run reviewed workloads in a trusted environment.
-scan.path: 'Expected an existing project directory: %s'
+scan.path: 'Expected an existing project directory'
 report.title: GateProof assessment report
 report.assessment: Assessment
 report.state: State
@@ -39,4 +39,110 @@ report.miss_rate: Miss Rate
 report.escape_rate: Escape Rate
 report.coverage_rate: Scenario Coverage
 report.incomplete: Incomplete
-cli.scan.short: Run an assessment against a local project
+cli.scan.short: Assess a directory or trusted HTTPS Git repository
+cli.error.usage: Invalid command, arguments or options. Run gateproof --help for usage.
+cli.error.host: GateProof could not complete the command on this host.
+cli.error.output: GateProof could not write the output.
+cli.help.short: Show help for a command
+cli.help.usage: Usage
+cli.help.command: '[command]'
+cli.help.options: '[options]'
+cli.help.commands: Commands
+cli.help.flags: Options
+cli.flag.locale: Message language (en, ru)
+cli.flag.help: Show help
+cli.flag.config: Explicit configuration file
+cli.version.engine: engine version
+cli.version.catalog: catalog version
+cli.init.short: Print the command-free YAML configuration template
+cli.validate.short: Check the configuration file (default .gateproof.yaml)
+cli.validate.success: Configuration is valid. Static validation does not check assessment readiness.
+cli.scenarios.short: Browse the built-in scenario catalog
+cli.list.short: List all built-in scenarios
+cli.show.short: Show scenario details, evidence and recommendations
+cli.catalog.version: Version
+cli.catalog.category: Category
+cli.catalog.severity: Severity
+cli.catalog.optional: Optional
+cli.catalog.description: Description
+cli.catalog.no: 'no'
+cli.catalog.yes: 'yes'
+cli.catalog.implementation: Implementation
+cli.catalog.applicability: Applicability
+cli.catalog.unconditional: No additional project dependencies required
+cli.catalog.missing_otel_trace: Requires a direct or indirect dependency on go.opentelemetry.io/otel/trace
+cli.catalog.evidence: Expected Evidence
+cli.catalog.file: File
+cli.catalog.rule: Rule
+cli.catalog.message: Message contains
+cli.catalog.guidance: Recommendations
+cli.flag.format: "Output format (terminal, json)"
+cli.flag.target: "Select one target by ID"
+cli.flag.timeout: "Assessment time ceiling (e.g. 10m)"
+cli.flag.min_prevention_rate: "Minimum Prevention Rate in percent (0–100)"
+cli.flag.ref: "Git branch, tag or full commit SHA (default HEAD)"
+cli.flag.trust_remote: "Allow native execution of a reviewed HTTPS Git project"
+cli.flag.profile: "Replace selection (standard, extended, custom)"
+cli.flag.include_category: "Include category (repeatable)"
+cli.flag.exclude_category: "Exclude category (repeatable)"
+cli.flag.include_id: "Include scenario ID (repeatable)"
+cli.flag.exclude_id: "Exclude scenario ID (repeatable)"
+scan.remote: "Expected a public HTTPS Git URL and explicit --trust-remote for a trusted project"
+scan.gate: "Cannot resolve gate executable"
+scan.no_targets: "No supported targets found. Check the project directory and module files."
+scan.target: "Select one supported target with --target. Eligible IDs"
+scan.failed: "Assessment interrupted or execution failed"
+cli.report.short: "Display a saved assessment report"
+report.invalid: "Cannot read this report. Expected a valid schema 1 or 2 JSON file up to 64 MiB."
+report.schema: "Report schema"
+report.project: "Project"
+report.env: "Environment"
+report.profile: "Profile"
+report.settings: "Settings"
+report.selected: "Selected"
+report.unstarted: "Not started"
+report.unknown: "Unknown applicability"
+report.applicable: "Applicable"
+report.evaluated: "Evaluated"
+report.gate: "Gate"
+report.gates: "Gates"
+report.exit: "exit"
+report.findings: "findings"
+report.success: "success"
+report.blocking: "blocking"
+report.matrix: "Scenario × Gate"
+report.missing: "not run"
+report.unavailable: "unavailable"
+report.legacy: "Schema 1 legacy report. Coverage uses started scenarios. Gate verdicts and completeness may be unavailable."
+report.high: "High & Critical Escape Rate"
+report.partial: "Incomplete assessment"
+report.partial_row: "Incomplete result"
+report.cleanup: "Cleanup failed"
+report.validation: "Defect present"
+report.issues: "Validation issues"
+report.guidance: "Recommendation"
+report.threshold: "Minimum Prevention Rate"
+report.threshold.state: "Assessment did not complete"
+report.threshold.no_results: "No evaluated scenarios"
+report.threshold.incomplete: "Incomplete gate or scenario coverage"
+report.threshold.below: "Below minimum"
+report.threshold.confirmed: "Confirmed"
+report.command_only: "Command blocking does not prove merge or deployment enforcement."
+report.catalog_only: "Catalog coverage does not prove project security."
+report.include: "Include"
+report.exclude: "Exclude"
+report.limits: "Time and output limits"
+report.reason: "Reason"
+report.no_implementation: "No implementation for this language"
+report.yes: "yes"
+report.no: "no"
+report.cause.error: "operation failed"
+report.cause.timeout: "time limit exceeded"
+report.cause.cancelled: "operation cancelled by caller"
+report.cause.overflow: "output limit exceeded"
+report.cause.signal: "process ended by signal"
+report.cause.execution: "command failed"
+report.cause.adapter: "cannot parse gate output"
+report.cause.findings: "cannot read findings"
+report.cause.validation: "validation failed"
+report.sparse: "Only recorded cells are shown. Omitted gates did not run."

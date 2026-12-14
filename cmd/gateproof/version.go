@@ -2,25 +2,24 @@ package main
 
 import (
 	"fmt"
-	"io"
 
 	"github.com/spf13/cobra"
 
 	"github.com/unstablehumans/gateproof/internal/domain"
+	"github.com/unstablehumans/gateproof/internal/i18n"
 )
 
-func newVersionCommand() *cobra.Command {
+func newVersionCommand(translator *i18n.Translator) *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
-		Short: "Print GateProof engine and catalog versions",
+		Short: translator.Message(i18n.DefaultLocale, "cli.version.short"),
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return printVersions(cmd.OutOrStdout())
+			locale, _ := cmd.Flags().GetString("locale")
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s: %s\n%s: %s\n",
+				translator.Message(locale, "cli.version.engine"), domain.EngineVersion,
+				translator.Message(locale, "cli.version.catalog"), domain.CatalogVersion)
+			return err
 		},
 	}
-}
-
-func printVersions(w io.Writer) error {
-	_, err := fmt.Fprintf(w, "engine version: %s\ncatalog version: %s\n", domain.EngineVersion, domain.CatalogVersion)
-	return err
 }

@@ -20,7 +20,7 @@ config.pattern_adapter: Поле pattern допустимо только с ад
 config.pattern_compile: Шаблон должен компилироваться как регулярное выражение
 config.pattern_groups: Шаблон должен захватывать группы file и message
 execution.warning: Команды выполняются прямо на хосте без контейнерной изоляции. Внутренние операции Go могут загружать тулчейны и зависимости с публичного прокси модулей Go. Запускайте только проверенные проекты в доверенной среде.
-scan.path: 'Ожидается существующий каталог проекта: %s'
+scan.path: 'Ожидается существующий каталог проекта'
 report.title: Отчет оценки GateProof
 report.assessment: Оценка
 report.state: Состояние
@@ -39,4 +39,110 @@ report.miss_rate: Доля пропусков
 report.escape_rate: Доля утечек
 report.coverage_rate: Покрытие сценариями
 report.incomplete: Незавершенные
-cli.scan.short: Запустить оценку для локального проекта
+cli.scan.short: Оценить каталог или доверенный репозиторий Git по HTTPS
+cli.error.usage: Неверная команда, аргументы или параметры. Для справки выполните gateproof --help.
+cli.error.host: Не удалось выполнить команду GateProof на этом компьютере.
+cli.error.output: Не удалось записать результат работы GateProof.
+cli.help.short: Справка по команде
+cli.help.usage: Использование
+cli.help.command: '[команда]'
+cli.help.options: '[параметры]'
+cli.help.commands: Команды
+cli.help.flags: Параметры
+cli.flag.locale: Язык сообщений (en, ru)
+cli.flag.help: Показать справку
+cli.flag.config: Явно указанный файл конфигурации
+cli.version.engine: Версия движка
+cli.version.catalog: Версия каталога
+cli.init.short: Вывести шаблон конфигурации YAML без команд
+cli.validate.short: Проверить файл конфигурации (по умолчанию .gateproof.yaml)
+cli.validate.success: Конфигурация корректна. Статическая проверка не оценивает готовность к запуску.
+cli.scenarios.short: Просмотреть встроенный каталог сценариев
+cli.list.short: Показать все встроенные сценарии
+cli.show.short: Показать сведения о сценарии, подтверждения и рекомендации
+cli.catalog.version: Версия
+cli.catalog.category: Категория
+cli.catalog.severity: Серьёзность
+cli.catalog.optional: Опциональный
+cli.catalog.description: Описание
+cli.catalog.no: нет
+cli.catalog.yes: да
+cli.catalog.implementation: Реализация
+cli.catalog.applicability: Применимость
+cli.catalog.unconditional: Дополнительные зависимости проекта не требуются
+cli.catalog.missing_otel_trace: Необходима прямая или косвенная зависимость от go.opentelemetry.io/otel/trace
+cli.catalog.evidence: Подтверждение дефекта
+cli.catalog.file: Файл
+cli.catalog.rule: Правило
+cli.catalog.message: Фрагмент сообщения
+cli.catalog.guidance: Рекомендации
+cli.flag.format: "Формат вывода (terminal, json)"
+cli.flag.target: "Выбрать одну цель по ID"
+cli.flag.timeout: "Максимальное время оценки (например, 10m)"
+cli.flag.min_prevention_rate: "Минимальная доля блокирования в процентах (0–100)"
+cli.flag.ref: "Ветка, тег или полный SHA коммита Git (по умолчанию HEAD)"
+cli.flag.trust_remote: "Разрешить нативный запуск доверенного проекта Git по HTTPS"
+cli.flag.profile: "Заменить выбор (standard, extended, custom)"
+cli.flag.include_category: "Включить категорию (можно повторять)"
+cli.flag.exclude_category: "Исключить категорию (можно повторять)"
+cli.flag.include_id: "Включить ID сценария (можно повторять)"
+cli.flag.exclude_id: "Исключить ID сценария (можно повторять)"
+scan.remote: "Для доверенного проекта укажите публичный HTTPS URL Git и флаг --trust-remote"
+scan.gate: "Не удалось найти программу проверки"
+scan.no_targets: "Поддерживаемые цели не найдены. Проверьте каталог проекта и файлы модулей."
+scan.target: "Выберите одну поддерживаемую цель через --target. Доступные ID"
+scan.failed: "Оценка прервана или произошла ошибка выполнения"
+cli.report.short: "Показать сохранённый отчёт"
+report.invalid: "Не удалось прочитать отчёт. Нужен корректный файл JSON схемы 1 или 2 размером до 64 МиБ."
+report.schema: "Схема отчёта"
+report.project: "Проект"
+report.env: "Окружение"
+report.profile: "Профиль"
+report.settings: "Настройки"
+report.selected: "Выбрано"
+report.unstarted: "Не запущено"
+report.unknown: "Применимость неизвестна"
+report.applicable: "Применимо"
+report.evaluated: "Оценено"
+report.gate: "Проверка"
+report.gates: "Проверки"
+report.exit: "код выхода"
+report.findings: "результаты"
+report.success: "успех"
+report.blocking: "блокировка"
+report.matrix: "Сценарий × Проверка"
+report.missing: "нет запуска"
+report.unavailable: "нет данных"
+report.legacy: "Отчёт старой схемы 1. Покрытие учитывает начатые сценарии. Вердикты проверок и сведения о полноте могут отсутствовать."
+report.high: "Доля незаблокированных сценариев высокой и критической важности"
+report.partial: "Неполная оценка"
+report.partial_row: "Неполный результат"
+report.cleanup: "Ошибка очистки"
+report.validation: "Дефект присутствует"
+report.issues: "Ошибки валидации"
+report.guidance: "Рекомендация"
+report.threshold: "Минимальная доля блокирования"
+report.threshold.state: "Оценка не завершена"
+report.threshold.no_results: "Нет оценённых сценариев"
+report.threshold.incomplete: "Неполный охват проверок или сценариев"
+report.threshold.below: "Ниже порога"
+report.threshold.confirmed: "Подтверждено"
+report.command_only: "Блокировка команды не доказывает запрет слияния или развёртывания."
+report.catalog_only: "Покрытие каталога не гарантирует безопасность проекта."
+report.include: "Включить"
+report.exclude: "Исключить"
+report.limits: "Ограничения времени и вывода"
+report.reason: "Причина"
+report.no_implementation: "Нет реализации для этого языка"
+report.yes: "да"
+report.no: "нет"
+report.cause.error: "ошибка операции"
+report.cause.timeout: "превышен лимит времени"
+report.cause.cancelled: "операция отменена"
+report.cause.overflow: "превышен лимит вывода"
+report.cause.signal: "процесс завершён сигналом"
+report.cause.execution: "ошибка запуска команды"
+report.cause.adapter: "не удалось разобрать вывод проверки"
+report.cause.findings: "не удалось прочитать результаты проверки"
+report.cause.validation: "валидация не пройдена"
+report.sparse: "Показаны только записанные ячейки. Пропущенные проверки не запускались."

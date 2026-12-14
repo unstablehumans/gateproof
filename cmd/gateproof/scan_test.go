@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/unstablehumans/gateproof/internal/report"
 )
 
 // TestScanHelperGate is the controlled gate binary for the exit-code
@@ -142,6 +144,10 @@ func TestScanRejectsInvalidInvocations(t *testing.T) {
 // error on stderr and exit 4.
 func TestScanExplainsPreparationFailure(t *testing.T) {
 	dir := t.TempDir()
+	// Executables are resolved only after a target has been bound.
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module demo\n\ngo 1.24\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, ".gateproof.yaml"),
 		[]byte("version: 1\ngates:\n  - {name: lint, executable: absent-tool, args: ['run'], adapter: text, timeout: 60s, findings: stdout, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -205,3 +211,62 @@ func TestScanCancelledContextExits130(t *testing.T) {
 
 // scanFixtureDir writes a real Go fixture with a go vet gate and returns
 // its path.
+
+func TestScanProjectLabelRoundTrip(t *testing.T) {
+	if filepath.Separator == '\\' {
+		t.Skip("backslash is a path separator")
+	}
+	dir := filepath.Join(t.TempDir(), `demo\name`)
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	writeConfig(t, filepath.Join(dir, ".gateproof.yaml"), "version: 1\n")
+	var stdout strings.Builder
+	err := executeScan(t, t.Context(), &stdout, io.Discard, "scan", dir, "--format=json")
+	if code := exitCodeOf(t, err); code != 2 {
+		t.Fatalf("exit code = %d, want 2", code)
+	}
+	saved, err := report.ReadFile(replayFile(t, []byte(stdout.String())))
+	if err != nil || saved.Project.Name != "name" {
+		t.Fatalf("project label = %q, err = %v", saved.Project.Name, err)
+	}
+}
+
+func TestScanCancelledBeforeCaptureRetainsOverrides(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	var stdout strings.Builder
+	err := executeScan(t, ctx, &stdout, io.Discard, "scan", t.TempDir(), "--locale=ru", "--format=json")
+	if code := exitCodeOf(t, err); code != 130 {
+		t.Fatalf("exit code = %d, want 130", code)
+	}
+	file := replayFile(t, []byte(stdout.String()))
+	saved, err := report.ReadFile(file)
+	if err != nil || saved.Selection.Locale != "ru" || saved.Selection.Format != "json" {
+		t.Fatalf("selection = %+v, err = %v", saved.Selection, err)
+	}
+	requireText(t, runCLI(t, 0, "report", file), "Оценка", "CANCELLED")
+}
+
+func TestScanInvalidOverrideUsesConfiguredLocale(t *testing.T) {
+	dir := t.TempDir()
+	writeConfig(t, filepath.Join(dir, ".gateproof.yaml"), "version: 1\nlocale: ru\n")
+	requireText(t, runCLI(t, 2, "scan", dir, "--include-id", "bad"), "Неизвестный идентификатор сценария")
+}
+
+func TestScanNoSupportedTargets(t *testing.T) {
+	dir := t.TempDir()
+	writeConfig(t, filepath.Join(dir, ".gateproof.yaml"), "version: 1\n")
+	for _, tc := range []struct{ locale, want string }{
+		{"en", "No supported targets"},
+		{"ru", "Поддерживаемые цели не найдены"},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			var stderr strings.Builder
+			err := executeScan(t, t.Context(), io.Discard, &stderr, "scan", dir, "--locale", tc.locale)
+			if code := exitCodeOf(t, err); code != 2 || !strings.Contains(stderr.String(), tc.want) || strings.Contains(stderr.String(), "--target") {
+				t.Fatalf("exit code = %d, diagnostic = %q", code, stderr.String())
+			}
+		})
+	}
+}

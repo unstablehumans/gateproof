@@ -2,14 +2,15 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"math"
+	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/unstablehumans/gateproof/internal/app"
 	"github.com/unstablehumans/gateproof/internal/config"
+	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/engine"
 	"github.com/unstablehumans/gateproof/internal/i18n"
 	"github.com/unstablehumans/gateproof/internal/report"
@@ -28,7 +30,7 @@ import (
 // never prints; main maps the code onto the process exit status.
 type exitError struct{ code int }
 
-func (e exitError) Error() string { return fmt.Sprintf("scan exit code %d", e.code) }
+func (e exitError) Error() string { return fmt.Sprintf("exit code %d", e.code) }
 
 // scanSource is the documented source selection for scan: every regular
 // file of the project is eligible except what the capture policy itself
@@ -44,35 +46,54 @@ func scanSource(dir string) source.Local {
 
 // scanFlags holds the parsed scan invocation.
 type scanFlags struct {
-	configFile        string
-	target            string
-	locale            string
-	format            string
-	timeout           time.Duration
-	minPreventionRate float64
+	configFile                           string
+	target                               string
+	locale                               string
+	format                               string
+	timeout                              time.Duration
+	minimum, ref, profile                string
+	trusted                              bool
+	includeIDs, excludeIDs               []string
+	includeCategories, excludeCategories []string
 }
 
 func newScanCommand(translator *i18n.Translator) *cobra.Command {
-	flags := scanFlags{minPreventionRate: -1, timeout: 0, format: "terminal"}
+	flags := scanFlags{}
 	scan := &cobra.Command{
-		Use:   "scan [path]",
+		Use:   "scan [source]",
 		Short: translator.Message(i18n.DefaultLocale, "cli.scan.short"),
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			flags.locale, _ = cmd.Flags().GetString("locale")
+			if cmd.Flags().Changed("timeout") && flags.timeout == 0 || cmd.Flags().Changed("trust-remote") && !flags.trusted {
+				return exitError{usageError(cmd.ErrOrStderr(), translator, flags.locale)}
+			}
+			for _, name := range []string{"config", "format", "profile", "target", "ref", "min-prevention-rate"} {
+				f := cmd.Flags().Lookup(name)
+				if f.Changed && f.Value.String() == "" {
+					return exitError{usageError(cmd.ErrOrStderr(), translator, flags.locale)}
+				}
+			}
 			return runScan(translator, cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(), args, flags)
 		},
 	}
 	f := scan.Flags()
 	f.StringVar(&flags.configFile, "config", "", "explicit configuration file")
 	f.StringVar(&flags.target, "target", "", "assess the target with this identifier")
-	f.StringVar(&flags.locale, "locale", "", "message locale (en, ru)")
 	f.StringVar(&flags.format, "format", "", "report format override (terminal, json)")
 	f.DurationVar(&flags.timeout, "timeout", 0, "assessment time ceiling (caller limit)")
-	f.Float64Var(&flags.minPreventionRate, "min-prevention-rate", -1, "minimum prevention rate in percent; misses alone stay exit 0 without it")
+	f.StringVar(&flags.minimum, "min-prevention-rate", "", "minimum prevention percent")
+	f.StringVar(&flags.ref, "ref", "", "Git ref")
+	f.BoolVar(&flags.trusted, "trust-remote", false, "acknowledge a trusted remote workload")
+	f.StringVar(&flags.profile, "profile", "", "selection profile")
+	f.StringArrayVar(&flags.includeIDs, "include-id", nil, "include scenario")
+	f.StringArrayVar(&flags.excludeIDs, "exclude-id", nil, "exclude scenario")
+	f.StringArrayVar(&flags.includeCategories, "include-category", nil, "include category")
+	f.StringArrayVar(&flags.excludeCategories, "exclude-category", nil, "exclude category")
 	return scan
 }
 
-// runScan executes one local assessment and renders its report. Every
+// runScan executes one assessment and renders its report. Every
 // invocation failure returns exitError so main maps the §14 exit codes.
 func runScan(
 	translator *i18n.Translator,
@@ -85,45 +106,48 @@ func runScan(
 	if len(args) == 1 {
 		path = args[0]
 	}
-	if info, statErr := os.Stat(path); statErr != nil || !info.IsDir() {
-		return invocationError(stderr, translator, flags.locale, "scan.path", path)
+	locale := i18n.ResolveLocale(flags.locale, "")
+	invalid := func() error { return exitError{usageError(stderr, translator, locale)} }
+	if !slices.Contains(translator.Locales(), locale) || flags.timeout < 0 || !slices.Contains([]string{"", "terminal", "json"}, flags.format) || flags.minimum != "" && !report.ValidMinimum(flags.minimum) {
+		return invalid()
 	}
-	if flags.locale != "" && !slices.Contains(translator.Locales(), flags.locale) {
-		return invocationError(stderr, translator, flags.locale, "config.value", flags.locale)
-	}
-	if flags.minPreventionRate < -1 || flags.minPreventionRate > 100 || math.IsNaN(flags.minPreventionRate) {
-		return invocationError(stderr, translator, flags.locale, "config.value", flags.minPreventionRate)
-	}
-	if flags.timeout < 0 {
-		return invocationError(stderr, translator, flags.locale, "config.value", flags.timeout)
-	}
-	// An explicit --format wins; without it the configured report format
-	// applies. The flag default is empty so an explicit terminal request is
-	// distinguishable from the default.
-	if flags.format != "" && flags.format != "terminal" && flags.format != "json" {
-		return invocationError(stderr, translator, flags.locale, "config.value", flags.format)
-	}
-
-	cfg, err := app.ReadScanConfig(app.ScanOptions{Path: path, ConfigFile: flags.configFile})
+	selection, err := flags.selection()
 	if err != nil {
-		reportDiagnostic(stderr, translator, flags.locale, err)
-		return exitError{2}
+		return invalid()
 	}
-	locale := i18n.ResolveLocale(flags.locale, cfg.Locale)
-	format := flags.format
-	if format == "" {
-		format = cfg.Format
+	var src engine.SourceProvider
+	kind := "local"
+	var name string
+	if strings.Contains(path, "://") {
+		remote := source.Git{URL: path, Ref: flags.ref, Policy: scanSource("").Policy}
+		if !flags.trusted || remote.Validate() != nil {
+			return invocationError(stderr, translator, locale, "scan.remote")
+		}
+		u, _ := url.Parse(path)
+		name = strings.TrimSuffix(filepath.Base(u.Path), ".git")
+		kind = "git"
+		src = remote
+	} else {
+		if flags.ref != "" || flags.trusted {
+			return invalid()
+		}
+		if info, err := os.Stat(path); err != nil || !info.IsDir() {
+			return invocationError(stderr, translator, locale, "scan.path")
+		}
+		abs, err := filepath.Abs(path)
+		if err != nil {
+			return err
+		}
+		name = filepath.Base(abs)
+		src = scanSource(path)
 	}
-	if format != "terminal" && format != "json" {
-		return invocationError(stderr, translator, flags.locale, "config.value", format)
-	}
-
 	scanCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	stopSignals := forwardSignals(cancel)
 	defer stopSignals()
 
-	progress := engine.NewPublisher(newProgressPrinter(stderr, translator, locale))
+	printer := &pendingProgress{printer: newProgressPrinter(stderr, translator, locale)}
+	progress := engine.NewPublisher(printer)
 
 	parent, err := os.MkdirTemp("", "gateproof-scan-")
 	if err != nil {
@@ -137,81 +161,96 @@ func runScan(
 	}
 	started := time.Now()
 	result := application.Scan(scanCtx, app.ScanOptions{
-		Path:       path,
 		ConfigFile: flags.configFile,
 		Target:     flags.target,
 		Locale:     flags.locale,
 		Timeout:    flags.timeout,
 		Parent:     parent,
-		Source:     scanSource(path),
+		Source:     src,
+		Selection:  selection,
+		Format:     flags.format,
+		OnLocale:   printer.resolve,
 		Warn:       warnOnce(stderr),
 	}, progress)
 
+	format := flags.format
+	if result.Settings != nil {
+		locale = result.Settings.Locale
+		format = result.Settings.Format
+	}
+	printer.resolve(locale)
+	setOutputLocale(stdout, locale)
+	if result.Err != nil {
+		scanDiagnostic(stderr, translator, locale, result.Err)
+	}
+	var diagnostic *config.Diagnostic
+	if errors.As(result.Err, &diagnostic) {
+		return exitError{2}
+	}
 	assessmentID, err := report.NewAssessmentID()
 	if err != nil {
 		return err
 	}
 	built := report.Build(result, assessmentID, time.Since(started))
-	// The report records the format actually rendered, which the explicit
-	// flag may have overridden.
-	built.Selection.Format = format
-	if result.Err != nil {
-		// Engine errors are safe by construction: capture, preparation and
-		// gate failures carry categories or relative paths, never captured
-		// output or arguments.
-		_, _ = fmt.Fprintf(stderr, "%v\n", result.Err)
+	if result.Settings == nil {
+		// Capture can fail before the project configuration is available.
+		built.Selection.Locale = flags.locale
+		built.Selection.Format = flags.format
+	}
+	built.Project.Name = report.BaseName(name)
+	built.Project.Kind = kind
+	if flags.minimum != "" {
+		built.SetThreshold(flags.minimum)
 	}
 	if err := renderReport(stdout, built, translator, locale, format); err != nil {
 		return err
 	}
-
-	var threshold *float64
-	if flags.minPreventionRate >= 0 {
-		minimum := flags.minPreventionRate / 100
-		threshold = &minimum
-	}
-	return exitError{scanExitCode(result, built, threshold)}
+	return exitError{scanExitCode(result, built)}
 }
 
-// renderReport writes the report to stdout in the requested format.
-func renderReport(
-	w io.Writer,
-	r report.Report,
-	translator *i18n.Translator,
-	locale, format string,
-) error {
-	switch format {
-	case "json":
-		data, err := json.MarshalIndent(r, "", "  ")
-		if err != nil {
-			return err
+func (f scanFlags) selection() (*config.Selection, error) {
+	if f.profile == "" && len(f.includeIDs)+len(f.excludeIDs)+len(f.includeCategories)+len(f.excludeCategories) == 0 {
+		return nil, nil
+	}
+	if f.profile == "" {
+		f.profile = "standard"
+	}
+	s := config.Selection{Profile: f.profile, Include: config.Filter{IDs: f.includeIDs}, Exclude: config.Filter{IDs: f.excludeIDs}}
+	for filter, names := range map[*config.Filter][]string{&s.Include: f.includeCategories, &s.Exclude: f.excludeCategories} {
+		for _, name := range names {
+			category, err := domain.ParseCategory(name)
+			if err != nil {
+				return nil, err
+			}
+			filter.Categories = append(filter.Categories, category)
 		}
-		_, err = fmt.Fprintln(w, string(data))
-		return err
-	default:
-		_, err := fmt.Fprint(w, r.Terminal(translator, locale))
-		return err
 	}
+	return &s, nil
 }
 
-// reportDiagnostic prints a configuration failure with its localized
-// reason. The reason is a stable key; the field locates the problem.
-func reportDiagnostic(w io.Writer, translator *i18n.Translator, locale string, err error) {
-	var diagnostic *config.Diagnostic
-	if !errors.As(err, &diagnostic) {
-		_, _ = fmt.Fprintln(w, err)
-		return
+func scanDiagnostic(w io.Writer, t *i18n.Translator, locale string, err error) {
+	var d *config.Diagnostic
+	var g *app.GateError
+	var target *engine.TargetError
+	switch {
+	case errors.As(err, &d):
+		_, _ = fmt.Fprintln(w, d.Message(t, locale))
+	case errors.As(err, &g):
+		_, _ = fmt.Fprintln(w, t.Message(locale, "scan.gate"), i18n.SingleLine(g.Name), i18n.SingleLine(g.Program))
+	case errors.As(err, &target):
+		if len(target.IDs) == 0 {
+			_, _ = fmt.Fprintln(w, t.Message(locale, "scan.no_targets"))
+			return
+		}
+		_, _ = fmt.Fprintln(w, t.Message(locale, "scan.target"), i18n.SingleLine(strings.Join(target.IDs, ", ")))
+	default:
+		_, _ = fmt.Fprintln(w, t.Message(locale, "scan.failed"))
 	}
-	message := translator.Message(locale, "config."+diagnostic.Reason)
-	_, _ = fmt.Fprintf(w, "%s (%s)\n", message, diagnostic.Field)
 }
 
 // invocationError prints one localized invocation failure and exits 2.
-func invocationError(w io.Writer, translator *i18n.Translator, locale, key string, detail any) error {
+func invocationError(w io.Writer, translator *i18n.Translator, locale, key string) error {
 	message := translator.Message(locale, key)
-	if detail != nil {
-		message = fmt.Sprintf(message, detail)
-	}
 	_, _ = fmt.Fprintln(w, message)
 	return exitError{2}
 }

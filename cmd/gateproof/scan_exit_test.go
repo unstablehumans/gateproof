@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strconv"
 	"testing"
 	"time"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/engine"
 	"github.com/unstablehumans/gateproof/internal/evaluator"
+	"github.com/unstablehumans/gateproof/internal/language"
 	"github.com/unstablehumans/gateproof/internal/report"
 )
 
@@ -67,7 +69,10 @@ func TestScanExitCodes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			result, built := scanFixture(tt.state, tt.err, tt.blocked, tt.missed, tt.notApplicable, tt.incomplete)
-			if got := scanExitCode(result, built, tt.threshold); got != tt.want {
+			if tt.threshold != nil {
+				built.SetThreshold(strconv.FormatFloat(*tt.threshold*100, 'f', -1, 64))
+			}
+			if got := scanExitCode(result, built); got != tt.want {
 				t.Errorf("scanExitCode = %d, want %d", got, tt.want)
 			}
 		})
@@ -100,7 +105,8 @@ func TestThresholdConfirmation(t *testing.T) {
 				result.Scenarios[len(result.Scenarios)-1].Verdict = tt.flip
 				built = report.Build(result, "id", time.Second)
 			}
-			if got := thresholdConfirmed(built, tt.min); got != tt.want {
+			built.SetThreshold(strconv.FormatFloat(tt.min*100, 'f', -1, 64))
+			if got := built.Threshold.Confirmed; got != tt.want {
 				t.Errorf("thresholdConfirmed = %v, want %v", got, tt.want)
 			}
 		})
@@ -108,3 +114,24 @@ func TestThresholdConfirmation(t *testing.T) {
 }
 
 func pointerTo(value float64) *float64 { return &value }
+
+func TestNoEvaluationsExitPrecedence(t *testing.T) {
+	for _, tc := range []struct {
+		decision      *language.Applicability
+		verdict       evaluator.Verdict
+		without, with int
+	}{
+		{nil, evaluator.VerdictError, 4, 4},
+		{&language.Applicability{Applicable: false}, evaluator.VerdictNotApplicable, 0, 1},
+	} {
+		result := engine.Result{State: domain.StateCompleted, Inventory: []engine.Selected{{Decision: tc.decision}}, Scenarios: []engine.ScenarioRun{{Verdict: tc.verdict}}}
+		built := report.Build(result, "id", time.Second)
+		if got := scanExitCode(result, built); got != tc.without {
+			t.Errorf("%v without threshold: %d", tc.verdict, got)
+		}
+		built.SetThreshold("0")
+		if got := scanExitCode(result, built); got != tc.with || built.Threshold.Reason != "no_results" {
+			t.Errorf("%v with threshold: %d %v", tc.verdict, got, built.Threshold)
+		}
+	}
+}

@@ -21,7 +21,8 @@ import (
 // synthetic secret to prove reports exclude gate arguments.
 func gateWithArguments() gates.Gate {
 	return gates.Gate{
-		Name:       "lint",
+		Name:  "lint",
+		Scope: ".", Adapter: "text", Findings: gates.FindingsSource{Stream: "stdout"},
 		Executable: "/approved/golangci-lint",
 		Arguments:  []string{"run", "--token=gp-synthetic-secret-value"},
 		Timeout:    time.Minute,
@@ -77,16 +78,17 @@ func testResult() engine.Result {
 				"version": "1.25.1",
 			},
 		},
-		Baseline:  []evaluator.GateRun{{Gate: gate, Result: baseline}},
-		Scenarios: []engine.ScenarioRun{scenario},
+		EffectiveGates: []gates.Gate{gate},
+		Baseline:       []evaluator.GateRun{{Gate: gate, Result: baseline}},
+		Scenarios:      []engine.ScenarioRun{scenario},
 	}
 }
 
 func TestBuildCapturesAssessmentFacts(t *testing.T) {
 	r := report.Build(testResult(), "assessment-1", 42*time.Second)
 
-	if r.SchemaVersion != 1 {
-		t.Errorf("schema version = %d, want 1", r.SchemaVersion)
+	if r.SchemaVersion != 2 {
+		t.Errorf("schema version = %d, want 2", r.SchemaVersion)
 	}
 	if r.AssessmentID != "assessment-1" {
 		t.Errorf("assessment id = %q, want assessment-1", r.AssessmentID)
@@ -166,7 +168,14 @@ func TestBuildCountsIncompleteScenarios(t *testing.T) {
 	for _, verdict := range verdicts {
 		one := testResult().Scenarios[0]
 		one.Verdict = verdict
-		one.GateRuns = nil
+		switch verdict {
+		case evaluator.VerdictBlocked:
+		// Keep the completed gate from the fixture.
+		case evaluator.VerdictMissed:
+			one.GateRuns[0].Result = gates.NewResult("lint", 0, "", "", time.Second, nil)
+		default:
+			one.GateRuns = nil
+		}
 		result.Scenarios = append(result.Scenarios, one)
 	}
 

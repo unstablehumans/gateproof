@@ -1,0 +1,99 @@
+{
+  "environment": {
+    "mode": "native",
+    "os": "linux",
+    "arch": "amd64"
+  },
+  "limitations": [
+    "command_only",
+    "catalog_only"
+  ],
+  "categories": [],
+  "high_critical": {
+    "scenario_ids": [],
+    "evaluated": 0,
+    "escape_rate": {
+      "value": 0,
+      "available": false
+    }
+  },
+  "incomplete": true,
+  "threshold": {
+    "minimum_percent": 79.95,
+    "confirmed": false,
+    "reason": "state"
+  },
+  "schema_version": 2,
+  "assessment_id": "assessment-1",
+  "engine_version": "0.1.0-dev",
+  "catalog_version": "0.1.0-dev.6",
+  "state": "FAILED",
+  "error": "error",
+  "duration": 60000000000,
+  "project": {
+    "kind": "git",
+    "name": "demo",
+    "revision": ""
+  },
+  "target": {
+    "id": "",
+    "language": "",
+    "path": ""
+  },
+  "selection": {
+    "include": {
+      "ids": [],
+      "categories": []
+    },
+    "exclude": {
+      "ids": [],
+      "categories": []
+    },
+    "inventory": [],
+    "gates": [],
+    "profile": "",
+    "locale": "",
+    "format": "",
+    "timeout": 0,
+    "output_bytes": 0,
+    "scenarios": 0
+  },
+  "baseline": [],
+  "scenarios": [],
+  "metrics": {
+    "selected": 0,
+    "unknown_applicability": 0,
+    "unstarted": 0,
+    "evaluated": 0,
+    "blocked": 0,
+    "detected": 0,
+    "missed": 0,
+    "not_applicable": 0,
+    "invalid": 0,
+    "inconclusive": 0,
+    "error": 0,
+    "timeout": 0,
+    "cancelled": 0,
+    "applicable": 0,
+    "detection_rate": {
+      "value": 0,
+      "available": false
+    },
+    "prevention_rate": {
+      "value": 0,
+      "available": false
+    },
+    "miss_rate": {
+      "value": 0,
+      "available": false
+    },
+    "escape_rate": {
+      "value": 0,
+      "available": false
+    },
+    "coverage_rate": {
+      "value": 0,
+      "available": false
+    }
+  }
+}

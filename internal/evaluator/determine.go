@@ -1,13 +1,21 @@
 package evaluator
 
 import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+
 	"github.com/unstablehumans/gateproof/internal/catalog"
+	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/gates"
 )
 
 // GateRun is one gate's contribution to a scenario verdict: the gate
 // definition, its baseline result and its mutated-run result.
 type GateRun struct {
+	Verdict Verdict
+	Matches []gates.Finding
 	// Gate is the gate definition with the declared criteria.
 	Gate gates.Gate
 	// Baseline is the gate's result on the unmodified baseline.
@@ -36,39 +44,66 @@ func DetermineVerdict(spec catalog.EvidenceSpec, runs []GateRun) Verdict {
 		return VerdictInconclusive
 	}
 
-	anyDetected := false
-	anyBlocked := false
-	incomplete := 0
-	timedOut := 0
-	errored := 0
-	for _, run := range runs {
-		detected := len(Evidence(spec, run.Baseline, run.Result)) > 0
-		blocked := detected && run.Gate.IsBlocking(run.Result)
-		anyDetected = anyDetected || detected
-		anyBlocked = anyBlocked || blocked
+	runs = slices.Clone(runs)
+	for i := range runs {
+		runs[i].Evaluate(spec)
+	}
+	return Aggregate(runs)
+}
 
-		if !run.Result.Completed() {
-			incomplete++
-			if run.Result.TimedOut {
-				timedOut++
-			} else {
-				errored++
+// Evaluate retains one gate's judgment and matching identities. It keeps
+// raw adapter output only in Result, separate from the public evidence.
+func (r *GateRun) Evaluate(spec catalog.EvidenceSpec) {
+	r.Matches = Evidence(spec, r.Baseline, r.Result)
+	if override, ok := spec.PerGate[r.Result.Gate]; ok {
+		spec = override
+	}
+	for i, f := range r.Matches {
+		if !slices.Contains(spec.Rules, f.Rule) {
+			f.Rule = ""
+			for _, predicate := range spec.Messages {
+				if strings.Contains(f.Message, predicate) {
+					f.Rule = predicate
+					break
+				}
 			}
 		}
+		f.Message = ""
+		r.Matches[i] = f
 	}
-
 	switch {
-	case anyBlocked:
-		return VerdictBlocked
-	case anyDetected:
-		return VerdictDetected
-	case incomplete == 0:
-		return VerdictMissed
-	case timedOut == incomplete && incomplete == len(runs):
-		return VerdictTimeout
-	case errored == incomplete && incomplete == len(runs):
-		return VerdictError
+	case r.Result.TimedOut || errors.Is(r.Result.Err, context.DeadlineExceeded) || errors.Is(r.Result.Err, execution.ErrTimeout):
+		r.Verdict = VerdictTimeout
+	case errors.Is(r.Result.Err, context.Canceled):
+		r.Verdict = VerdictCancelled
+	case !r.Result.Completed():
+		r.Verdict = VerdictError
+	case len(r.Matches) == 0:
+		r.Verdict = VerdictMissed
+	case r.Gate.IsBlocking(r.Result):
+		r.Verdict = VerdictBlocked
 	default:
+		r.Verdict = VerdictDetected
+	}
+}
+
+// Aggregate combines already evaluated gate runs, preserving partial detection.
+func Aggregate(runs []GateRun) Verdict {
+	if len(runs) == 0 {
 		return VerdictInconclusive
 	}
+	counts := map[Verdict]int{}
+	for _, r := range runs {
+		counts[r.Verdict]++
+	}
+	if counts[VerdictBlocked] > 0 {
+		return VerdictBlocked
+	}
+	if counts[VerdictDetected] > 0 {
+		return VerdictDetected
+	}
+	if counts[runs[0].Verdict] == len(runs) {
+		return runs[0].Verdict
+	}
+	return VerdictInconclusive
 }

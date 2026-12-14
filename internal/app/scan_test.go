@@ -12,6 +12,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/engine"
 	"github.com/unstablehumans/gateproof/internal/gates"
+	"github.com/unstablehumans/gateproof/internal/source"
 )
 
 func toolOnPath(t *testing.T) string {
@@ -145,17 +146,33 @@ func TestAuthorizeGatesNamesMissingExecutable(t *testing.T) {
 }
 
 func TestScanReportsMissingDefaultConfig(t *testing.T) {
+	t.Setenv("PATH", "")
 	application, err := app.New()
 	if err != nil {
 		t.Fatalf("New failed: %v", err)
 	}
 
-	result := application.Scan(t.Context(), app.ScanOptions{Path: t.TempDir(), Parent: t.TempDir()}, engine.Publisher{})
+	result := application.Scan(t.Context(), app.ScanOptions{Source: source.Local{Dir: t.TempDir(), Policy: source.Policy{Include: func(string) bool { return true }}}, Parent: t.TempDir()}, engine.Publisher{})
 	if result.State != domain.StateFailed {
 		t.Fatalf("state = %v, want FAILED", result.State)
 	}
 	var diagnostic *config.Diagnostic
 	if !errors.As(result.Err, &diagnostic) || diagnostic.Reason != "file" {
 		t.Errorf("error = %v, want a configuration file diagnostic", result.Err)
+	}
+}
+
+func TestApprovalPreservesEmptyArguments(t *testing.T) {
+	tool := toolOnPath(t)
+	a, err := app.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	commands, err := a.AuthorizeGates(&config.Config{Gates: []gates.Gate{
+		{Name: "no-args", Executable: tool},
+		{Name: "empty-arg", Executable: tool, Arguments: []string{""}},
+	}})
+	if err != nil || len(commands) != 2 {
+		t.Fatalf("expected two distinct approvals, got %d: %v", len(commands), err)
 	}
 }

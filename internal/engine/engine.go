@@ -71,6 +71,7 @@ type Mutator interface {
 
 // Ports bundles the engine collaborators and configuration registries.
 type Ports struct {
+	Authorize func([]gates.Gate) error
 	// ConfigureExecution applies the resolved locale and limits before any tool probe.
 	ConfigureExecution func(locale string, timeout time.Duration, outputBytes int64)
 	Languages          *language.Registry
@@ -117,8 +118,18 @@ type ScenarioRun struct {
 	Err error
 }
 
+// Selected retains the population independently of started scenario runs.
+// A nil decision means the check failed or did not finish.
+type Selected struct {
+	Scenario catalog.Scenario
+	Decision *language.Applicability
+	Err      error
+}
+
 // Result is the outcome of an assessment.
 type Result struct {
+	Inventory      []Selected
+	EffectiveGates []gates.Gate `json:"-"`
 	// Settings are internal and may contain arguments. Exclude them from serialization.
 	Settings *config.Config `json:"-"`
 	Revision string
@@ -197,11 +208,14 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 	}
 
 	snapshot, settings, err := assessment.capture(ctx, ports, started)
+	result.Revision = snapshot.Revision
+	result.Settings = settings
+	for _, sc := range assessment.Scenarios {
+		result.Inventory = append(result.Inventory, Selected{Scenario: sc})
+	}
 	if err != nil {
 		return fail(err)
 	}
-	result.Revision = snapshot.Revision
-	result.Settings = settings
 	if settings != nil {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithDeadline(ctx, started.Add(settings.Limits.Timeout))
@@ -222,13 +236,30 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 		return fail(err)
 	}
 	target, err := assessment.prepare(ctx, ports, baselineWorkspace, settings)
+	result.Target = target
+	result.EffectiveGates = assessment.Gates
 	if err != nil {
 		return fail(err)
 	}
 	if err := ctx.Err(); err != nil {
 		return fail(err)
 	}
-	result.Target = target
+	for i := range result.Inventory {
+		entry := &result.Inventory[i]
+		if _, ok := entry.Scenario.ImplementationFor(target.Language); !ok {
+			entry.Decision = &language.Applicability{Reason: "no_implementation"}
+			continue
+		}
+		decision, checkErr := ports.Applicability.Applicable(ctx, entry.Scenario, target, baselineWorkspace)
+		if ctx.Err() != nil {
+			return fail(ctx.Err())
+		}
+		if checkErr != nil {
+			entry.Err = checkErr
+			continue
+		}
+		entry.Decision = &decision
+	}
 	// Gate copies executed for the selected target carry its module path
 	// as runtime metadata so package-relative tool locations resolve.
 	assessment.Gates = withModuleMetadata(assessment.Gates, target)
@@ -258,7 +289,7 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 		return fail(err)
 	}
 	baselineByGate := gateRunIndex(result.Baseline)
-	for _, scenario := range assessment.Scenarios {
+	for i, scenario := range assessment.Scenarios {
 		if ctx.Err() != nil {
 			return fail(ctx.Err())
 		}
@@ -267,7 +298,7 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 			Kind:       ProgressScenarioStarted,
 			ScenarioID: scenario.ID,
 		})
-		run := runScenario(ctx, ports, assessment, scenario, target, snapshot.CopyFiles(), baselineByGate)
+		run := runScenario(ctx, ports, assessment, result.Inventory[i], target, snapshot.CopyFiles(), baselineByGate)
 		// Cancellation or deadline during the scenario's gates interrupts
 		// the scenario: its verdict becomes CANCELLED or TIMEOUT and the
 		// partial results are preserved.
@@ -305,16 +336,22 @@ func runScenario(
 	ctx context.Context,
 	ports Ports,
 	assessment Assessment,
-	scenario catalog.Scenario,
+	entry Selected,
 	target language.Target,
 	files map[string][]byte,
 	baselineByGate map[string]evaluator.GateRun,
 ) (run ScenarioRun) {
+	scenario := entry.Scenario
 	run.Scenario = scenario
 
-	if _, ok := scenario.ImplementationFor(target.Language); !ok {
+	if entry.Err != nil {
+		run.Verdict = evaluator.VerdictError
+		run.Err = entry.Err
+		return run
+	}
+	if !entry.Decision.Applicable {
 		run.Verdict = evaluator.VerdictNotApplicable
-		run.Reason = "no implementation for language " + string(target.Language)
+		run.Reason = entry.Decision.Reason
 		return run
 	}
 
@@ -336,21 +373,6 @@ func runScenario(
 	if ctx.Err() != nil {
 		return run
 	}
-	applicability, err := ports.Applicability.Applicable(ctx, scenario, target, scenarioWorkspace)
-	if err != nil {
-		run.Verdict = evaluator.VerdictError
-		run.Err = fmt.Errorf("engine: evaluate applicability: %w", err)
-		return run
-	}
-	if !applicability.Applicable {
-		run.Verdict = evaluator.VerdictNotApplicable
-		run.Reason = applicability.Reason
-		return run
-	}
-
-	if ctx.Err() != nil {
-		return run
-	}
 	validation, err := ports.Mutator.Mutate(ctx, scenario, target, scenarioWorkspace)
 	if err != nil {
 		run.Verdict = evaluator.VerdictError
@@ -364,6 +386,10 @@ func runScenario(
 	}
 
 	run.GateRuns, run.Err = runGates(ctx, ports, assessment.Gates, scenarioWorkspace, baselineByGate, scenario.ID)
+	spec := scenario.AnchoredEvidence(target.Path)
+	for i := range run.GateRuns {
+		run.GateRuns[i].Evaluate(spec)
+	}
 	if run.Err != nil {
 		run.Verdict = evaluator.VerdictError
 		return run
@@ -374,7 +400,7 @@ func runScenario(
 	}
 	// Evidence file predicates are target-relative; anchor them at the
 	// selected target's root before matching findings.
-	run.Verdict = evaluator.DetermineVerdict(scenario.AnchoredEvidence(target.Path), run.GateRuns)
+	run.Verdict = evaluator.Aggregate(run.GateRuns)
 	return run
 }
 
@@ -413,6 +439,7 @@ func runGates(
 		if ctx.Err() != nil {
 			break
 		}
+		var releaseErr error
 		result := gates.Result{Gate: gate.Name}
 		gateWorkspace, snapshotErr := snapshotWorkspace(ctx, ports, base)
 		if ctx.Err() != nil {
@@ -433,9 +460,9 @@ func runGates(
 			if runErr != nil {
 				result.Err = errors.Join(result.Err, runErr)
 			}
-			if err := releaseWorkspace(ctx, ports, gateWorkspace); err != nil {
-				result.Err = errors.Join(result.Err, err)
-			}
+			// Workspace cleanup has its own deadline. Keep it out of the
+			// command outcome used for evaluation and gate reporting.
+			releaseErr = releaseWorkspace(ctx, ports, gateWorkspace)
 		}
 
 		gateRun := evaluator.GateRun{Gate: gate, Result: result}
@@ -448,8 +475,8 @@ func runGates(
 			ScenarioID: scenarioID,
 			Gate:       gate.Name,
 		})
-		if errors.Is(result.Err, execution.ErrCleanup) {
-			return runs, result.Err
+		if releaseErr != nil || errors.Is(result.Err, execution.ErrCleanup) {
+			return runs, errors.Join(result.Err, releaseErr)
 		}
 	}
 	return runs, nil
