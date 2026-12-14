@@ -4,6 +4,7 @@ package app
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/unstablehumans/gateproof/internal/domain"
@@ -80,5 +81,32 @@ func TestRunNativeGatesRunOfflineAgainstHostCaches(t *testing.T) {
 	}
 	if got := result.Scenarios[0].GateRuns[0].Result.Stdout; got != want {
 		t.Errorf("scenario gate environment = %q, want %q", got, want)
+	}
+}
+
+// TestRunNativeGateFailsWithoutFetching pins what happens when a gate needs
+// a dependency preparation did not provide: with fetching disabled the gate
+// fails like any failing gate (exit status 1, classified by its declared
+// criteria) instead of downloading, and the baseline fails before any
+// mutation.
+func TestRunNativeGateFailsWithoutFetching(t *testing.T) {
+	a, o, adapter := fixtureApp(t)
+	o.Policy.Commands = append(o.Policy.Commands, native.Command{
+		Program: "go", Path: o.GoPath, Arguments: []string{"run", "example.org/missing@v0.0.0"},
+	})
+	f := fixtureSource{doc: "version: 1\nlocale: en\ngates:\n" +
+		"  - {name: fetch, executable: go, args: ['run', 'example.org/missing@v0.0.0'], adapter: controlled, timeout: 10s, findings: stdout, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}\n"}
+	result := a.RunNative(t.Context(), engine.Assessment{Project: &engine.Project{Locale: "en"}}, f, o, engine.Publisher{})
+	assertEmpty(t, o.Parent)
+	if result.State != domain.StateBaselineFailed || len(result.Baseline) != 1 || len(result.Scenarios) != 0 {
+		t.Fatalf("state = %s (err: %v), baseline %d, scenarios %d; want BASELINE_FAILED before any mutation", result.State, result.Err, len(result.Baseline), len(result.Scenarios))
+	}
+	run := result.Baseline[0]
+	if run.Result.Err != nil || run.Result.ExitCode != 1 || run.Gate.IsSuccessful(run.Result) || !run.Gate.IsBlocking(run.Result) ||
+		len(run.Result.Findings) != 0 || adapter.calls != 1 {
+		t.Fatalf("gate run = %+v, want a completed unsuccessful run classified by its declared criteria", run.Result)
+	}
+	if !strings.Contains(run.Result.Stderr, "GOPROXY=off") {
+		t.Fatalf("gate stderr = %q, want the go command's own diagnostic naming the disabled proxy", run.Result.Stderr)
 	}
 }
