@@ -16,7 +16,7 @@ test("a failed catalog request can be retried by keyboard without restarting ins
     if (path.startsWith("/api/v1/")) paths.push(path.slice(8));
   });
   await project.openSelection();
-  await page.route(
+  await pause.route(
     "**/api/v1/scenarios",
     async (route) => {
       await pause.pending;

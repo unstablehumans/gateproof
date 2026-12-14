@@ -118,6 +118,8 @@ for (const { width, locale, theme } of displays) {
     await page.locator("nav a").nth(1).click();
     await expect(page).toHaveURL(/#\/assessment$/);
     await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("lang", locale);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await expect(page.locator("nav a").nth(1)).toHaveAttribute(
       "aria-current",
       "page",

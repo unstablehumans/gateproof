@@ -228,9 +228,9 @@ test("reopens downloads from authorized Web and both standalone viewers after ac
   if (!matches("ReportV2", report)) throw Error("Invalid fixture");
   const { assessment_id, url: hosted } = await openReport(report);
   const filesOnPage = downloads(page);
-  const json = await (await filesOnPage.save("JSON")).path();
+  const json = await (await filesOnPage.save("JSON", "click")).path();
   const html = info.outputPath("web.html");
-  await (await filesOnPage.save("HTML")).saveAs(html);
+  await (await filesOnPage.save("HTML", "click")).saveAs(html);
   const cli = info.outputPath("cli.html");
   writeFileSync(
     cli,
@@ -245,7 +245,7 @@ test("reopens downloads from authorized Web and both standalone viewers after ac
   const files = [json];
   for (const path of [cli, html]) {
     await page.goto(pathToFileURL(path).href);
-    files.push(await (await filesOnPage.save("JSON")).path());
+    files.push(await (await filesOnPage.save("JSON", "click")).path());
   }
   let calls = 0;
   await page.route("/api/v1/session", async (r) => {

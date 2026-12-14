@@ -81,21 +81,26 @@ export async function inspectReport(
   const url = `${origin}/api/v1/assessments/${id}/report`;
   await expect(downloads(page).json).toHaveAccessibleName("Скачать JSON");
   await expect(downloads(page).html).toHaveAccessibleName("Скачать HTML");
-  const saved = await saveAuthorized(page, url, id);
+  const saved = await saveAuthorized(page, url, id, "Enter");
   expect(saved.report).toEqual(report);
   await preferences(page).english.press("Enter");
   await checkForeignAccess(page, origin, id, url);
   return saved.path;
 }
 
-export async function saveAuthorized(page: Page, url: string, id: string) {
+export async function saveAuthorized(
+  page: Page,
+  url: string,
+  id: string,
+  via: "click" | "Enter",
+) {
   const files = downloads(page);
   async function save(format: "JSON" | "HTML") {
     const [response, file] = await Promise.all([
       page.waitForResponse(
         (r) => r.url() === url && r.request().method() === "GET",
       ),
-      files.save(format),
+      files.save(format, via),
     ]);
     expect(response.status()).toBe(200);
     const name = format.toLowerCase();

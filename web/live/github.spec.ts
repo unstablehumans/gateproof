@@ -9,14 +9,14 @@ const repository = "https://github.com/unstablehumans/gateproof";
 test("inspect the default branch from a page URL and revoke the session", async ({
   page,
 }) => {
-  const setup = assessment(page);
+  const project = assessment(page);
   await page.goto("/#/assessment");
-  await setup.setup.click();
-  await setup.url.fill(repository);
+  await project.setup.click();
+  await project.url.fill(repository);
   const inspection = page.waitForResponse("**/api/v1/projects/inspect");
-  await setup.url.press("Enter");
+  await project.url.press("Enter");
   expect((await inspection).status()).toBe(200);
-  await expect(setup.target(/^go:\./)).toBeVisible();
+  await expect(project.target(/^go:\./)).toBeVisible();
   await page.reload();
   const statuses = await page.evaluate(async () => {
     const read = () => fetch("/api/v1/capabilities");
@@ -37,7 +37,7 @@ test("inspect the GitHub page and recover from denied repository gates", async (
   page,
   baseURL,
 }) => {
-  const setup = assessment(page);
+  const project = assessment(page);
   const run = execution(page);
   const ref = "cb2134ea0089dccdd88d163ea64542b0c284526b";
   let launches = 0;
@@ -49,12 +49,12 @@ test("inspect the GitHub page and recover from denied repository gates", async (
       launches++;
   });
   await page.goto("/#/assessment");
-  await setup.setup.click();
-  await setup.url.fill(repository);
-  await setup.ref.fill(ref);
-  await setup.inspect.click();
+  await project.setup.click();
+  await project.url.fill(repository);
+  await project.ref.fill(ref);
+  await project.inspect.click();
   await expect(page.getByText(ref, { exact: true })).toBeVisible();
-  await setup.target(/^go:\./).check();
+  await project.target(/^go:\./).check();
   const validation = () =>
     page.waitForResponse(
       (r) =>
@@ -62,24 +62,25 @@ test("inspect the GitHub page and recover from denied repository gates", async (
         r.url() === `${baseURL}/api/v1/config/validate`,
     );
   const denied = validation();
-  await setup.validate.click();
-  expect((await denied).status()).toBe(403);
-  expect(await (await denied).json()).toMatchObject({ code: "POLICY_DENIED" });
-  await setup.editor.example.click();
-  await expect(setup.editor.yaml).toBeFocused();
-  await expect(setup.editor.yaml).toHaveValue(
+  await project.validate.click();
+  const refusal = await denied;
+  expect(refusal.status()).toBe(403);
+  expect(await refusal.json()).toMatchObject({ code: "POLICY_DENIED" });
+  await project.editor.example.click();
+  await expect(project.editor.yaml).toBeFocused();
+  await expect(project.editor.yaml).toHaveValue(
     readFileSync("live/vet.yaml", "utf8"),
   );
   const validated = validation();
-  await setup.validate.click();
+  await project.validate.click();
   const response = await validated;
   expect(response.status()).toBe(200);
   const { assessment_id: id } = await response.json();
   expect(id).toBeTruthy();
-  await expect(setup.launch).toBeDisabled();
-  await setup.consent.check();
+  await expect(project.launch).toBeDisabled();
+  await project.consent.check();
   expect(launches).toBe(0);
-  await setup.launch.click();
+  await project.launch.click();
   await expect(run.report).toBeVisible({ timeout: 150000 });
   await run.report.click();
   await expect(downloads(page).json).toBeVisible();
@@ -89,6 +90,7 @@ test("inspect the GitHub page and recover from denied repository gates", async (
     page,
     `${baseURL}/api/v1/assessments/${id}/report`,
     id,
+    "click",
   );
   expect(launches).toBe(1);
   expect(report).toMatchObject({

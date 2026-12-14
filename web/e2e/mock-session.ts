@@ -41,7 +41,10 @@ export function watchSession(context: BrowserContext) {
     },
     async dispose() {
       context.off("response", observe);
-      if (active) await revoke(context);
+      if (active) {
+        active = false;
+        await revoke(context);
+      }
       expect(failures).toEqual([]);
     },
   };

@@ -3,9 +3,9 @@ import { matches, type Wire } from "../src/shared/api/validate";
 import type { assessment } from "./assessment";
 import { test } from "./fixtures";
 import { checkContrast, checkLayout } from "./layout";
-
 import { mockOrigin as mock, sample } from "./mock-session";
 import { displays, preferences } from "./preferences";
+import { checked, reply } from "./responses";
 
 async function review(project: ReturnType<typeof assessment>) {
   await project.open(mock);
@@ -85,7 +85,7 @@ test("refresh during launch only reads the accepted run, cancellation uses nativ
   const wait = new Promise<void>((resolve) => {
     accepted = resolve;
   });
-  await page.route("**/api/v1/assessments", async (route) => {
+  await pause.route("**/api/v1/assessments", async (route) => {
     count++;
     expect((await route.fetch()).status()).toBe(202);
     accepted();
@@ -137,7 +137,7 @@ test("production build recovers failed baseline with long labels and no retained
   };
   expect(matches("Snapshot", snapshot)).toBe(true);
   await page.route("**/api/v1/session", (route) =>
-    route.fulfill({ json: { setup_expires_at: expires_at } }),
+    reply(route, "Session", { setup_expires_at: expires_at }),
   );
   await page.route(`**/assessments/${id}`, (route) =>
     route.fulfill({ json: snapshot }),
@@ -214,7 +214,7 @@ for (const { width, locale, theme } of displays)
       await route.fulfill({ status: 202, json: snapshot });
     });
     let streams = 0;
-    await page.route("**/events?*", async (route) => {
+    await pause.route("**/events?*", async (route) => {
       streams++;
       await pause.pending;
       await route.abort();
@@ -255,13 +255,12 @@ for (const { width, locale, theme } of displays)
     await page.route("**/assessments/*", async (route) => {
       reads++;
       if (reads === 1)
-        await route.fulfill({
-          status: 503,
-          json: { code: "SERVICE_UNAVAILABLE" },
-        });
+        await reply(route, "ApiError", { code: "SERVICE_UNAVAILABLE" }, 503);
       else if (reads === 2)
-        await route.fulfill({
-          json: {
+        await reply(
+          route,
+          "Snapshot",
+          checked("Snapshot", {
             ...snapshot,
             state: "TIMEOUT",
             expires_at: new Date(Date.now() + 60000).toISOString(),
@@ -269,8 +268,8 @@ for (const { width, locale, theme } of displays)
             active_scenarios: undefined,
             current_gate: undefined,
             report: "unavailable",
-          },
-        });
+          }),
+        );
       else
         await route.fulfill({
           status: 401,
@@ -279,6 +278,9 @@ for (const { width, locale, theme } of displays)
     });
     pause.release();
     const check = run.check;
+    await expect(check).toHaveAccessibleName(
+      ru ? "Проверить состояние" : "Check status",
+    );
     await expect(check).toBeVisible();
     await expect(page.getByRole("status")).toBeFocused();
     await checkLayout(page);

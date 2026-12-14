@@ -308,7 +308,7 @@ test("leaving a pending download for demo cancels access until a new authorized 
   page.on("download", (file) => downloads.push(file.suggestedFilename()));
   let pending: Request | undefined;
   let delivered = false;
-  await page.route(
+  await pause.route(
     `${root}/report`,
     async (route) => {
       pending = route.request();

@@ -238,7 +238,7 @@ test("leaving during inspection prevents a late result after returning", async (
 }) => {
   let ready = false;
   let delivered = false;
-  await page.route(
+  await pause.route(
     inspectionURL,
     async (route) => {
       const response = await route.fetch();

@@ -1,25 +1,29 @@
-import { expect, test } from "@playwright/test";
-import { mockOrigin, watchSession, withForeignSession } from "./mock-session";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./fixtures";
+import { mockOrigin, withForeignSession } from "./mock-session";
+import { withPausedRoutes } from "./pause";
 import { checked, reportExample } from "./responses";
+
+function bootstrap(page: Page) {
+  return page.evaluate(
+    async () =>
+      (
+        await fetch("/api/v1/session", {
+          method: "POST",
+          headers: { "X-GateProof-Request": "1" },
+        })
+      ).status,
+  );
+}
 
 test("mock ownership survives navigation, explicit revocation and reacquisition", async ({
   page,
+  session,
 }) => {
-  const session = watchSession(page.context());
   await page.goto(mockOrigin);
-  const bootstrap = () =>
-    page.evaluate(
-      async () =>
-        (
-          await fetch("/api/v1/session", {
-            method: "POST",
-            headers: { "X-GateProof-Request": "1" },
-          })
-        ).status,
-    );
-  expect(await bootstrap()).toBe(201);
+  expect(await bootstrap(page)).toBe(201);
   await session.revoke();
-  expect(await bootstrap()).toBe(201);
+  expect(await bootstrap(page)).toBe(201);
   await page.goto("about:blank");
   await session.dispose();
   expect(
@@ -47,15 +51,12 @@ test("a foreign browser releases access and closes on interruption", async ({
   ).toBe(401);
 });
 
-test("unexpected mock cleanup failure is visible", async ({ page }) => {
-  const session = watchSession(page.context());
+test("unexpected mock cleanup failure is visible", async ({
+  page,
+  session,
+}) => {
   await page.goto(mockOrigin);
-  await page.evaluate(() =>
-    fetch("/api/v1/session", {
-      method: "POST",
-      headers: { "X-GateProof-Request": "1" },
-    }).then((r) => r.status),
-  );
+  expect(await bootstrap(page)).toBe(201);
   const end = await page.request.delete(`${mockOrigin}/api/v1/session`, {
     headers: { Origin: mockOrigin, "X-GateProof-Request": "1" },
   });
@@ -70,4 +71,33 @@ test("contract examples are independent and reject invalid replies", () => {
   expect(b.baseline.length).toBeGreaterThan(0);
   expect(checked("Report", b)).toBe(b);
   expect(() => checked("Report", { ...b, state: "RUNNING" })).toThrow(/Report/);
+});
+
+test("an interrupted one-shot route finishes before teardown returns", async ({
+  page,
+}) => {
+  await page.goto("/");
+  let entered = false;
+  let finished = false;
+  await expect(
+    withPausedRoutes(page, async (pause) => {
+      await pause.route(
+        "/held",
+        async (route) => {
+          entered = true;
+          await pause.pending;
+          const response = await page.request.get("/");
+          await route.fulfill({ response });
+          finished = true;
+        },
+        { times: 1 },
+      );
+      await page.evaluate(() => {
+        void fetch("/held");
+      });
+      await expect.poll(() => entered).toBe(true);
+      throw Error("interrupted");
+    }),
+  ).rejects.toThrow("interrupted");
+  expect(finished).toBe(true);
 });
