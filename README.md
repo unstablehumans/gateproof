@@ -15,7 +15,7 @@ Go 1.26 and the tools named by your gates installed.
 go build -o /tmp/gateproof ./cmd/gateproof
 /tmp/gateproof version
 /tmp/gateproof scenarios list
-/tmp/gateproof scenarios show LEAK-002 --locale ru
+/tmp/gateproof scenarios show LEAK-002 --locale en
 /tmp/gateproof init
 ```
 
@@ -57,7 +57,7 @@ The CLI checks their resolved paths before use, including symlinks.
 /tmp/gateproof scan --profile custom --include-id QLT-001
 /tmp/gateproof scan --format json > ../gateproof-report.json
 /tmp/gateproof scan --format html > ../gateproof-report.html
-/tmp/gateproof report ../gateproof-report.json --locale ru
+/tmp/gateproof report ../gateproof-report.json --locale en
 ```
 
 `validate` checks configuration without running tools. `scan` defaults
@@ -83,10 +83,11 @@ for selection rules, exit codes and report compatibility.
 
 ### Offline HTML report
 
-Choose one format per scan. Use `--format html` to open the
-[interactive report](web/docs/cli-report.png) in a modern browser with
-JavaScript enabled. The single file works offline. Switch language or
-theme, filter scenarios and open [evidence](web/docs/cli-report-mobile.png).
+Choose one format per scan. Use `--format html` to save the
+[interactive report](web/docs/cli-report.png) as a single file. Open it
+in a modern browser with JavaScript enabled. No network connection or
+server is required. Switch language or theme, filter scenarios and open
+[evidence](web/docs/cli-report-mobile.png).
 **Download JSON** saves the full report even with filters applied.
 Use `gateproof report` on that JSON. Older readers may reject the
 recorded `html` format. YAML v1 still accepts only `terminal` and `json`.
@@ -94,25 +95,6 @@ recorded `html` format. YAML v1 still accepts only `terminal` and `json`.
 Open only trusted HTML files. Both formats retain project and finding
 details without expiry. Keep them private. A failed write can leave a
 truncated file. Check the exit code and stderr before sharing it.
-
-### Автономный HTML-отчёт
-
-Выберите один формат на запуск. Из корня проверяемого проекта выполните
-`/tmp/gateproof scan --format html > ../gateproof-report.html` для HTML
-или `/tmp/gateproof scan --format json > ../gateproof-report.json` для JSON.
-Прогресс и предупреждения идут в stderr. Храните файлы вне проекта.
-
-Откройте HTML в современном браузере с включённым JavaScript. Сеть и
-сервер не нужны. Доступны обе темы, смена языка, фильтры и подробности
-сценариев. Кнопка **Скачать JSON** сохраняет полный отчёт независимо от
-фильтров. Его можно открыть командой `gateproof report`. Старые версии
-могут отклонить значение `html` в отчёте. В YAML v1 доступны только
-`terminal` и `json`.
-
-Открывайте HTML только из доверенных источников. Файлы обоих форматов
-содержат сведения о проекте и результатах без срока действия. Ограничьте
-доступ к ним. При ошибке записи файл может оказаться неполным. Проверьте
-код выхода и сообщения в stderr перед передачей отчёта.
 
 ## Trusted Web assessment
 
@@ -162,23 +144,21 @@ file in **Use my YAML**. Validate again and review the commands, selection
 and native execution warning before launching. Reloading the execution URL
 resumes the same job while its browser session is valid.
 
-Rebuild the SPA and server together. Each inspection renews the setup
-window (`session_seconds`, default 1800). A launch already under review,
-queued or running keeps its own execution budget. Each result expires
-`report_retention_seconds` after termination (default 86400). Both settings
-accept 1–86400 seconds. With `make web` use `SESSION_SECONDS` and
-`REPORT_RETENTION_SECONDS`. At capacity, wait for cleanup or reduce
-retention for future runs. Restart, revocation or loss of the browser
-cookie can end access earlier. Save JSON or HTML before **Available until**.
-Both files retain sensitive project details after the online copy expires.
+Rebuild the SPA and server together. Each project inspection renews the
+setup window (`session_seconds`, 30 minutes by default). A launch under
+review, queued or running has its own execution time limit.
 
-Собирайте сервер и интерфейс вместе. При проверке проекта на настройку
-по умолчанию даётся 30 минут. У запущенной оценки свой лимит выполнения.
-После завершения результат хранится в памяти до 24 часов. Открытие
-страницы этот срок не продлевает. Перезапуск сервера, отзыв доступа или
-потеря cookie могут закрыть доступ раньше. Сохраните JSON или автономный
-HTML до времени, указанного в поле **Доступен до**. Защитите файлы от
-посторонних. Они содержат данные проекта и остаются у вас без срока действия.
+The server keeps each result in memory for 24 hours by default
+(`report_retention_seconds`), starting when the assessment ends. Viewing
+the report or starting another assessment does not extend that period.
+Both settings accept 1–86400 seconds. With `make web`, use `SESSION_SECONDS`
+and `REPORT_RETENTION_SECONDS`. At capacity, wait for cleanup or reduce
+retention for future runs.
+
+A server restart, access revocation or loss of the browser cookie can end
+access early. Save the report as JSON or offline HTML before the time
+shown under **Available until**. Keep downloaded files private. They
+contain sensitive project details and never expire.
 
 For a pre-approved private repository supply `user` and `password` in
 its entry using a repository-scoped read-only service credential. Keep
