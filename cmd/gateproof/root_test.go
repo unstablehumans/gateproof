@@ -129,5 +129,5 @@ func newRootCommand() *cobra.Command {
 	if err != nil {
 		panic(err)
 	}
-	return buildCLI(t).Command
+	return buildCLI(t, presentation{}).Command
 }

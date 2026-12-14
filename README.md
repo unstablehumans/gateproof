@@ -59,6 +59,13 @@ and ref in this example. The report records the resolved commit.
 /tmp/gateproof scan https://code.example/project.git --ref main --trust-remote
 ```
 
+On an interactive terminal, `scan` shows live activity and the number of
+finished scenarios. Both `scan` and `report` put the outcome and key rates
+first and color the verdicts. Use `--plain` for static output. A nonempty
+`NO_COLOR` or `CI`, a missing or dumb terminal type, or redirected stdout
+also disables styling and animation. Redirecting stderr alone keeps the
+progress log plain while the report can still use color.
+
 Keep saved reports outside the assessed tree. Progress and the native
 warning go to stderr. JSON uses schema 2 with a 64 MiB limit. The viewer
 also reads schema 1. See [developer notes](docs/developer/architecture.md#scan-command)

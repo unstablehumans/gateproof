@@ -15,7 +15,7 @@ type commandLine struct {
 	invalidHelpLocale bool
 }
 
-func buildCLI(translator *i18n.Translator) *commandLine {
+func buildCLI(translator *i18n.Translator, display presentation) *commandLine {
 	root := &commandLine{Command: &cobra.Command{
 		Use:           "gateproof",
 		Short:         translator.Message(i18n.DefaultLocale, "cli.root.short"),
@@ -50,7 +50,7 @@ func buildCLI(translator *i18n.Translator) *commandLine {
 	root.AddCommand(newInitCommand(translator))
 	root.AddCommand(newValidateCommand(translator))
 	root.AddCommand(newScenariosCommand(translator))
-	root.AddCommand(newScanCommand(translator))
-	root.AddCommand(newReportCommand(translator))
+	root.AddCommand(newScanCommand(translator, display))
+	root.AddCommand(newReportCommand(translator, display.output))
 	return root
 }

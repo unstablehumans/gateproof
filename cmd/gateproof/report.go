@@ -5,11 +5,13 @@ import (
 	"io"
 
 	"github.com/spf13/cobra"
+
 	"github.com/unstablehumans/gateproof/internal/i18n"
 	"github.com/unstablehumans/gateproof/internal/report"
 )
 
-func newReportCommand(t *i18n.Translator) *cobra.Command {
+func newReportCommand(t *i18n.Translator, width terminalWidth) *cobra.Command {
+	var plain bool
 	var format string
 	cmd := &cobra.Command{
 		Use:   "report FILE",
@@ -33,17 +35,22 @@ func newReportCommand(t *i18n.Translator) *cobra.Command {
 			if format == "json" {
 				return saved.WriteJSON(cmd.OutOrStdout())
 			}
-			return renderReport(cmd.OutOrStdout(), saved.Report, t, locale, format)
+			columns := 0
+			if !plain {
+				columns = width.columns()
+			}
+			return renderReport(cmd.OutOrStdout(), saved.Report, t, locale, format, columns)
 		},
 	}
+	cmd.Flags().BoolVar(&plain, "plain", false, t.Message(i18n.DefaultLocale, "cli.flag.plain"))
 	cmd.Flags().StringVar(&format, "format", "terminal", t.Message(i18n.DefaultLocale, "cli.flag.format"))
 	return cmd
 }
 
-func renderReport(w io.Writer, r report.Report, t *i18n.Translator, locale, format string) error {
+func renderReport(w io.Writer, r report.Report, t *i18n.Translator, locale, format string, columns int) error {
 	if format == "json" {
 		return report.WriteJSON(w, r)
 	}
-	_, err := io.WriteString(w, r.Terminal(t, locale))
+	_, err := io.WriteString(w, r.TerminalWithWidth(t, locale, columns))
 	return err
 }

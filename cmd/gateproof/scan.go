@@ -46,6 +46,7 @@ func scanSource(dir string) source.Local {
 
 // scanFlags holds the parsed scan invocation.
 type scanFlags struct {
+	display                              presentation
 	configFile                           string
 	target                               string
 	locale                               string
@@ -57,13 +58,18 @@ type scanFlags struct {
 	includeCategories, excludeCategories []string
 }
 
-func newScanCommand(translator *i18n.Translator) *cobra.Command {
+func newScanCommand(translator *i18n.Translator, display presentation) *cobra.Command {
+	var plain bool
 	flags := scanFlags{}
 	scan := &cobra.Command{
 		Use:   "scan [source]",
 		Short: translator.Message(i18n.DefaultLocale, "cli.scan.short"),
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			flags.display = display
+			if plain {
+				flags.display = presentation{}
+			}
 			flags.locale, _ = cmd.Flags().GetString("locale")
 			if cmd.Flags().Changed("timeout") && flags.timeout == 0 || cmd.Flags().Changed("trust-remote") && !flags.trusted {
 				return exitError{usageError(cmd.ErrOrStderr(), translator, flags.locale)}
@@ -78,6 +84,7 @@ func newScanCommand(translator *i18n.Translator) *cobra.Command {
 		},
 	}
 	f := scan.Flags()
+	f.BoolVar(&plain, "plain", false, translator.Message(i18n.DefaultLocale, "cli.flag.plain"))
 	f.StringVar(&flags.configFile, "config", "", "explicit configuration file")
 	f.StringVar(&flags.target, "target", "", "assess the target with this identifier")
 	f.StringVar(&flags.format, "format", "", "report format override (terminal, json)")
@@ -146,7 +153,7 @@ func runScan(
 	stopSignals := forwardSignals(cancel)
 	defer stopSignals()
 
-	printer := &pendingProgress{printer: newProgressPrinter(stderr, translator, locale)}
+	printer := newScanProgress(stderr, translator, flags.display.activity)
 	progress := engine.NewPublisher(printer)
 
 	parent, err := os.MkdirTemp("", "gateproof-scan-")
@@ -170,7 +177,7 @@ func runScan(
 		Selection:  selection,
 		Format:     flags.format,
 		OnLocale:   printer.resolve,
-		Warn:       warnOnce(stderr),
+		Warn:       printer.warning,
 	}, progress)
 
 	format := flags.format
@@ -178,7 +185,7 @@ func runScan(
 		locale = result.Settings.Locale
 		format = result.Settings.Format
 	}
-	printer.resolve(locale)
+	printer.finish(locale)
 	setOutputLocale(stdout, locale)
 	if result.Err != nil {
 		scanDiagnostic(stderr, translator, locale, result.Err)
@@ -202,7 +209,7 @@ func runScan(
 	if flags.minimum != "" {
 		built.SetThreshold(flags.minimum)
 	}
-	if err := renderReport(stdout, built, translator, locale, format); err != nil {
+	if err := renderReport(stdout, built, translator, locale, format, flags.display.output.columns()); err != nil {
 		return err
 	}
 	return exitError{scanExitCode(result, built)}
@@ -283,13 +290,5 @@ func forwardSignals(cancel context.CancelCauseFunc) (stop func()) {
 			signal.Stop(signals)
 			close(done)
 		})
-	}
-}
-
-// warnOnce returns the native-execution warning sink writing to stderr.
-func warnOnce(w io.Writer) func(string) error {
-	return func(message string) error {
-		_, err := fmt.Fprintln(w, message)
-		return err
 	}
 }

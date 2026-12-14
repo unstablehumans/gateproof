@@ -46,13 +46,18 @@ func (w *checkedWriter) Write(data []byte) (int, error) {
 }
 
 func execute(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	display := choosePresentation(probeTerminal(stdout), probeTerminal(stderr))
+	return display.execute(args, stdin, stdout, stderr)
+}
+
+func (display presentation) execute(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	translator, err := i18n.NewEmbedded()
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "GateProof: unavailable locale bundles")
 		return 4
 	}
 	out, diag := &checkedWriter{writer: stdout}, &checkedWriter{writer: stderr}
-	cli := buildCLI(translator)
+	cli := buildCLI(translator, display)
 	cli.SetArgs(append([]string{}, args...)) // nil would make Cobra read os.Args
 	cli.SetIn(stdin)
 	cli.SetOut(out)
