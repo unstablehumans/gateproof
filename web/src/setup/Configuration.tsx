@@ -26,6 +26,8 @@ export function Configuration(props: ConfigurationProps) {
     busy,
     catalog,
     catalogStatus,
+    draft,
+    edit,
   } = useConfiguration(props);
   const picker = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
@@ -127,7 +129,22 @@ export function Configuration(props: ConfigurationProps) {
         ) : (
           <p className="mt-3 text-secondary">{t("configPrivate")}</p>
         )}
-        {catalog && <Selection catalog={catalog} />}
+        {catalog && (
+          <Selection
+            catalog={catalog}
+            draft={draft}
+            edit={edit}
+            invalid={
+              status === "selectionMissing" || status === "selectionRejected"
+            }
+          />
+        )}
+        {draft && (
+          <div className="mt-3 text-xs text-secondary">
+            {t("overrideActive")} ·{" "}
+            <code className="text-accent">{draft.profile}</code>
+          </div>
+        )}
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <Button
             className="gap-2 border border-accent bg-selected px-4 text-accent! hover:underline"

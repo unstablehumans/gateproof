@@ -143,6 +143,19 @@ configuration without loading the catalog.
 **Условия** под REL-001. При оценке движок проверит, применим ли
 сценарий. Проверить конфигурацию можно и без загрузки каталога.
 
+Select **custom**. Include category REL and scenario REL-001, then
+exclude REL-002. Validate to see only REL-001. Exclude REL as well and
+validate to see the rejection. Clear that exclusion and retry. Choose
+**Use configuration** to clear all overrides and validate again. The
+sample repository selects both scenarios.
+
+Выберите **custom**. Включите категорию REL и сценарий REL-001,
+исключите REL-002 и проверьте конфигурацию. Останется только REL-001.
+Исключите также REL и повторите проверку, чтобы увидеть ошибку.
+Снимите это исключение и повторите проверку. Выберите **Из конфигурации**,
+чтобы сбросить фильтры. После проверки примера из репозитория в списке
+будут оба сценария.
+
 ## Web contract
 
 Edit [the OpenAPI contract](../api/openapi.yaml) and its synthetic examples

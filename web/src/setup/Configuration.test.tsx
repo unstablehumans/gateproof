@@ -653,3 +653,39 @@ test("switching to repository validation excludes the held draft from the wire",
   click(explicit);
   expect(text().value).toBe("version: sensitive-marker");
 });
+test("a profile override preserves the exact uploaded document and omits the ref and target", async () => {
+  const { replies, calls } = await open();
+  click(explicit);
+  const raw = "version: 1\r\nselection:\r\n  profile: extended\r\n";
+  upload(file(raw));
+  await screen.findByText("Document loaded.");
+  const text = { en: "Sample", ru: "Пример" };
+  await run("Load catalog", replies, {
+    catalog_version: "v1",
+    categories: ["REL"],
+    profiles: ["standard"],
+    scenarios: [
+      {
+        id: "REL-001",
+        category: "REL",
+        version: "1",
+        severity: "high",
+        languages: ["go"],
+        optional: false,
+        description: text,
+        recommendations: text,
+        applicability: text,
+      },
+    ],
+  });
+  expect(screen.queryByRole("radio", { name: "extended" })).toBeNull();
+  fireEvent.click(radio(/^standard$/));
+  await run(validate, replies, review);
+  expect(calls).toHaveLength(5);
+  expect(await calls[4]?.json()).toEqual({
+    url,
+    revision,
+    config: { source: "explicit", yaml: raw },
+    selection: { profile: "standard" },
+  });
+});

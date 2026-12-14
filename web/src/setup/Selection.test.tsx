@@ -168,3 +168,79 @@ test("service and transport failures leave the editor and inherited validation u
   });
   expect(screen.getByText("Configuration validated.")).toBeTruthy();
 });
+const profile = (name: string) =>
+  screen.getByRole<HTMLInputElement>("radio", { name });
+const check = (name: string) =>
+  screen.getByRole<HTMLInputElement>("checkbox", { name });
+const select = (name: string) => fireEvent.click(profile(name));
+const toggle = (name: string) => fireEvent.click(check(name));
+const include = "Include scenario OPT-001";
+const exclude = "Exclude category REL";
+const chooseTarget = () =>
+  fireEvent.click(screen.getByRole("radio", { name: /^api/ }));
+test("profile changes retain the override while reset returns to inherited validation", async () => {
+  const { calls, send } = await open();
+  await send(load, catalog);
+  expect(profile("Use configuration").checked).toBe(true);
+  select("custom");
+  toggle(include);
+  toggle(exclude);
+  select("extended");
+  chooseTarget();
+  click("Use my YAML");
+  click("Repository file");
+  expect(profile("extended").checked).toBe(true);
+  expect(check(include).checked).toBe(true);
+  expect(check(exclude).checked).toBe(true);
+  expect(calls).toHaveLength(4);
+  const selection = {
+    profile: "extended",
+    include: { ids: ["OPT-001"] },
+    exclude: { categories: ["REL"] },
+  };
+  await send(validate, { ...review, selection, scenario_ids: ["OPT-001"] });
+  expect(await calls[4]?.json()).toEqual({
+    url,
+    revision,
+    config: { source: "repository" },
+    target_id: "api",
+    selection,
+  });
+  select("Use configuration");
+  await send(validate, review);
+  expect(await calls[5]?.json()).not.toHaveProperty("selection");
+  select("standard");
+  expect(check(include).checked).toBe(false);
+  expect(check(exclude).checked).toBe(false);
+});
+test("custom requires an inclusion and allows correction after service rejection", async () => {
+  const { calls, send } = await open();
+  await send(load, catalog);
+  select("custom");
+  toggle(exclude);
+  click(validate);
+  expect(calls).toHaveLength(4);
+  expect(screen.getByText(/Include at least one/)).toBeTruthy();
+  toggle("Include category REL");
+  for (const diagnostics of [
+    undefined,
+    [{ field: "selection", reason: "INVALID" }],
+  ]) {
+    await send(
+      validate,
+      Response.json(
+        { code: "INVALID_SELECTION", diagnostics },
+        { status: 422 },
+      ),
+    );
+    expect(screen.getByText(/Adjust the filters/)).toBeTruthy();
+    expect(check(exclude).checked).toBe(true);
+  }
+  toggle(exclude);
+  await send(validate, {
+    ...review,
+    selection: { profile: "custom", include: { categories: ["REL"] } },
+  });
+  expect(screen.getByText("Configuration validated.")).toBeTruthy();
+  expect(calls).toHaveLength(7);
+});

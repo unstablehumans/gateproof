@@ -140,6 +140,23 @@ const en = {
   catalogHelp: "GateProof checks applicability during assessment.",
   catalogOptional: "Optional",
   catalogCore: "Core",
+  inheritSelection: "Use configuration",
+  inheritHint:
+    "Validation uses the selection in your configuration. Choose a profile to replace it.",
+  standardHint:
+    "Core scenarios only. Optional scenarios stay out even if included.",
+  extendedHint: "All scenarios, including optional ones.",
+  customHint: "Choose at least one category or scenario from the full catalog.",
+  filterHint:
+    "This replaces the configured selection. Inclusions narrow the profile to any matching category or ID. Exclusions take priority.",
+  include: "Include",
+  exclude: "Exclude",
+  actionCategory: "category",
+  actionScenario: "scenario",
+  selectionMissing: "Include at least one category or scenario for custom.",
+  selectionRejected:
+    "Adjust the filters or choose a different profile and validate again.",
+  overrideActive: "Selection override",
   setupOpen: "Set up project",
   setupTitle: "Git repository",
   setupHint:
@@ -365,6 +382,23 @@ const ru: typeof en = {
   catalogHelp: "GateProof определит применимость при оценке.",
   catalogOptional: "Дополнительный",
   catalogCore: "Основной",
+  inheritSelection: "Из конфигурации",
+  inheritHint:
+    "При проверке используется выбор из конфигурации. Чтобы заменить его, выберите профиль.",
+  standardHint:
+    "Только основные сценарии. Дополнительные сценарии не входят в этот профиль даже при явном выборе.",
+  extendedHint: "Все сценарии, включая дополнительные.",
+  customHint:
+    "Выберите хотя бы одну категорию или сценарий из полного каталога.",
+  filterHint:
+    "Этот выбор заменит настройки сценариев. В профиле останутся сценарии, которые подходят хотя бы по одной выбранной категории или ID. Исключения имеют приоритет.",
+  include: "Включить",
+  exclude: "Исключить",
+  actionCategory: "категорию",
+  actionScenario: "сценарий",
+  selectionMissing: "Для custom включите хотя бы одну категорию или сценарий.",
+  selectionRejected: "Измените фильтры или профиль и повторите проверку.",
+  overrideActive: "Выбор вместо настроек файла",
   setupOpen: "Настроить проект",
   setupTitle: "Git-репозиторий",
   setupHint:

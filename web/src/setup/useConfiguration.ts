@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiFailure } from "../shared/api/client";
 import type { Wire } from "../shared/api/validate";
 import { problem, readDocument } from "./document";
+import { type Draft, selectionFor } from "./selectionDraft";
 import { type InspectedProject, setupApi } from "./useInspection";
 
 type Target = Wire["Target"];
@@ -67,6 +68,7 @@ export function useConfiguration({
   stale,
 }: ConfigurationProps) {
   const { inspection, languages, active } = project;
+  const [draft, setDraft] = useState<Draft>();
   const [catalog, setCatalog] = useState<Wire["Catalog"]>();
   const [catalogStatus, setCatalogStatus] = useState("");
   const [chosen, setChosen] = useState<Target>();
@@ -89,6 +91,11 @@ export function useConfiguration({
     setDiagnostics([]);
   }
 
+  function edit(next: Draft | undefined) {
+    if (!active()) return;
+    invalidate();
+    setDraft(next);
+  }
   function choose(target?: Target) {
     if (!active()) return;
     invalidate();
@@ -149,7 +156,13 @@ export function useConfiguration({
           setStatus(issue);
           return;
         }
+        const selection = selectionFor(draft, catalog);
+        if (selection === null) {
+          setStatus("selectionMissing");
+          return;
+        }
         const result = await client.validate({
+          ...(selection && { selection }),
           url,
           revision: inspection.revision,
           config: explicit
@@ -195,6 +208,10 @@ export function useConfiguration({
           return;
         }
         setDiagnostics(error.diagnostics ?? []);
+        if (error.code === "INVALID_SELECTION" && draft) {
+          setStatus("selectionRejected");
+          return;
+        }
         setStatus(
           error.code === "AMBIGUOUS_TARGET" && !chosen
             ? "configUnresolved"
@@ -217,6 +234,8 @@ export function useConfiguration({
     run,
     catalog,
     catalogStatus,
+    draft,
+    edit,
     busy:
       catalogStatus === "loadingCatalog" ||
       Object.values(pending).includes(status),
