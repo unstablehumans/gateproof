@@ -79,3 +79,18 @@ raw output, secrets and command arguments from responses and logs.
 #### Scenario: Foreign ID
 - **WHEN** another session attempts status, events, cancellation, replay or report access by ID
 - **THEN** the response is indistinguishable from an unknown ID and the owner retains control
+
+### Requirement: End-to-end execution budget and supervision
+
+The service SHALL validate explicit configuration before acquisition,
+use one captured launch tree and count acquisition and queue time against
+the effective assessment timeout. Command supervision SHALL survive
+abrupt loss of the server or runner.
+
+#### Scenario: Slow acquisition
+- **WHEN** acquisition and queue time consume the effective budget of an admitted run
+- **THEN** it ends in TIMEOUT without starting a native command
+
+#### Scenario: Abrupt loss
+- **WHEN** the server or runner is killed during a gate with a child
+- **THEN** the supervising processes stop the gate group and confirm termination before releasing its scratch space

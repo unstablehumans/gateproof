@@ -15,6 +15,7 @@
 
 - [ ] 3.1 Verify import boundaries and implement the separate runner with bounded private IPC, warning, exact approvals, isolated scratch and controlled environment.
 - [ ] 3.2 Run trusted integration cases through the real service and runner for success, failed baseline, cancellation, timeout, process loss, cleanup and safe partial reports.
+- [ ] 3.2a Verify invalid explicit input makes no fetch, slow capture and queue delay consume the original deadline, and killing server and runner separately stops a real gate and child before storage release. Check resolved tool paths through filesystem aliases on macOS.
 - [ ] 3.3 Update architecture, API notes, source build and trusted operation examples. Confirm CLI independence and actual response compatibility.
 
 ## 4. Verification

@@ -92,3 +92,23 @@ view and export. Preserve schema 1 fixtures separately from schema 2
 including sparse failures, root paths, inventory, environment, category
 counts, evidence attribution and incompleteness. No browser evaluation.
 Validate actual documents against offline contracts in addition to mocks.
+
+## Deadline and process ownership
+
+Validate explicit YAML and overrides before remote acquisition. The
+launch request captures once, with its own start time and a deadline.
+Pass the same bytes and absolute deadline through admission, queue and
+IPC. Apply the tighter effective timeout from that start, including
+time spent obtaining a repository default. If capture itself fails,
+reject before admission. If a valid job exhausts its budget before
+execution, finalize TIMEOUT without a probe. No new timeout on dequeue.
+
+A runner and each native command have different process groups. For Web,
+place a trusted supervisor between runner and each native invocation,
+including probes. The supervisor owns the command group from creation,
+observes runner loss via EOF and uses the existing group stop, wait and
+verification path even if the runner dies abruptly. No control handles
+reach a gate. Keep a separate lifetime handle or lock through supervisor
+cleanup. Wait for group cleanup before removing the run directory and
+publishing success. Restart must respect live ownership, never signal
+stale PIDs from disk, and fail closed on unconfirmed cleanup.
