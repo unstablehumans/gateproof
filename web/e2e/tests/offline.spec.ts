@@ -1,12 +1,14 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { expect, type Page, type TestInfo } from "@playwright/test";
-import { matches } from "../src/shared/api/validate";
-import { test } from "./hosted";
-import { checkContrast, checkLayout } from "./layout";
-import { preferences } from "./preferences";
-import { analysis, downloads } from "./report";
-import { reportExample } from "./responses";
+import { matches } from "../../src/shared/api/validate";
+import { checkContrast } from "../assertions/accessibility";
+import { checkLayout } from "../assertions/layout";
+import { header } from "../components/Header";
+import { downloads } from "../components/ReportDownloads";
+import { test } from "../fixtures/hosted";
+import { reportExample } from "../fixtures/responses";
+import { reportPage } from "../pages/ReportPage";
 
 const viewer = readFileSync("../internal/report/viewer.html", "utf8");
 const hostile =
@@ -48,7 +50,7 @@ function sample() {
 
 async function inspect(page: Page) {
   await expect(page.getByText(hostile)).toBeVisible();
-  await analysis(page).select({
+  await reportPage(page).select({
     Status: "BLOCKED",
     Category: "CRYPTO",
     Severity: "high",
@@ -103,7 +105,7 @@ test("the portable file matches the production report, reloads and saves unfilte
         .getByRole("button", { name: new RegExp(`^${locale}`) })
         .press("Enter");
       for (const theme of ["dark", "light"] as const) {
-        await preferences(local).setTheme(theme);
+        await header(local).setTheme(theme);
         await expect(
           local.getByRole("button", { name: /#1 CRYPTO-001/ }),
         ).toHaveAttribute("aria-expanded", "true");
@@ -157,7 +159,7 @@ test("hosted HTML export remains usable offline after the owner loses access", a
         .getByRole("button", { name: new RegExp(`^${lang}`) })
         .press("Enter");
       for (const dark of [false, true]) {
-        await preferences(page).setTheme(dark ? "dark" : "light");
+        await header(page).setTheme(dark ? "dark" : "light");
         const button = downloads(page).html;
         await button.focus();
         await expect(button).toBeFocused();

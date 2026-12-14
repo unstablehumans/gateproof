@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-export function assessment(page: Page) {
+export function assessmentPage(page: Page) {
   const git = page.getByRole("region", {
     name: /^(Git repository|Git-репозиторий)$/,
   });
@@ -78,20 +78,5 @@ export function assessment(page: Page) {
     launch: warning.getByRole("button", {
       name: /^(Launch assessment|Запустить оценку)$/,
     }),
-  };
-}
-
-export function execution(page: Page) {
-  return {
-    cancel: page.getByRole("button", {
-      name: /^(Cancel assessment|Отменить оценку)$/,
-    }),
-    check: page.getByRole("button", {
-      name: /^(Check status|Проверить состояние)$/,
-    }),
-    retry: page.getByRole("button", { name: "Retry launch", exact: true }),
-    report: page.getByRole("link", { name: /^(Open report|Открыть отчёт)$/ }),
-    state: (state: string) =>
-      page.getByRole("status").getByText(state, { exact: true }),
   };
 }

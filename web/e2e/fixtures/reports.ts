@@ -1,5 +1,5 @@
-import { reportFor } from "../mock/fixtures";
-import type { Wire } from "../src/shared/api/validate";
+import { reportFor } from "../../mock/fixtures";
+import type { Wire } from "../../src/shared/api/validate";
 import type { OpenReport } from "./hosted";
 import { reportExample } from "./responses";
 export const longName = "integration-check-with-a-long-technical-name-east";

@@ -1,13 +1,16 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { expect } from "@playwright/test";
-import { matches } from "../src/shared/api/validate";
-import { test } from "./hosted";
-import { importPage } from "./import-page";
-import { checkContrast, checkLayout } from "./layout";
-import { displays, preferences } from "./preferences";
-import { analysis, downloads } from "./report";
-import { reportExample } from "./responses";
+import { matches } from "../../src/shared/api/validate";
+import { checkContrast } from "../assertions/accessibility";
+import { checkLayout } from "../assertions/layout";
+import { displays, header } from "../components/Header";
+import { downloads } from "../components/ReportDownloads";
+import { test } from "../fixtures/hosted";
+import { reportExample } from "../fixtures/responses";
+import { homePage } from "../pages/HomePage";
+import { importPage } from "../pages/ImportPage";
+import { reportPage } from "../pages/ReportPage";
 
 const saved = (name: string) =>
   readFileSync(`../internal/report/testdata/saved/${name}.json`, "utf8");
@@ -16,11 +19,10 @@ for (const { width, locale, theme } of displays) {
   test(`local ${width} ${locale} ${theme}`, async ({ page }, info) => {
     const local = importPage(page);
     await page.setViewportSize({ width, height: 820 });
-    await page.goto("/");
-    await preferences(page).apply(locale, theme);
-    await page
-      .getByRole("link", { name: /Open JSON report|Открыть JSON-отчёт/ })
-      .press("Enter");
+    const home = homePage(page);
+    await home.open();
+    await header(page).apply(locale, theme);
+    await home.importReport.press("Enter");
     await expect(page.locator("main")).toBeFocused();
     await page.keyboard.press("Tab");
     const { picker } = local;
@@ -42,7 +44,7 @@ for (const { width, locale, theme } of displays) {
     await expect(page.locator("h1")).toBeFocused();
     await expect(page.locator("main time,main a,[download]")).toHaveCount(0);
     const filters = page.getByRole("combobox");
-    const view = analysis(page);
+    const view = reportPage(page);
     await view.select({
       Status: "DETECTED",
       Category: "REL",

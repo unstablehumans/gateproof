@@ -1,12 +1,14 @@
 import { expect, type Request } from "@playwright/test";
-import { matches } from "../src/shared/api/validate";
-import { inspectDetails } from "./evidence";
-import { test } from "./hosted";
-import { checkContrast, checkLayout } from "./layout";
-import { displays, preferences } from "./preferences";
-import { analysis, saveJSON } from "./report";
-import { longName, open } from "./report-data";
-import { reply, reportExample } from "./responses";
+import { matches } from "../../src/shared/api/validate";
+import { checkContrast } from "../assertions/accessibility";
+import { saveJSON } from "../assertions/downloads";
+import { inspectDetails } from "../assertions/evidence";
+import { checkLayout } from "../assertions/layout";
+import { displays, header } from "../components/Header";
+import { test } from "../fixtures/hosted";
+import { longName, open } from "../fixtures/reports";
+import { reply, reportExample } from "../fixtures/responses";
+import { reportPage } from "../pages/ReportPage";
 
 for (const { width, locale, theme } of displays) {
   test(`overview ${width} ${locale} ${theme}`, async ({
@@ -25,7 +27,7 @@ for (const { width, locale, theme } of displays) {
     if (theme === "light") await page.keyboard.press("Space");
     await page.keyboard.press("Shift+Tab");
     if (locale === "ru") await page.keyboard.press("Enter");
-    const ru = preferences(page).russian;
+    const ru = header(page).russian;
     await expect(ru).toBeFocused();
     await expect(ru).toHaveCSS("outline-style", "solid");
     await expect(page.locator("html")).toHaveAttribute("lang", locale);
@@ -42,17 +44,17 @@ for (const { width, locale, theme } of displays) {
     if (width === 320)
       await expect(page.getByText("sample-1")).toBeInViewport();
     await checkLayout(page);
-    const status = page.getByRole("combobox", {
-      name: locale === "ru" ? "Статус" : "Status",
-    });
+    const view = reportPage(page);
+    const status = view.filters.Status;
+    await expect(status).toHaveAccessibleName(
+      locale === "ru" ? "Статус" : "Status",
+    );
     await status.press("d");
     await expect(status).toBeFocused();
     await expect(status).toHaveValue("DETECTED");
     await expect(status).toHaveCSS("outline-style", "solid");
     await checkContrast(page);
-    await page
-      .getByRole("button", { name: /Reset filters|Сбросить фильтры/ })
-      .press("Enter");
+    await view.reset.press("Enter");
     await expect(status).toHaveValue("");
     await expect(page.getByRole("table")).toHaveCount(2);
     expect(calls).toHaveLength(3);
@@ -63,7 +65,7 @@ for (const { width, locale, theme } of displays) {
     await inspectDetails(page, info);
 
     await open(hosted, "long");
-    const { matrix } = analysis(page);
+    const { matrix } = view;
     await expect(
       matrix.getByRole("columnheader", { name: longName }),
     ).toHaveCount(1);
@@ -85,10 +87,8 @@ for (const { width, locale, theme } of displays) {
     ).toContainText("REL-001");
     await expect(matrix.getByText("QLT-001")).toBeVisible();
     await matrix.screenshot({ path: info.outputPath("wide.png") });
-    await analysis(page)
-      .trigger(/#1 REL-001/)
-      .press("Enter");
-    const details = analysis(page).details(/#1 REL-001/);
+    await view.trigger(/#1 REL-001/).press("Enter");
+    const details = view.details(/#1 REL-001/);
     await expect(details.getByText(/Unspecified|Не указана/)).toBeVisible();
     await expect(
       details.getByText(/No matching run|Запуск не найден/),
@@ -176,9 +176,11 @@ test("a conflicting filter leaves the exact long gate name readable on mobile", 
 }, info) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await open(hosted, "long");
-  const gate = page.getByRole("combobox", { name: "Gate" });
-  await gate.selectOption(longName);
-  await page.getByRole("combobox", { name: "Status" }).selectOption("MISSED");
+  const view = reportPage(page);
+  await expect(view.filters.Gate).toHaveAccessibleName("Gate");
+  await view.filters.Gate.selectOption(longName);
+  await expect(view.filters.Status).toHaveAccessibleName("Status");
+  await view.filters.Status.selectOption("MISSED");
   const feedback = page.getByRole("status");
   await expect(feedback).toContainText("0 of 2");
   await expect(feedback).toContainText(longName);
@@ -194,8 +196,10 @@ test("keyboard filter recovery, preference changes and new report lifetime", asy
   hosted,
 }, info) => {
   await open(hosted, "long");
-  const status = page.getByRole("combobox", { name: "Status" });
-  const category = page.getByRole("combobox", { name: "Category" });
+  const view = reportPage(page);
+  const { Status: status, Category: category } = view.filters;
+  await expect(status).toHaveAccessibleName("Status");
+  await expect(category).toHaveAccessibleName("Category");
   const feedback = page.getByRole("status");
   await status.press("d");
   await expect(status).toHaveValue("DETECTED");
@@ -210,17 +214,20 @@ test("keyboard filter recovery, preference changes and new report lifetime", asy
     .getByRole("region", { name: "Scenario analysis" })
     .screenshot({ path: info.outputPath("zero.png") });
   for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
-  const reset = page.getByRole("button", { name: "Reset filters" });
+  const { reset } = view;
+  await expect(reset).toHaveAccessibleName("Reset filters");
   await expect(reset).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(reset).toBeFocused();
   await expect(feedback).toContainText("2 of 2");
   await status.selectOption("DETECTED");
-  await page.getByRole("combobox", { name: "Gate" }).selectOption("unit");
+  await expect(view.filters.Gate).toHaveAccessibleName("Gate");
+  await view.filters.Gate.selectOption("unit");
   await page.getByRole("button", { name: /Russian/ }).click();
   await page.getByRole("button", { name: "Тёмная тема" }).click();
   await expect(feedback).toContainText("1 из 2");
-  const matrix = page.getByRole("table", { name: "Сценарий × Проверка" });
+  const { matrix } = view;
+  await expect(matrix).toHaveAccessibleName("Сценарий × Проверка");
   await expect(matrix.getByRole("cell")).toHaveText([
     "DETECTEDНеполное покрытие",
     "TIMEOUT",
@@ -229,7 +236,8 @@ test("keyboard filter recovery, preference changes and new report lifetime", asy
     .getByRole("region", { name: "Анализ сценариев" })
     .screenshot({ path: info.outputPath("filtered.png") });
   const { assessment_id } = await open(hosted, "completed");
-  const translated = page.getByRole("combobox", { name: "Статус" });
+  const translated = view.filters.Status;
+  await expect(translated).toHaveAccessibleName("Статус");
   await expect(page.getByText(assessment_id)).toBeVisible();
   await expect(translated).toHaveValue("");
   await translated.selectOption("DETECTED");
@@ -387,7 +395,8 @@ test("schema 2 preserves a partial blocked verdict and timeout through export", 
   await expect(
     page.getByText("Incomplete report", { exact: true }),
   ).toBeVisible();
-  const matrix = page.getByRole("table", { name: "Scenario × Gate" });
+  const { matrix } = reportPage(page);
+  await expect(matrix).toHaveAccessibleName("Scenario × Gate");
   await expect(matrix.locator('td[data-label="lint"]')).toContainText(
     "BLOCKED",
   );

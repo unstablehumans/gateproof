@@ -1,5 +1,6 @@
 import type { Page, Request, Route } from "@playwright/test";
-import type { Wire } from "../src/shared/api/validate";
+import type { Wire } from "../../src/shared/api/validate";
+import { reportPage } from "../pages/ReportPage";
 import { test as base } from "./pause";
 import { reply } from "./responses";
 
@@ -48,8 +49,7 @@ function hostedReports(page: Page) {
     };
     page.on("request", record);
     for (const [url, handler] of routes) await page.route(url, handler);
-    const url = `/#/assessment/${assessment_id}/report`;
-    await page.goto(url);
+    const url = await reportPage(page).open(assessment_id);
     return { calls, root, assessment_id, report, url };
   }
   return { open, dispose: () => clear?.() };

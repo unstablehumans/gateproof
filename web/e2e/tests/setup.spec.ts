@@ -1,9 +1,14 @@
 import { expect } from "@playwright/test";
-import { matches } from "../src/shared/api/validate";
-import { test } from "./fixtures";
-import { checkContrast, checkLayout } from "./layout";
-import { mockSetup as mock, mockOrigin, sample } from "./mock-session";
-import { displays, preferences } from "./preferences";
+import { matches } from "../../src/shared/api/validate";
+import { checkContrast } from "../assertions/accessibility";
+import { checkLayout } from "../assertions/layout";
+import { displays, header } from "../components/Header";
+import {
+  mockSetup as mock,
+  mockOrigin,
+  sample,
+} from "../fixtures/mock-session";
+import { test } from "../fixtures/test";
 
 const inspectionURL = `${mockOrigin}/api/v1/projects/inspect`;
 const sha = "a1b2c3d4".repeat(5);
@@ -102,7 +107,7 @@ for (const { width, locale, theme } of displays)
   test(`setup ${width} ${locale} ${theme}`, async ({ page, project }, info) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto(mock);
-    await preferences(page).apply(locale, theme);
+    await header(page).apply(locale, theme);
     const url = project.url;
     const ref = project.ref;
     const inspect = project.inspect;

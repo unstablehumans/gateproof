@@ -1,9 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { execution } from "../e2e/assessment";
-import { preferences } from "../e2e/preferences";
-import { analysis, downloads, embeddedReport } from "../e2e/report";
+import { embeddedReport } from "../e2e/assertions/downloads";
+import { header } from "../e2e/components/Header";
+import { downloads } from "../e2e/components/ReportDownloads";
+import { executionPage } from "../e2e/pages/ExecutionPage";
+import { reportPage } from "../e2e/pages/ReportPage";
 import { matches } from "../src/shared/api/validate";
 
 export async function inspectReport(
@@ -31,7 +33,7 @@ export async function inspectReport(
   expect(report.categories).toMatchObject([
     { category: "QLT", metrics: { evaluated: 2, blocked: 1, missed: 1 } },
   ]);
-  await execution(page).report.press("Enter");
+  await executionPage(page).report.press("Enter");
   await expect(page.getByText(id, { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByText(id, { exact: true })).toBeVisible();
@@ -52,7 +54,7 @@ export async function inspectReport(
   await expect(
     page.getByRole("region", { name: "Effective configuration" }),
   ).toContainText("QLT-002");
-  const view = analysis(page);
+  const view = reportPage(page);
   const { matrix } = view;
   await expect(matrix.locator('td[data-label="vet"]')).toHaveText([
     "BLOCKED",
@@ -76,14 +78,14 @@ export async function inspectReport(
   await expect(evidence).toContainText("vet");
   await expect(evidence.getByText("9", { exact: true })).toBeVisible();
   await expect(page.getByText(first.recommendations.en)).toBeVisible();
-  await preferences(page).russian.press("Enter");
+  await header(page).russian.press("Enter");
   await expect(page.getByText(first.recommendations.ru)).toBeVisible();
   const url = `${origin}/api/v1/assessments/${id}/report`;
   await expect(downloads(page).json).toHaveAccessibleName("Скачать JSON");
   await expect(downloads(page).html).toHaveAccessibleName("Скачать HTML");
   const saved = await saveAuthorized(page, url, id, "Enter");
   expect(saved.report).toEqual(report);
-  await preferences(page).english.press("Enter");
+  await header(page).english.press("Enter");
   await checkForeignAccess(page, origin, id, url);
   return saved.path;
 }

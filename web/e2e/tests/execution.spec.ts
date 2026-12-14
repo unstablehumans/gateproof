@@ -1,20 +1,21 @@
 import { expect, type Page } from "@playwright/test";
-import { matches, type Wire } from "../src/shared/api/validate";
-import type { assessment } from "./assessment";
-import { test } from "./fixtures";
-import { checkContrast, checkLayout } from "./layout";
-import { mockOrigin as mock, sample } from "./mock-session";
-import { displays, preferences } from "./preferences";
-import { reply } from "./responses";
+import { matches, type Wire } from "../../src/shared/api/validate";
+import { checkContrast } from "../assertions/accessibility";
+import { checkLayout } from "../assertions/layout";
+import { displays, header } from "../components/Header";
+import { mockOrigin as mock, sample } from "../fixtures/mock-session";
+import { reply } from "../fixtures/responses";
+import { test } from "../fixtures/test";
+import type { assessmentPage } from "../pages/AssessmentPage";
 
-async function review(project: ReturnType<typeof assessment>) {
+async function review(project: ReturnType<typeof assessmentPage>) {
   await project.open(mock);
   await project.inspectSource(sample);
   await project.target(/^api/).press("Space");
   await project.validate.press("Enter");
   await expect(project.consent).toBeVisible();
 }
-async function launch(page: Page, project: ReturnType<typeof assessment>) {
+async function launch(page: Page, project: ReturnType<typeof assessmentPage>) {
   await project.consent.press("Space");
   await project.launch.press("Enter");
   await expect(page).toHaveURL(/\/execution$/);
@@ -163,8 +164,8 @@ for (const { width, locale, theme } of displays)
     await page.setViewportSize({ width, height: 900 });
     await review(project);
     const ru = locale === "ru";
-    if (ru) await preferences(page).russian.press("Enter");
-    if (theme === "light") await preferences(page).toggle.press("Enter");
+    if (ru) await header(page).russian.press("Enter");
+    if (theme === "light") await header(page).toggle.press("Enter");
     const consent = project.consent;
     const submit = project.launch;
     await expect(submit).toHaveAccessibleName(
@@ -239,15 +240,15 @@ for (const { width, locale, theme } of displays)
     });
     await expect.poll(() => streams).toBe(1);
     for (const control of [
-      preferences(page).english,
-      preferences(page).russian,
-      preferences(page).toggle,
-      preferences(page).toggle,
+      header(page).english,
+      header(page).russian,
+      header(page).toggle,
+      header(page).toggle,
     ]) {
       await control.press("Enter");
       await expect(control).toBeFocused();
     }
-    if (!ru) await preferences(page).english.press("Enter");
+    if (!ru) await header(page).english.press("Enter");
     await expect(cancel).toBeVisible();
     await cancel.focus();
     expect(streams).toBe(1);

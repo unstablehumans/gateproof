@@ -7,7 +7,7 @@ export const displays = [320, 1280].flatMap((width) =>
 );
 type Display = (typeof displays)[number];
 
-export function preferences(page: Page) {
+export function header(page: Page) {
   const russian = page.getByRole("button", { name: /Russian|Русский/ });
   const english = page.getByRole("button", { name: /English|Английский/ });
   const toggle = page.getByRole("button", {

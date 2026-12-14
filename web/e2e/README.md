@@ -6,24 +6,47 @@ suite starts its own production preview on port 4173 and synthetic mock on
 independent cases on half the available CPUs, rounded down, with one to
 five workers. Transitions within a journey stay together.
 
+## Find a test or a shared control
+
+Start with the user journey in [tests](tests/). For example,
+[queue recovery](tests/assessment-recovery.spec.ts) checks what the user
+reviewed, verifies that no stream opened after refusal, then presses Retry.
+Keep expected outcomes, exact localized labels, focus order and keyboard
+or pointer interactions visible in the test.
+
+- [Pages](pages/) expose navigation and controls for Home, setup,
+  execution, local import and hosted reports. [ImportPage](pages/ImportPage.ts)
+  handles the native file chooser, raw files and drops.
+- [Components](components/) scope reusable controls to their UI region.
+  [ReportPage](pages/ReportPage.ts) combines filters, tables and evidence.
+  Downloads also work in standalone HTML.
+- [Fixtures](fixtures/) own per-test sessions, contexts, request handlers
+  and synthetic responses. They never share mutable state across cases.
+- [Assertions](assertions/) check downloads, evidence, layout, keyboard
+  contrast and accessibility. Each layout check also runs axe.
+
 ## Choose the right boundary
 
-| Journey                         | Starting point                                              | What to preserve                                                                                                                                                                                                      |
-| ------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Static entry, Home and demo     | `entry.spec.ts` and `home.spec.ts`                          | Check actual assets, history, keyboard order, storage, cookies and unexpected traffic. Keep the entry allowlist and HTML fallback check local.                                                                        |
-| Setup and active runs           | `test` from `./fixtures`                                    | The observer starts before navigation without logging in. Use `project` for explicit setup and `inspected` when inspection is a precondition. The `foreign` fixture acquires a separate session through the mock API. |
-| Hosted reports on the built app | `test` from `./hosted`                                      | Open a fresh report with `hosted`. It replaces its own request log and routes. Keep a one-shot failure above the normal response.                                                                                     |
-| Standalone HTML and local JSON  | `offline.spec.ts` and `import.spec.ts`                      | Use a separate offline page for the viewer. Load the built app before taking local import offline. Preserve the original bytes, network restrictions and exact numeric values.                                        |
-| Trusted Go service              | [Live instructions](../README.md#trusted-live-verification) | Run the opt-in Go harness separately. Keep the loopback guard, real repository policy, pinned revisions, native runner, single worker and CLI replay. Never import mock fixtures or route overrides here.             |
+- **Static entry, Home and demo.** Keep the asset allowlist and HTML
+  fallback check in [entry](tests/entry.spec.ts). Watch for unexpected
+  network traffic, cookies and storage in [Home](tests/home.spec.ts).
+- **Loopback mock.** Import `test` from [fixtures/test.ts](fixtures/test.ts).
+  Use `project` for explicit setup and `inspected` when inspection is a
+  precondition. The observer starts before navigation without logging in.
+  The `foreign` fixture acquires a separate session through the mock API.
+- **Hosted reports on the built app.** Import `test` from
+  [fixtures/hosted.ts](fixtures/hosted.ts). Opening a report with `hosted`
+  replaces its own request log and routes. Register one-shot failures
+  above the normal response.
+- **Local files.** Use a separate offline page for the viewer. Load the
+  built app before taking local import offline. Preserve the original
+  bytes, network restrictions and exact numeric values.
+- **Trusted Go service.** Follow the [live instructions](../README.md#trusted-live-verification).
+  Keep the loopback guard, real repository policy, pinned revisions, native
+  runner, single worker and CLI replay. Never import mock fixtures or route
+  overrides here.
 
-Use the page and component objects in `assessment.ts`, `report.ts` and
-`preferences.ts` for shared controls. The local report page in
-[`import-page.ts`](import-page.ts) separates keyboard file selection, raw
-file inputs and drag-and-drop from privacy and error assertions. Keep expected outcomes, exact
-localized names, keyboard traversal and mouse actions in the journey.
-For example, [queue recovery](assessment-recovery.spec.ts) checks the
-reviewed request and the absence of a stream before pressing Retry.
-A helper that launches and waits for progress would hide this boundary.
+## Keep resources isolated
 
 - Use the current page's `session.revoke()` for explicit revocation.
   Fixture teardown checks the remaining owner's DELETE even after navigation.

@@ -1,8 +1,8 @@
 import { expect, type Page } from "@playwright/test";
-import { test } from "./fixtures";
-import { mockOrigin, withForeignSession } from "./mock-session";
-import { withPausedRoutes } from "./pause";
-import { checked, reportExample } from "./responses";
+import { mockOrigin, withForeignSession } from "../fixtures/mock-session";
+import { withPausedRoutes } from "../fixtures/pause";
+import { checked, reportExample } from "../fixtures/responses";
+import { test } from "../fixtures/test";
 
 function bootstrap(page: Page) {
   return page.evaluate(

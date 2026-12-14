@@ -1,9 +1,12 @@
 import { readFileSync } from "node:fs";
 import { expect } from "@playwright/test";
-import { test } from "./hosted";
-import { checkContrast, checkLayout } from "./layout";
-import { analysis, downloads, embeddedReport } from "./report";
-import { reply, reportExample } from "./responses";
+import { checkContrast } from "../assertions/accessibility";
+import { embeddedReport } from "../assertions/downloads";
+import { checkLayout } from "../assertions/layout";
+import { downloads } from "../components/ReportDownloads";
+import { test } from "../fixtures/hosted";
+import { reply, reportExample } from "../fixtures/responses";
+import { reportPage } from "../pages/ReportPage";
 
 for (const status of [401, 404]) {
   test(`HTML retry needs a fresh read and malformed ${status} revokes both downloads`, async ({
@@ -13,7 +16,7 @@ for (const status of [401, 404]) {
     const report = reportExample("v2");
     const { calls, root } = await hosted(report);
     const files = downloads(page);
-    const view = analysis(page);
+    const view = reportPage(page);
     await view.trigger(/Details #1/).press("Enter");
     await expect(view.details(/Full scenario/)).toBeVisible();
     const saved: string[] = [];

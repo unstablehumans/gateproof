@@ -1,5 +1,6 @@
 import { type BrowserContext, expect, type Page } from "@playwright/test";
-import { assessment, execution } from "./assessment";
+import { assessmentPage } from "../pages/AssessmentPage";
+import { executionPage } from "../pages/ExecutionPage";
 import {
   mockOrigin,
   mockSetup,
@@ -12,7 +13,7 @@ import { test as base } from "./pause";
 export const validationURL = `${mockOrigin}/api/v1/config/validate`;
 
 function mockProject(page: Page) {
-  const project = assessment(page);
+  const project = assessmentPage(page);
   async function start() {
     await page.goto(mockSetup);
     await project.setup.click();
@@ -43,13 +44,13 @@ export type MockProject = ReturnType<typeof mockProject>;
 
 export const test = base.extend<{
   project: MockProject;
-  run: ReturnType<typeof execution>;
+  run: ReturnType<typeof executionPage>;
   inspected: MockProject;
   session: ReturnType<typeof watchSession>;
   foreign: BrowserContext;
 }>({
   project: async ({ page }, use) => use(mockProject(page)),
-  run: async ({ page }, use) => use(execution(page)),
+  run: async ({ page }, use) => use(executionPage(page)),
   inspected: async ({ project }, use) => {
     await project.open(mockOrigin);
     await project.inspectSource(sample);

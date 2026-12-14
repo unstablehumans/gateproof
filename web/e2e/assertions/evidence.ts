@@ -1,8 +1,9 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
-import { checkContrast, checkLayout } from "./layout";
-import { analysis } from "./report";
+import { reportPage } from "../pages/ReportPage";
+import { checkContrast } from "./accessibility";
+import { checkLayout } from "./layout";
 export async function inspectDetails(page: Page, info: TestInfo) {
-  const view = analysis(page);
+  const view = reportPage(page);
   const trigger = view.trigger(/(Details|Подробности) #1 REL-001/);
   await trigger.press("Enter");
   await expect(trigger).toBeFocused();

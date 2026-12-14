@@ -1,6 +1,8 @@
 import { test as base, expect } from "@playwright/test";
-import { checkContrast, checkLayout } from "./layout";
-import { displays, preferences } from "./preferences";
+import { checkContrast } from "../assertions/accessibility";
+import { checkLayout } from "../assertions/layout";
+import { displays, header } from "../components/Header";
+import { homePage } from "../pages/HomePage";
 
 const test = base.extend({
   page: async ({ page, baseURL }, use) => {
@@ -41,14 +43,12 @@ test("the built page loads and reloads using only local assets", async ({
   page,
 }) => {
   async function expectEntryPage() {
-    const heading = page
-      .getByRole("main")
-      .getByRole("heading", { name: "GateProof", level: 1, exact: true });
+    const { heading } = homePage(page);
     await expect(page).toHaveTitle("GateProof");
     await expect(heading).toBeVisible();
   }
 
-  await page.goto("/");
+  await homePage(page).open();
   await expectEntryPage();
   await page.reload();
   await expectEntryPage();
@@ -57,7 +57,7 @@ test("the built page loads and reloads using only local assets", async ({
 test("keyboard users can skip, navigate and change preferences in place", async ({
   page,
 }) => {
-  await page.goto("/");
+  await homePage(page).open();
   const main = page.getByRole("main");
   await page.keyboard.press("Tab");
   await expect(
@@ -112,8 +112,8 @@ for (const { width, locale, theme } of displays) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto("/");
-    await preferences(page).apply(locale, theme);
+    await homePage(page).open();
+    await header(page).apply(locale, theme);
     await checkLayout(page);
     await page.locator("nav a").nth(1).click();
     await expect(page).toHaveURL(/#\/assessment$/);
@@ -141,7 +141,7 @@ for (const { width, locale, theme } of displays) {
 test("focus, control edges and text have sufficient contrast in both themes", async ({
   page,
 }) => {
-  await page.goto("/");
+  await homePage(page).open();
   const theme = page.getByRole("button", { name: "Dark theme" });
   const language = page.getByRole("button", { name: /Russian/ });
   for (const mode of ["dark", "light"]) {

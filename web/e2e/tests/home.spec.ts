@@ -1,8 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
-import { demoReport } from "../src/home/demoReport";
-import { checkContrast, checkLayout } from "./layout";
-import { displays, preferences } from "./preferences";
-import { reply } from "./responses";
+import { demoReport } from "../../src/home/demoReport";
+import { checkContrast } from "../assertions/accessibility";
+import { checkLayout } from "../assertions/layout";
+import { displays, header } from "../components/Header";
+import { reply } from "../fixtures/responses";
+import { homePage } from "../pages/HomePage";
+import { reportPage } from "../pages/ReportPage";
 
 const demo = "#/assessment/demo";
 function observe(page: Page, base: string) {
@@ -33,10 +36,11 @@ for (const { width, locale, theme } of displays)
     const site = `${baseURL}/`;
     const unexpected = observe(page, site);
     await page.setViewportSize({ width, height: 800 });
-    await page.goto(site);
+    const home = homePage(page);
+    await home.open();
     const ru = locale === "ru";
-    await preferences(page).apply(locale, theme);
-    const main = page.getByRole("main");
+    await header(page).apply(locale, theme);
+    const { main, setup, demo: open } = home;
     await expect(page.getByRole("combobox")).toHaveCount(0);
     await expect(page.getByRole("navigation").getByRole("link")).toHaveCount(2);
     await page
@@ -46,9 +50,6 @@ for (const { width, locale, theme } of displays)
       .press("Enter");
     await expect(main).toBeFocused();
     await page.keyboard.press("Tab");
-    const setup = main.getByRole("link", {
-      name: /Set up an assessment|Настроить оценку/,
-    });
     await expect(setup).toBeFocused();
     await expect(setup).toHaveCSS("outline-style", "solid");
     await expect(setup).toBeInViewport();
@@ -59,9 +60,6 @@ for (const { width, locale, theme } of displays)
       fullPage: true,
     });
     await page.keyboard.press("Tab");
-    const open = main.getByRole("link", {
-      name: /View demo report|Открыть демо-отчёт/,
-    });
     await expect(open).toBeFocused();
     await expect(open).toHaveCSS("outline-style", "solid");
     await expect(open).toBeInViewport();
@@ -85,23 +83,21 @@ for (const { width, locale, theme } of displays)
       path: info.outputPath("demo.png"),
       fullPage: true,
     });
-    const status = main.getByRole("combobox", {
-      name: ru ? "Статус" : "Status",
-    });
-    await status.selectOption("DETECTED");
-    await main
-      .getByRole("combobox", { name: ru ? "Проверка" : "Gate" })
-      .selectOption("tests");
-    const analysis = main.getByRole("region", {
-      name: ru ? "Анализ сценариев" : "Scenario analysis",
-    });
+    const view = reportPage(page);
+    const { panel: analysis, filters } = view;
+    await expect(analysis).toHaveAccessibleName(
+      ru ? "Анализ сценариев" : "Scenario analysis",
+    );
+    await expect(filters.Status).toHaveAccessibleName(ru ? "Статус" : "Status");
+    await expect(filters.Gate).toHaveAccessibleName(ru ? "Проверка" : "Gate");
+    await view.select({ Status: "DETECTED", Gate: "tests" });
     await expect(analysis.getByText("TIMEOUT")).toBeVisible();
     await expect(analysis.getByText("QLT-001")).toHaveCount(0);
     await analysis.screenshot({ path: info.outputPath("filtered.png") });
-    const trigger = analysis.getByRole("button", { name: /#1 REL-001/ });
+    const trigger = view.trigger(/#1 REL-001/);
     await trigger.press("Enter");
     await expect(trigger).toBeFocused();
-    const details = analysis.getByRole("region", { name: /#1 REL-001/ });
+    const details = view.details(/#1 REL-001/);
     await expect(details.getByText(/Demo Report|Демо-отчёт/)).toBeVisible();
     await expect(details.getByText("orders/store.go")).toBeVisible();
     await expect(details.getByText("TIMEOUT")).toBeVisible();
@@ -110,20 +106,19 @@ for (const { width, locale, theme } of displays)
     await details.screenshot({ path: info.outputPath("evidence.png") });
     await trigger.press("Space");
     await expect(details).toHaveCount(0);
-    await main
-      .getByRole("combobox", { name: ru ? "Категория" : "Category" })
-      .selectOption("QLT");
+    await expect(filters.Category).toHaveAccessibleName(
+      ru ? "Категория" : "Category",
+    );
+    await filters.Category.selectOption("QLT");
     await expect(analysis.getByRole("table")).toHaveCount(0);
     await analysis.screenshot({ path: info.outputPath("empty.png") });
-    await analysis
-      .getByRole("button", { name: /Reset filters|Сбросить фильтры/ })
-      .press("Enter");
+    await view.reset.press("Enter");
     await expect(analysis.getByText("QLT-001").first()).toBeVisible();
     await page.goBack();
     await expect(open).toBeVisible();
     await page.goForward();
     await expect(heading).toBeVisible();
-    await expect(status).toHaveValue("");
+    await expect(filters.Status).toHaveValue("");
     await page
       .getByRole("navigation")
       .getByRole("link", { name: /Home|Главная/ })

@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { assessment, execution } from "../e2e/assessment";
-import { checkContrast, checkLayout } from "../e2e/layout";
-import { preferences } from "../e2e/preferences";
+import { checkContrast } from "../e2e/assertions/accessibility";
+import { checkLayout } from "../e2e/assertions/layout";
+import { header } from "../e2e/components/Header";
+import { assessmentPage } from "../e2e/pages/AssessmentPage";
+import { executionPage } from "../e2e/pages/ExecutionPage";
 import { inspectReport, replayOffline } from "./report";
 
 const yaml = readFileSync("live/vet.yaml", "utf8");
@@ -11,7 +13,7 @@ if (!privateRef || !/^[a-f0-9]{40}$/.test(privateRef))
   throw Error("Missing fixture");
 async function screenshots(page: Page, screen: string) {
   for (const lang of ["ru", "en"]) {
-    const prefs = preferences(page);
+    const prefs = header(page);
     const language = lang === "ru" ? prefs.russian : prefs.english;
     await language.press("Enter");
     await expect(language).toBeFocused();
@@ -50,8 +52,8 @@ for (const [kind, url, ref] of [
     if (!origin || !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))
       throw Error("Missing trusted origin");
     let savedPath: string | undefined;
-    const setup = assessment(page);
-    const run = execution(page);
+    const setup = assessmentPage(page);
+    const run = executionPage(page);
     let launches = 0,
       streams = 0;
     const errors: string[] = [];

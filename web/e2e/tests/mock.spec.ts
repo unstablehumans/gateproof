@@ -1,9 +1,10 @@
 import { expect } from "@playwright/test";
-import type { createApi } from "../src/shared/api/client";
-import type * as Events from "../src/shared/api/events";
-import { test } from "./fixtures";
-import { mockOrigin, sample } from "./mock-session";
-import { analysis, saveJSON } from "./report";
+import type { createApi } from "../../src/shared/api/client";
+import type * as Events from "../../src/shared/api/events";
+import { saveJSON } from "../assertions/downloads";
+import { mockOrigin, sample } from "../fixtures/mock-session";
+import { test } from "../fixtures/test";
+import { reportPage } from "../pages/ReportPage";
 
 test("production preview serves neither mock API nor worker", async ({
   request,
@@ -127,7 +128,7 @@ test("native replay, reload and isolation through the Web client", async ({
   ).toHaveCount(2);
   await expect(page.getByText("Incomplete report")).toBeVisible();
   await page.screenshot({ path: info.outputPath("w04.png"), fullPage: true });
-  const { matrix, select } = analysis(page);
+  const { matrix, select } = reportPage(page);
   await expect(
     matrix.getByRole("row", { name: /REL-001/ }).getByRole("cell"),
   ).toHaveText(["DETECTEDIncomplete coverage", "DETECTED", "TIMEOUT"]);

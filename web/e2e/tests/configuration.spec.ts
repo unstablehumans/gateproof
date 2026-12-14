@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
 import { expect } from "@playwright/test";
-import { matches } from "../src/shared/api/validate";
-import { validationURL as checkURL, test } from "./fixtures";
-import { checkContrast, checkLayout } from "./layout";
-import { mockOrigin } from "./mock-session";
-import { displays, preferences } from "./preferences";
-import { checked } from "./responses";
+import { matches } from "../../src/shared/api/validate";
+import { checkContrast } from "../assertions/accessibility";
+import { checkLayout } from "../assertions/layout";
+import { displays, header } from "../components/Header";
+import { mockOrigin } from "../fixtures/mock-session";
+import { checked } from "../fixtures/responses";
+import { validationURL as checkURL, test } from "../fixtures/test";
 
 const success = /^(Configuration validated|Конфигурация проверена)\.$/;
 const marker = "version: synthetic-private-value";
@@ -140,12 +141,12 @@ for (const { width, locale, theme } of displays)
     await expect(page.getByText(/Line 1.*Column 10/)).toBeVisible();
     const original = await area.inputValue();
     if (locale === "ru") {
-      const language = preferences(page).russian;
+      const language = header(page).russian;
       await language.press("Enter");
       await expect(language).toBeFocused();
     }
     if (theme === "light") {
-      const light = preferences(page).toggle;
+      const light = header(page).toggle;
       await light.press("Enter");
       await expect(light).toBeFocused();
     }
@@ -274,9 +275,9 @@ test("policy recovery is explicit, accessible and editable before review", async
   const load = project.editor.example;
   await expect(load).toBeVisible();
   for (const locale of ["en", "ru"]) {
-    if (locale === "ru") await preferences(page).russian.press("Enter");
+    if (locale === "ru") await header(page).russian.press("Enter");
     for (const theme of ["light", "dark"]) {
-      await preferences(page).toggle.press("Enter");
+      await header(page).toggle.press("Enter");
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await expect(page.locator("html")).toHaveAttribute("lang", locale);
       for (const width of [320, 1280]) {

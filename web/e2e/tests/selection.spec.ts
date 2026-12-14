@@ -1,9 +1,10 @@
 import { expect } from "@playwright/test";
-import { matches } from "../src/shared/api/validate";
-import { type MockProject, test } from "./fixtures";
-import { checkContrast, checkLayout } from "./layout";
-import { displays, preferences } from "./preferences";
-import { reply } from "./responses";
+import { matches } from "../../src/shared/api/validate";
+import { checkContrast } from "../assertions/accessibility";
+import { checkLayout } from "../assertions/layout";
+import { displays, header } from "../components/Header";
+import { reply } from "../fixtures/responses";
+import { type MockProject, test } from "../fixtures/test";
 
 test("a failed catalog request can be retried by keyboard without restarting inspection", async ({
   page,
@@ -176,13 +177,13 @@ for (const { width, locale, theme } of displays)
     await expect(page.locator("body")).not.toContainText(result.assessment_id);
     const before = requests.slice();
     if (locale === "ru") {
-      const lang = preferences(page).russian;
+      const lang = header(page).russian;
       await lang.press("Enter");
       await expect(lang).toBeFocused();
       await expect(page.getByText("Модуль Go").first()).toBeVisible();
     }
     if (theme === "light") {
-      const mode = preferences(page).toggle;
+      const mode = header(page).toggle;
       await mode.press("Enter");
       await expect(mode).toBeFocused();
     }
@@ -258,7 +259,7 @@ test("long catalog data and gate names wrap at 320px and stay literal", async ({
   );
   await submit(project);
   await expect(project.review).toContainText(id);
-  await preferences(page).russian.click();
+  await header(page).russian.click();
   await expect(project.review).toContainText(label);
   await expect(page.locator("main img")).toHaveCount(0);
   await checkLayout(page);

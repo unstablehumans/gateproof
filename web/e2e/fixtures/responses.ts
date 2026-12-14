@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Route } from "@playwright/test";
-import { matches, type Wire } from "../src/shared/api/validate";
+import { matches, type Wire } from "../../src/shared/api/validate";
 
 export function checked<K extends keyof Wire>(
   schema: K,

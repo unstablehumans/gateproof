@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { importPage } from "./import-page";
-import { checkContrast, checkLayout } from "./layout";
+import { checkContrast } from "../assertions/accessibility";
+import { checkLayout } from "../assertions/layout";
+import { importPage } from "../pages/ImportPage";
 
 test("offline replacement rejects duplicate keys and invalid bytes, then reopens by keyboard", async ({
   page,

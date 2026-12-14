@@ -1,13 +1,14 @@
 import { readFileSync } from "node:fs";
 import { expect } from "@playwright/test";
+import { checkContrast } from "../assertions/accessibility";
+import { checkLayout } from "../assertions/layout";
+import { mockOrigin, sample } from "../fixtures/mock-session";
+import { checked, reply } from "../fixtures/responses";
 import {
   type MockProject,
   test,
   validationURL as validation,
-} from "./fixtures";
-import { checkContrast, checkLayout } from "./layout";
-import { mockOrigin, sample } from "./mock-session";
-import { checked, reply } from "./responses";
+} from "../fixtures/test";
 
 const launches = `${mockOrigin}/api/v1/assessments`;
 const file = "mock/explicit.yaml";

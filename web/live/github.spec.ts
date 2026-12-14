@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { assessment, execution } from "../e2e/assessment";
-import { downloads } from "../e2e/report";
+import { downloads } from "../e2e/components/ReportDownloads";
+import { assessmentPage } from "../e2e/pages/AssessmentPage";
+import { executionPage } from "../e2e/pages/ExecutionPage";
 import { saveAuthorized } from "./report";
 
 const repository = "https://github.com/unstablehumans/gateproof";
@@ -9,7 +10,7 @@ const repository = "https://github.com/unstablehumans/gateproof";
 test("inspect the default branch from a page URL and revoke the session", async ({
   page,
 }) => {
-  const project = assessment(page);
+  const project = assessmentPage(page);
   await page.goto("/#/assessment");
   await project.setup.click();
   await project.url.fill(repository);
@@ -37,8 +38,8 @@ test("inspect the GitHub page and recover from denied repository gates", async (
   page,
   baseURL,
 }) => {
-  const project = assessment(page);
-  const run = execution(page);
+  const project = assessmentPage(page);
+  const run = executionPage(page);
   const ref = "cb2134ea0089dccdd88d163ea64542b0c284526b";
   let launches = 0;
   page.on("request", (request) => {
