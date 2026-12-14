@@ -19,6 +19,9 @@ go build -o /tmp/gateproof ./cmd/gateproof
 /tmp/gateproof init
 ```
 
+For Russian output, replace `--locale en` with `--locale ru` in the
+`scenarios show` and `report` examples.
+
 `init` prints a YAML template with no commands. Set up a gate in
 `.gateproof.yaml` in the project root. For example, for a single Go module
 you can run `go vet` with this configuration.
@@ -86,8 +89,12 @@ for selection rules, exit codes and report compatibility.
 Choose one format per scan. Use `--format html` to save the
 [interactive report](web/docs/cli-report.png) as a single file. Open it
 in a modern browser with JavaScript enabled. No network connection or
-server is required. Switch language or theme, filter scenarios and open
-[evidence](web/docs/cli-report-mobile.png).
+server is required.
+
+Switch between English and Russian, choose a light or dark theme, and
+filter scenarios. Open the scenario details to review the
+[evidence](web/docs/cli-report-mobile.png) for each gate.
+
 **Download JSON** saves the full report even with filters applied.
 Use `gateproof report` on that JSON. Older readers may reject the
 recorded `html` format. YAML v1 still accepts only `terminal` and `json`.
