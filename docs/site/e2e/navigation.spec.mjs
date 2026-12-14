@@ -166,6 +166,7 @@ test('the current guide stays in reach on a short screen when the drawer becomes
   await expect(close).toBeFocused();
   await expect(drawer.locator('a[aria-current]')).toBeInViewport({ ratio: 0.9 });
   await page.setViewportSize({ width: 1024, height: 285 });
+  await expect(drawer).toBeHidden();
   await expect(menu.locator('a[aria-current]')).toBeFocused();
   await expect(menu.locator('a[aria-current]')).toBeInViewport({ ratio: 0.9 });
 });
