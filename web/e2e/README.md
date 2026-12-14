@@ -11,7 +11,7 @@ five workers. Transitions within a journey stay together.
 | Journey | Starting point | What to preserve |
 | --- | --- | --- |
 | Static entry, Home and demo | `entry.spec.ts` and `home.spec.ts` | Check actual assets, history, keyboard order, storage, cookies and unexpected traffic. Keep the entry allowlist and HTML fallback check local. |
-| Setup and active runs | `test` from `./fixtures` | The session observer starts before navigation. Only UI actions acquire a session. Use `project` for explicit setup, `inspected` when inspection is a precondition and `foreign` for a second owner. |
+| Setup and active runs | `test` from `./fixtures` | The observer starts before navigation without logging in. Use `project` for explicit setup and `inspected` when inspection is a precondition. The `foreign` fixture acquires a separate session through the mock API. |
 | Hosted reports on the built app | `test` from `./hosted` | Open a fresh report with `hosted`. It replaces its own request log and routes. Keep a one-shot failure above the normal response. |
 | Standalone HTML and local JSON | `offline.spec.ts` and `import.spec.ts` | Use a separate offline page for the viewer. Load the built app before taking local import offline. Preserve the original bytes, network restrictions and exact numeric values. |
 | Trusted Go service | [Live instructions](../README.md#trusted-live-verification) | Run the opt-in Go harness separately. Keep the loopback guard, real repository policy, pinned revisions, native runner, single worker and CLI replay. Never import mock fixtures or route overrides here. |
