@@ -161,7 +161,8 @@ func gateVendorMode(w *language.Workspace, moduleDir string, f *modfile.File) (b
 
 // Download resolves the selected module's dependencies into the host
 // module cache before any gate runs. It downloads only: nothing is built
-// and no project test runs. A vendored module needs no download.
+// and no project test runs. A module whose gates use vendor mode needs no
+// download.
 func (n NativeTools) Download(ctx context.Context, w *language.Workspace, target language.Target) error {
 	if n.Executor == nil {
 		return ErrUnavailable

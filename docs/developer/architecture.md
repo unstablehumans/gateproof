@@ -522,7 +522,9 @@ internal operation in the selected target's scope, with the internal
 environment: `GOTOOLCHAIN=auto`, the pinned proxy
 `https://proxy.golang.org`, `GOSUMDB=sum.golang.org`, `GOENV=off`,
 `GOWORK=off`, `GOMODCACHE` and `GOCACHE`. The step downloads only:
-nothing is built and no project test runs. A vendored module needs no
+nothing is built and no project test runs. Escaping local replacements are
+rejected before the go command runs. A module whose gates use vendor mode
+(a vendor directory and a `go` directive of 1.14 or later) needs no
 download. Failures are explicit errors without raw tool output,
 prefixed `golang: dependency preparation failed`. Later assessments
 reuse the resolved dependencies.
