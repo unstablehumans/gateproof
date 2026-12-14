@@ -86,11 +86,23 @@ func TestLiveWeb(t *testing.T) {
 		}
 		return capture(ctx, repo, ref)
 	}
+	regular := liveService(t, private, acquire, 900)
+	short := liveService(t, private, acquire, 60)
+	cmd := exec.CommandContext(t.Context(), "pnpm", "exec", "playwright", "test", "--config", "live.config.ts")
+	cmd.Dir = "../../web"
+	cmd.Env = append(os.Environ(), "GATEPROOF_LIVE_ORIGIN="+regular, "GATEPROOF_EXPIRING_ORIGIN="+short, "GATEPROOF_PRIVATE_REVISION="+revision)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		t.Error(err)
+	}
+}
+func liveService(t *testing.T, private source.Repository, acquire func(context.Context, source.Repository, string) (domain.Snapshot, error), ttl int) string {
+	t.Helper()
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = listener.Close() }()
+	t.Cleanup(func() { _ = listener.Close() })
 	goPath, err := exec.LookPath("go")
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +112,7 @@ func TestLiveWeb(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	p := policy{Address: listener.Addr().String(), Go: goPath, Assets: assets, Workers: 1, Pending: 2, SessionSeconds: 900,
+	p := policy{Address: listener.Addr().String(), Go: goPath, Assets: assets, Workers: 1, Pending: 2, SessionSeconds: ttl,
 		Repositories: []source.Repository{private, {URL: "https://github.com/unstablehumans/gateproof.git"}},
 		Commands:     []backend.Command{{Program: "go", Path: goPath, Arguments: []string{"vet", "./..."}}}}
 	server, api, err := service(p, root, acquire)
@@ -117,25 +129,21 @@ func TestLiveWeb(t *testing.T) {
 	})
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
-	cmd := exec.CommandContext(t.Context(), "pnpm", "exec", "playwright", "test", "--config", "live.config.ts")
-	cmd.Dir = "../../web"
-	cmd.Env = append(os.Environ(), "GATEPROOF_LIVE_ORIGIN=http://"+p.Address, "GATEPROOF_PRIVATE_REVISION="+revision)
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	err = cmd.Run()
-	_ = server.Close()
-	if e := <-done; e != http.ErrServerClosed {
-		t.Error(e)
-	}
-	api.Close()
-	if leaked.Load() {
-		t.Error("private Git marker present in API response")
-	}
-	if err != nil {
-		t.Error(err)
-	}
-	if files, err := os.ReadDir(root); err != nil || len(files) != 0 {
-		t.Fatal("runner workspace not released", err, files)
-	}
+	t.Cleanup(func() {
+		_ = server.Close()
+		if e := <-done; e != http.ErrServerClosed {
+			t.Error(e)
+		}
+		api.Close()
+		if leaked.Load() {
+			t.Error("private Git marker present in API response")
+		}
+		if files, err := os.ReadDir(root); err != nil || len(files) != 0 {
+			t.Fatal("runner workspace not released", err, files)
+		}
+	})
+	return "http://" + p.Address
+
 }
 
 func TestObservePrivateResponses(t *testing.T) {

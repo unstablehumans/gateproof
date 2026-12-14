@@ -521,3 +521,13 @@ contains the fixture transport. The browser uses the actual API and
 supervised runner. Check `test-results/live` for screenshots of [desktop
 execution](docs/live-execution.png) and [mobile execution](docs/live-execution-mobile.png).
 The opt-in test is separate from standalone CI and the mock walkthrough.
+
+The live report check runs QLT-001 and QLT-002 with the same gate.
+It expects one blocked and one missed defect. The browser hides the
+second result with filters, opens the first finding, switches to Russian
+and downloads the entire JSON document after a fresh authorized read.
+The public run checks revocation. A second loopback listener uses a
+60-second session for the private run, so the open report expires without
+a reload. The CLI then reads the downloaded file offline. Compare the
+[desktop report](docs/live-report.png) and [mobile report](docs/live-report-mobile.png)
+with the screenshots in `test-results/live`.
