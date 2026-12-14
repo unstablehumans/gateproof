@@ -17,6 +17,7 @@ REPO ?= https://github.com/unstablehumans/gateproof.git
 SESSION_SECONDS ?= 1800
 WORKERS ?= 1
 PENDING ?= 2
+SCENARIO_WORKERS ?= 1
 
 GO := $(shell command -v go 2>/dev/null)
 GOPATH_FIRST := $(word 1,$(shell $(GO) env GOPATH 2>/dev/null))
@@ -43,6 +44,7 @@ help:
 	@echo "  REPO=$(REPO)"
 	@echo "  ADDRESS=$(ADDRESS)"
 	@echo "  SESSION_SECONDS=$(SESSION_SECONDS)  WORKERS=$(WORKERS)  PENDING=$(PENDING)"
+	@echo "  SCENARIO_WORKERS=$(SCENARIO_WORKERS)  (scenarios executing at once per assessment, 1-8)"
 
 cli:
 	@test -n "$(GO)" || { echo "error: go not found on PATH"; exit 1; }
@@ -65,7 +67,7 @@ web: cli check-tools web-build
 	@if curl -so /dev/null --max-time 2 "http://$(ADDRESS)/" 2>/dev/null; then \
 		echo "error: something already listens on http://$(ADDRESS)/ - stop it first"; exit 1; \
 	fi
-	@printf '{"address":"$(ADDRESS)","assets":"$(CURDIR)/web/dist","go":"$(GO)","repositories":[{"url":"$(REPO)"}],"commands":[{"program":"go","path":"$(GO)","arguments":["vet","./..."]},{"program":"golangci-lint","path":"$(GOLANGCI)","arguments":["run"]}],"workers":$(WORKERS),"pending":$(PENDING),"session_seconds":$(SESSION_SECONDS)}' > $(POLICY)
+	@printf '{"address":"$(ADDRESS)","assets":"$(CURDIR)/web/dist","go":"$(GO)","repositories":[{"url":"$(REPO)"}],"commands":[{"program":"go","path":"$(GO)","arguments":["vet","./..."]},{"program":"golangci-lint","path":"$(GOLANGCI)","arguments":["run"]}],"workers":$(WORKERS),"pending":$(PENDING),"session_seconds":$(SESSION_SECONDS),"scenario_workers":$(SCENARIO_WORKERS)}' > $(POLICY)
 	@echo ""
 	@echo "  Web UI:   http://$(ADDRESS)/"
 	@echo "  CLI:      $(CLI) - view a downloaded report offline: $(CLI) report <file.json>"
