@@ -9,6 +9,11 @@ Commands execute natively with your account's permissions. Internal Go
 operations can fetch dependencies and toolchains. Use Linux or macOS with
 Go 1.26 and the tools named by your gates installed.
 
+Gates run offline against the caller's Go module and build caches, so
+the first assessment of a project needs network access for dependency
+resolution. A gate that downloads tools during its own run, such as
+`go run pkg@version`, is unsupported; use natively installed tools.
+
 ## Build and inspect
 
 ```sh
