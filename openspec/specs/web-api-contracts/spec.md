@@ -56,8 +56,8 @@ SHALL stay out of URLs and application storage.
 The contract SHALL support registered languages, the built-in versioned
 catalog, authorized Git inspection, target discovery, command-free template
 retrieval and validation of versioned YAML. It SHALL expose effective
-selection and server limits for review. Inspection and validation SHALL
-have no execution side effects.
+selection and server limits for review, including the effective scenario
+concurrency. Inspection and validation SHALL have no execution side effects.
 
 #### Scenario: Pinned source and target
 - **WHEN** an authorized public or pre-approved private repository is inspected with a branch, tag or SHA
@@ -78,13 +78,18 @@ have no execution side effects.
 - **WHEN** a request includes a forbidden source, embedded credential, disallowed command, malformed YAML or ambiguous launch target
 - **THEN** the contract defines a rejection with no queued assessment or fallback to another configuration
 
+#### Scenario: Effective scenario concurrency
+- **WHEN** review resolves limits for launch under an operator policy that sets the scenario concurrency to four
+- **THEN** the response reports four as the effective scenario concurrency and a launched run executes with that limit
+
 ### Requirement: Assessment lifecycle
 
 The contract SHALL define asynchronous creation after native execution
 acknowledgment, status and cancellation. Status SHALL distinguish all
-shared assessment states and expose baseline, progress, bounded masked logs,
-expiry, sequence and report availability. A cancellation request SHALL
-preserve the actual state until termination is confirmed.
+shared assessment states and expose baseline, progress as the ordered set
+of active scenarios with completed and total scenario counts, bounded
+masked logs, expiry, sequence and report availability. A cancellation
+request SHALL preserve the actual state until termination is confirmed.
 
 #### Scenario: Reviewed configuration changes
 - **WHEN** validation resolves one target and all inputs for launch
@@ -104,6 +109,10 @@ preserve the actual state until termination is confirmed.
 #### Scenario: Baseline failure
 - **WHEN** the baseline fails
 - **THEN** the terminal snapshot identifies BASELINE_FAILED with separate baseline outcomes and no mutation results
+
+#### Scenario: Multiple active scenarios
+- **WHEN** a running assessment reports three scenarios in flight and two completed
+- **THEN** status lists the three active scenario IDs in selection order with completed and total counts that track completions
 
 #### Scenario: Cancellation races completion
 - **WHEN** cancellation is repeated after the run has already terminated

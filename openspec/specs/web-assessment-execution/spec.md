@@ -65,15 +65,20 @@ explicit action and the same reviewed request and ID in the live session.
 ### Requirement: Present assessment progress and masked output
 
 The UI SHALL show the assessment ID, fixed access deadline with time zone,
-canonical state, completed and total scenario counts, current scenario
-and gate when supplied, separate baseline results and bounded service-masked
-log summaries. It SHALL preserve supplied facts without evaluating gates,
-inferring detection, predicting completion or fabricating missing data.
+canonical state, completed and total scenario counts, the active scenarios
+and current gate when supplied, separate baseline results and bounded
+service-masked log summaries. It SHALL preserve supplied facts without
+evaluating gates, inferring detection, predicting completion or fabricating
+missing data.
 
 #### Scenario: Follow an active run
 - **WHEN** the service advances through QUEUED, PREPARING, BASELINE, RUNNING and FINALIZING
 - **THEN** the stage and counts track the run, current work clears when absent and zero totals produce no invented rate
 - **AND** an empty baseline is distinguishable from a successful baseline
+
+#### Scenario: Concurrent active scenarios
+- **WHEN** the service reports several active scenarios during RUNNING
+- **THEN** the UI presents every supplied active scenario with the counts and does not infer outcomes or an order beyond the supplied list
 
 #### Scenario: Baseline fails
 - **WHEN** status confirms BASELINE_FAILED with failed baseline gates and no completed scenarios
