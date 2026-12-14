@@ -51,8 +51,11 @@ jobs:
       - name: Test
         run: go test -race -timeout 30s ./...
 
-      - name: Adapter integration tests
-        run: go test -race -timeout 5m -tags integration -run TestAdapterIntegration ./internal/app/
+      - name: Integration tests
+        run: >
+          go test -race -timeout 5m -tags integration
+          -run 'TestAdapterIntegration|TestRunNative|TestNativeTools|TestHostGoCaches'
+          ./internal/app/ ./internal/language/golang/
 
       - name: Lint
         run: golangci-lint run
