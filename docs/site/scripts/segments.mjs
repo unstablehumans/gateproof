@@ -16,7 +16,23 @@ export function groupSegments(files, read) {
   return segments;
 }
 
+// Pagefind 1.6.0 suppresses a rejected loadChunk promise. A successful
+// preflight cannot guarantee the subsequent read succeeds without a cache.
+// Limit this workaround to the pinned output and fail closed on upgrades.
+export function propagateErrors(bundle) {
+  const call = '"load_index_chunk"))';
+  const suppressed = call + '.catch(()=>{});';
+  if (bundle.split(suppressed).length !== 2) {
+    throw new Error('Check Pagefind index error handling before changing the search bundle');
+  }
+  return bundle.replace(suppressed, call + ';');
+}
+
 if (import.meta.main) {
+  for (const file of ['pagefind.js', 'pagefind-worker.js']) {
+    const path = 'build/pagefind/' + file;
+    writeFileSync(path, propagateErrors(readFileSync(path, 'utf8')));
+  }
   const dir = 'build/pagefind/index';
   const segments = groupSegments(readdirSync(dir), file => readFileSync(`${dir}/${file}`));
   writeFileSync('build/pagefind/segments.json', JSON.stringify(segments));

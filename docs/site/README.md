@@ -57,3 +57,12 @@ this checkout. It checks README fragments without visiting GitHub.
 Playwright starts its own preview. Inspect the PNG files under
 `test-results/` for both languages, themes and widths. Docs CI also
 attaches them to the workflow run as `docs-screenshots`.
+
+## Search dependency upgrades
+
+Pagefind 1.6.0 can treat a failed index request as an empty result.
+The post-build step records segment hashes for the browser and removes
+the error suppression around index loading in the generated client and
+worker. A different bundle shape stops the build. When updating Pagefind,
+recheck the upstream behavior and the missing-index tests before adapting
+or removing the workaround. The package installation stays unchanged.

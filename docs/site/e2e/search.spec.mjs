@@ -76,6 +76,20 @@ for (const { path, title, term, empty, unavailable } of locales) {
     await expect(hits.first()).toBeVisible();
   });
 
+  test(`${title} reports a failure on the actual fetch after preflight`, async ({ page }) => {
+    let requests = 0;
+    await page.route('**/pagefind/index/*.pf_index', route =>
+      ++requests === 2 ? route.fulfill({ status: 404 }) : route.continue());
+    await page.goto(path);
+    const { input, status, hits } = await openSearch(page, title);
+    await input.fill('JSON');
+    await expect(status).toHaveText(unavailable);
+    await expect(hits).toHaveCount(0);
+    await expect(input).toBeFocused();
+    await input.fill(term);
+    await expect(hits.first()).toBeVisible();
+  });
+
   test(`${title} reports an HTML response instead of a segment`, async ({ page }) => {
     await page.route('**/pagefind/index/*.pf_index', route =>
       route.fulfill({ status: 200, contentType: 'text/html', body: '<p>File missing</p>' }));
