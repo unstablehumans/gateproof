@@ -258,7 +258,7 @@ func parseLineNo(digits string) int {
 
 // resolveGoTestPath resolves one reported location. Absolute locations
 // pass through for runner relativization. Module-prefixed locations
-// (-trimpath frames) strip the module path and join the gate scope.
+// (-trimpath frames) strip the module path and join the target root.
 // Locations with a directory component are module- or working-directory
 // relative and join the gate scope. Base names resolve against the
 // package directory derived from the import path with the module path
@@ -268,18 +268,22 @@ func resolveGoTestPath(gate Gate, pkg, reported string) string {
 		return reported
 	}
 	module := gate.Module
+	root := gate.ModuleRoot
+	if root == "" {
+		root = gate.Scope
+	}
 	if module != "" && (reported == module || strings.HasPrefix(reported, module+"/")) {
-		return path.Join(gate.Scope, strings.TrimPrefix(strings.TrimPrefix(reported, module), "/"))
+		return path.Join(root, strings.TrimPrefix(strings.TrimPrefix(reported, module), "/"))
 	}
 	if strings.Contains(reported, "/") {
 		return path.Join(gate.Scope, reported)
 	}
-	pkgDir := ""
 	switch {
 	case module != "" && pkg == module:
-		// The module root package: its files sit at the scope root.
+		return path.Join(root, reported)
 	case module != "" && strings.HasPrefix(pkg, module+"/"):
-		pkgDir = strings.TrimPrefix(pkg, module+"/")
+		return path.Join(root, strings.TrimPrefix(pkg, module+"/"), reported)
+	default:
+		return path.Join(gate.Scope, reported)
 	}
-	return path.Join(gate.Scope, pkgDir, reported)
 }

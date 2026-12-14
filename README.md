@@ -36,6 +36,20 @@ gates:
     blocking: {exit_codes: [1]}
 ```
 
+For SARIF input, use `adapter: sarif` and select one report via
+`findings: stdout`, `findings: stderr` or `findings: {file: findings.sarif}`.
+For example, the pinned golangci-lint can write a fresh file with
+`run --no-config --output.sarif.path findings.sarif --show-stats=false --output.text.path none`.
+The adapter reads SARIF 2.1.0 runs with a named driver and explicit
+results arrays. Each active failure needs a rule ID, message text and
+one physical location with a direct local URI and positive start line.
+Relative paths start at the gate working directory. Suppressed,
+ambiguous, externally referenced or failed runs raise adapter errors.
+GateProof never fetches referenced files or exports SARIF.
+
+Keep the temporary directory and writable Go caches outside the project.
+The CLI checks their resolved paths before use, including symlinks.
+
 ## Run from the project root
 
 ```sh

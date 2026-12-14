@@ -439,3 +439,56 @@ func dirSnapshot(root string) ([]string, error) {
 
 // Pin the five change-04 cases for the original verdict and rate regressions.
 const originalSelection = "selection: {profile: custom, include: {ids: [CRYPTO-001, INJ-002, QLT-001, REL-001, TLS-001]}}\n"
+
+func TestLocalScanStorage(t *testing.T) {
+	for _, key := range []string{"TMPDIR", "GOCACHE", "GOMODCACHE", "GOPATH"} {
+		t.Run(key, func(t *testing.T) {
+			dir := scanFixtureDir(t)
+			t.Setenv("GOCACHE", t.TempDir())
+			t.Setenv("GOMODCACHE", t.TempDir())
+			link := filepath.Join(t.TempDir(), "project")
+			if err := os.Symlink(dir, link); err != nil {
+				t.Fatal(err)
+			}
+			dest := link
+			if key != "TMPDIR" {
+				dest = filepath.Join(link, "future", "cache")
+			}
+			if key == "GOPATH" {
+				t.Setenv("GOMODCACHE", "")
+			}
+			t.Setenv(key, dest)
+			assertUnsafeStorage(t, dir)
+		})
+	}
+}
+
+func TestScanSymlinkParent(t *testing.T) {
+	project := scanFixtureDir(t)
+	child := filepath.Join(project, "sub")
+	if err := os.Mkdir(child, 0700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(child, link); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GOCACHE", t.TempDir())
+	t.Setenv("GOMODCACHE", t.TempDir())
+	t.Setenv("TMPDIR", project)
+	assertUnsafeStorage(t, link+"/..")
+}
+
+func assertUnsafeStorage(t *testing.T, path string) {
+	t.Helper()
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var diag strings.Builder
+	code := execute([]string{"scan", "--locale", "en", path}, strings.NewReader(""), io.Discard, &diag)
+	after, statErr := os.Stat(path)
+	if code != 4 || !strings.Contains(diag.String(), "Go caches outside the assessed project") || statErr != nil || !before.ModTime().Equal(after.ModTime()) {
+		t.Fatalf("unsafe storage: exit %d, stat %v, stderr %q", code, statErr, diag.String())
+	}
+}

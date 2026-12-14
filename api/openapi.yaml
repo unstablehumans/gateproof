@@ -1425,6 +1425,11 @@ components:
         - unknown_applicability
         - unstarted
       properties:
+        partial:
+          description: Positive verdicts with one or more incomplete gate runs.
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
         evaluated:
           type: integer
           minimum: 0

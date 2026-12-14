@@ -46,12 +46,19 @@ func privateDescriptors() error {
 	if runtime.GOOS == "linux" {
 		path = "/proc/self/fd"
 	}
-	entries, err := os.ReadDir(path)
+	// Read names only. On macOS fstatat on a descriptor that has
+	// closed since enumeration can fail with EBADF.
+	dir, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dir.Close() }()
+	entries, err := dir.Readdirnames(-1)
 	if err != nil {
 		return err
 	}
 	for _, entry := range entries {
-		if fd, err := strconv.Atoi(entry.Name()); err == nil && fd >= 3 {
+		if fd, err := strconv.Atoi(entry); err == nil && fd >= 3 {
 			privateHandle(fd)
 		}
 	}
