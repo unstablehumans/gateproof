@@ -4,25 +4,23 @@ import test from 'node:test';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { toString } from 'mdast-util-to-string';
 
-const readme = 'https://github.com/unstablehumans/gateproof/blob/main/README.md#';
-
 const pages = {
   en: {
     file: 'docs/index.md',
-    language: /English README/,
+    example: /example/i,
     precautions: [/review the project/i, /run natively/, /trusted host/, /without access to sensitive/],
     run: /run an assessment/i,
     saved: /without running another assessment/,
-    open: /Open JSON report/,
+    open: /^Open JSON report$/,
     local: /locally without uploading/,
   },
   ru: {
     file: 'i18n/ru/docusaurus-plugin-content-docs/current/index.md',
-    language: /README на английском/,
+    example: /пример/i,
     precautions: [/проверьте проект/i, /выполняются напрямую/, /доверенном хосте/, /без доступа к конфиденциальным/],
     run: /запустите оценку/i,
     saved: /без повторного запуска оценки/,
-    open: /Открыть JSON-отчёт/,
+    open: /^Открыть JSON-отчёт$/,
     local: /локально и не отправляет/,
   },
 };
@@ -37,24 +35,24 @@ async function readEntry(file) {
   return { intro, assess, report };
 }
 
-function checkPath(section, channel, instructions) {
-  const item = fromMarkdown(section).children
+function checkSavedPath(nodes, channel, label) {
+  const item = nodes
     .filter(node => node.type === 'list')
     .flatMap(list => list.children)
     .find(item => toString(item).startsWith(channel));
   assert.ok(item, `Missing ${channel} path`);
-  const links = item.children[0].children.filter(node => node.type === 'link');
-  for (const [anchor, label] of Object.entries(instructions)) {
-    const link = links.find(node => node.url === readme + anchor);
-    assert.ok(link, `Missing ${channel} link to ${anchor}`);
-    assert.match(toString(link), label);
-  }
+  const link = item.children[0].children.find(node => node.type === 'link' && node.url === './reports.md#saved');
+  assert.ok(link, 'Missing ' + channel + ' link to saved reports');
+  assert.match(toString(link), label);
 }
 
 for (const [locale, page] of Object.entries(pages)) {
   test(`${locale}: readers see the trust boundary before choosing a run path`, async () => {
     const { intro, assess } = await readEntry(page.file);
-    assert.ok(!intro.includes(readme), 'README link before safety guidance');
+    assert.doesNotMatch(intro, /README/);
+    const firstLink = fromMarkdown(intro).children.flatMap(node => node.children ?? [])
+      .find(node => node.type === 'link');
+    assert.equal(firstLink?.url, './quick-start.md');
     const beforeLinks = toString(fromMarkdown(assess.split('](')[0])).replace(/\s+/g, ' ');
     for (const precaution of page.precautions) assert.match(beforeLinks, precaution);
     const task = fromMarkdown(assess).children.find(n => n.type === 'list').children[0];
@@ -65,12 +63,21 @@ for (const [locale, page] of Object.entries(pages)) {
 
   test(`${locale}: readers can open saved JSON without another assessment`, async () => {
     const { report } = await readEntry(page.file);
-    const outcome = report.replace(/\s+/g, ' ');
-    assert.match(report.split(readme)[0], page.language);
-    assert.match(report.split(readme)[0], /`main`/);
+    const nodes = fromMarkdown(report).children;
+    const outcome = toString(nodes).replace(/\s+/g, ' ');
+    assert.match(outcome, /JSON/);
     assert.match(outcome, page.saved);
-    checkPath(report, 'CLI', { 'run-from-the-project-root': /gateproof report/ });
-    checkPath(report, 'Web', { 'open-a-saved-json-report-in-web': page.open });
+    checkSavedPath(nodes, 'CLI', /gateproof report/);
+    checkSavedPath(nodes, 'Web', page.open);
     assert.match(outcome, page.local);
+    assert.doesNotMatch(report, /README/);
+  });
+
+  test(`${locale}: readers can follow a worked example from the report section`, async () => {
+    const { report } = await readEntry(page.file);
+    const link = fromMarkdown(report).children.filter(node => node.type === 'paragraph')
+      .flatMap(node => node.children).find(node => node.type === 'link' && node.url === './reports.md#example');
+    assert.ok(link, 'Missing link to report example');
+    assert.match(toString(link), page.example);
   });
 }

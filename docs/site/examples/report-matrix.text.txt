@@ -1,0 +1,5 @@
+Scenario × Gate
+ID        vet
+LEAK-002  not run
+QLT-001   BLOCKED
+QLT-002   MISSED

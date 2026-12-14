@@ -135,6 +135,8 @@ local file of up to 64 MiB, schema 1 or 2. Symbolic links are rejected.
 - `--format FORMAT` selects `terminal` (default) or `json`. For HTML,
   choose that format during [scan](#execution).
 
+[Open a saved report](./reports.md#saved)
+
 ## version {#version}
 
 `gateproof version`

@@ -171,3 +171,6 @@ main > .container { margin-block: 2.25rem; }
 .markdown:has(.scenario-catalog) h3 + p { color: var(--muted); font-size: .92rem; }
 .markdown:has(.scenario-catalog) p { margin-bottom: .85rem; }
 .markdown:has(.scenario-catalog) code { overflow-wrap: anywhere; }
+
+/* Keep the fraction and its percentage together in the report guide. */
+.markdown #metrics + p + ul code { white-space: nowrap; }

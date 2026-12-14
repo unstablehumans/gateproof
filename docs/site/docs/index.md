@@ -31,7 +31,9 @@ small change helps `go vet` catch a defect.
 
 ## Read a saved report {#report}
 
-Open a GateProof JSON file to review the results without running another assessment. Both links open the English README on `main`.
+[Walk through an example report](./reports.md#example) to see why a gate blocked one defect and missed another.
 
-- **CLI** — [Read the report with `gateproof report`](https://github.com/unstablehumans/gateproof/blob/main/README.md#run-from-the-project-root). Skip the `scan` commands in that section.
-- **Web** — Choose [Open JSON report](https://github.com/unstablehumans/gateproof/blob/main/README.md#open-a-saved-json-report-in-web) on the home page. Your browser reads the file locally without uploading it.
+Open a saved GateProof JSON file to review the results without running another assessment.
+
+- **CLI** — [Read the report with `gateproof report`](./reports.md#saved).
+- **Web** — Choose [Open JSON report](./reports.md#saved) on the home page. Your browser reads the file locally without uploading it.

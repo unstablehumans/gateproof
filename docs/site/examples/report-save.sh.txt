@@ -1,0 +1,5 @@
+"$lab/gateproof" scan --profile custom \
+  --include-id QLT-001 --include-id QLT-002 \
+  --include-id LEAK-002 --locale en \
+  --format json > "$lab/report.json" &&
+  "$lab/gateproof" report "$lab/report.json"

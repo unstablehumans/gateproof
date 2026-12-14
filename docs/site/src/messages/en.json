@@ -13,6 +13,7 @@
   "workflowGroup": "Workflows",
   "assessment": "Run an assessment",
   "gateRecipes": "Connect a gate",
+  "reports": "Read a report",
   "referenceGroup": "Reference",
   "cli": "CLI commands",
   "configuration": "Configuration",
