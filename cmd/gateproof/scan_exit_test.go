@@ -1,10 +1,12 @@
 package main
 
 import (
+	"fmt"
 	"strconv"
 	"testing"
 	"time"
 
+	"github.com/unstablehumans/gateproof/internal/catalog"
 	"github.com/unstablehumans/gateproof/internal/config"
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/engine"
@@ -16,17 +18,23 @@ import (
 func scanFixture(state domain.AssessmentState, err error, blocked, missed, notApplicable, incomplete int) (engine.Result, report.Report) {
 	result := engine.Result{State: state, Err: err, Revision: "rev"}
 	scenarios := []engine.ScenarioRun{}
+	add := func(verdict evaluator.Verdict) {
+		scenarios = append(scenarios, engine.ScenarioRun{
+			Scenario: catalog.Scenario{ID: fmt.Sprintf("SCENARIO-%03d", len(scenarios)+1)},
+			Verdict:  verdict,
+		})
+	}
 	for range blocked {
-		scenarios = append(scenarios, engine.ScenarioRun{Verdict: evaluator.VerdictBlocked})
+		add(evaluator.VerdictBlocked)
 	}
 	for range missed {
-		scenarios = append(scenarios, engine.ScenarioRun{Verdict: evaluator.VerdictMissed})
+		add(evaluator.VerdictMissed)
 	}
 	for range notApplicable {
-		scenarios = append(scenarios, engine.ScenarioRun{Verdict: evaluator.VerdictNotApplicable})
+		add(evaluator.VerdictNotApplicable)
 	}
 	for range incomplete {
-		scenarios = append(scenarios, engine.ScenarioRun{Verdict: evaluator.VerdictError})
+		add(evaluator.VerdictError)
 	}
 	result.Scenarios = scenarios
 	return result, report.Build(result, "id", time.Second)

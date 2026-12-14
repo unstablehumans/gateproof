@@ -68,18 +68,20 @@ func authorizeBound(defs []gates.Gate) ([]native.Command, error) {
 // supplied by the trusted caller, and scan's documented selection lives
 // with the CLI that owns it. Parent is a trusted temporary directory
 // outside the source; Warn receives the localized native-execution
-// warning.
+// warning. ScenarioConcurrency is the trusted maximum number of scenarios
+// executing at once; zero runs scenarios sequentially.
 type ScanOptions struct {
-	Selection  *config.Selection
-	Format     string
-	OnLocale   func(string)
-	ConfigFile string
-	Target     string
-	Locale     string
-	Timeout    time.Duration
-	Parent     string
-	Source     engine.SourceProvider
-	Warn       func(string) error
+	Selection           *config.Selection
+	Format              string
+	OnLocale            func(string)
+	ConfigFile          string
+	Target              string
+	Locale              string
+	Timeout             time.Duration
+	Parent              string
+	Source              engine.SourceProvider
+	ScenarioConcurrency int
+	Warn                func(string) error
 }
 
 // Scan authorizes the bound commands from the same configuration as the engine.
@@ -98,11 +100,12 @@ func (a *App) Scan(ctx context.Context, opts ScanOptions, progress engine.Publis
 		},
 	}
 	return a.RunNative(ctx, assessment, opts.Source, NativeOptions{
-		Parent:   opts.Parent,
-		GoPath:   goPath,
-		Adapters: a.adapters,
-		Policy:   native.Policy{Trusted: true, Warn: opts.Warn},
-		onLocale: opts.OnLocale,
+		Parent:              opts.Parent,
+		GoPath:              goPath,
+		ScenarioConcurrency: opts.ScenarioConcurrency,
+		Adapters:            a.adapters,
+		Policy:              native.Policy{Trusted: true, Warn: opts.Warn},
+		onLocale:            opts.OnLocale,
 		authorize: func(bound []gates.Gate) ([]native.Command, error) {
 			commands, err := authorizeBound(bound)
 			if err != nil {

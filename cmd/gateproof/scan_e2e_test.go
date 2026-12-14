@@ -154,6 +154,33 @@ func TestScanEndToEnd(t *testing.T) {
 		assertFixtureUntouched(t, dir, before)
 	})
 
+	t.Run("parallel scenarios", func(t *testing.T) {
+		var stdout, stderr strings.Builder
+		err := executeScan(t, context.Background(), &stdout, &stderr,
+			"scan", "--parallel", "3", dir)
+		if code := exitCodeOf(t, err); code != 0 {
+			t.Fatalf("exit code = %d, want 0 (stderr: %s)", code, stderr.String())
+		}
+		if !strings.Contains(stdout.String(), "Prevention Rate: 20% (1/5)") {
+			t.Errorf("parallel run misses the rate line:\n%s", stdout.String())
+		}
+		// Concurrency is observable in the progress stream: with a limit
+		// of three, three scenarios start before the first one completes.
+		inFlight := 0
+		for _, line := range strings.Split(stderr.String(), "\n") {
+			if strings.Contains(line, "completed:") {
+				break
+			}
+			if strings.Contains(line, "started") {
+				inFlight++
+			}
+		}
+		if inFlight < 3 {
+			t.Errorf("scenarios started before the first completion = %d, want at least 3 (progress:\n%s)", inFlight, stderr.String())
+		}
+		assertFixtureUntouched(t, dir, before)
+	})
+
 	t.Run("target selection", func(t *testing.T) {
 		dir := t.TempDir()
 		goPath, err := exec.LookPath("go")

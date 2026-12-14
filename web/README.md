@@ -309,7 +309,8 @@ Ordinary development, production builds and `pnpm preview` have no mock API.
 | `expiry`               | Access ends after two seconds, including active streams. Protected calls return 401.                                 |
 
 For a partial report, choose **Cancel assessment** while REL-001
-is running its first gate (steps 7–8 of the default run). Other active
+is running its first gate (steps 7–9 of the default run: both scenarios
+of the first wave have started, REL-001 has not completed). Other active
 cancellations omit the report. Cancellation during FINALIZING leaves
 completion in control. A pending report returns 409 REPORT_PENDING.
 A terminal run with no report returns 409 REPORT_UNAVAILABLE. Optional

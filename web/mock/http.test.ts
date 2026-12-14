@@ -687,6 +687,7 @@ test("changed server ceiling leaves a reviewed setup below both limits launchabl
   expect(review.limits).toEqual({
     timeout_ns: 10500000000,
     output_bytes: 4096,
+    scenario_concurrency: 4,
   });
   const queued = await api.launch({
     ...launch,

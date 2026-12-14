@@ -54,10 +54,13 @@ type Job struct {
 	Selection                  *config.Selection
 	Started, Deadline          time.Time
 	Commands                   []Command
+	// ScenarioConcurrency is the operator limit the runner child plumbs
+	// into the engine; zero runs scenarios sequentially.
+	ScenarioConcurrency int
 }
 
-func limits(l config.Limits) object {
-	return object{"timeout_ns": l.Timeout, "output_bytes": l.OutputBytes}
+func limits(l config.Limits, concurrency int) object {
+	return object{"timeout_ns": l.Timeout, "output_bytes": l.OutputBytes, "scenario_concurrency": concurrency}
 }
 func digest(data any) [32]byte { b, _ := json.Marshal(data); return sha256.Sum256(b) }
 func targets(tt []language.Target) []object {
@@ -240,7 +243,7 @@ func (s *Server) review(ctx context.Context, input setup, ref string, inspect bo
 	filters := func(f config.Filter) object {
 		return object{"categories": append([]domain.Category{}, f.Categories...), "ids": append([]string{}, f.IDs...)}
 	}
-	result = object{"targets": targets(tt), "gate_names": []string{}, "scenario_ids": ids, "catalog_version": s.o.Ports.Catalog.Version(), "limits": limits(cfg.Limits), "selection": object{"profile": cfg.Selection.Profile, "include": filters(cfg.Selection.Include), "exclude": filters(cfg.Selection.Exclude)}}
+	result = object{"targets": targets(tt), "gate_names": []string{}, "scenario_ids": ids, "catalog_version": s.o.Ports.Catalog.Version(), "limits": limits(cfg.Limits, s.o.ScenarioConcurrency), "selection": object{"profile": cfg.Selection.Profile, "include": filters(cfg.Selection.Include), "exclude": filters(cfg.Selection.Exclude)}}
 	if input.Target == "" {
 		return result, nil
 	}
@@ -325,7 +328,7 @@ func (s *Server) prepare(ctx context.Context, w http.ResponseWriter, r *http.Req
 			return
 		}
 	}
-	job := Job{ID: in.ID}
+	job := Job{ID: in.ID, ScenarioConcurrency: s.o.ScenarioConcurrency}
 	review, f := s.review(ctx, in.Setup, query.Ref, inspect, &job)
 	if !v.live() {
 		lost.send(w)

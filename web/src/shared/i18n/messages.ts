@@ -25,7 +25,7 @@ const en = {
   runLogs: "Masked logs",
   logsEmpty: "No log entries yet.",
   logsTruncated: "Earlier log entries omitted.",
-  currentScenario: "Current scenario",
+  activeScenarios: "Active scenarios",
   currentGate: "Current gate",
   nativeTitle: "Native execution",
   nativeWarning:
@@ -348,7 +348,7 @@ const ru: typeof en = {
   runLogs: "Журнал с маскировкой данных",
   logsEmpty: "Записей пока нет.",
   logsTruncated: "Ранние записи скрыты.",
-  currentScenario: "Текущий сценарий",
+  activeScenarios: "Активные сценарии",
   currentGate: "Текущая проверка",
   nativeTitle: "Запуск на хосте",
   nativeWarning:

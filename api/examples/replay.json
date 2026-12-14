@@ -39,7 +39,7 @@
       "expires_at": "2026-12-13T21:00:00Z",
       "report": "pending",
       "sequence": 8,
-      "current_scenario": "REL-001",
+      "active_scenarios": ["REL-001"],
       "current_gate": "vet"
     }
   },

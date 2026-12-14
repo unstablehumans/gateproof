@@ -135,6 +135,44 @@ func TestScanRejectsInvalidInvocations(t *testing.T) {
 	}
 }
 
+// TestScanRejectsInvalidParallelValues pins the --parallel bounds: values
+// outside 1-32 or non-numeric values exit 2 with the localized usage
+// diagnostic before capture.
+func TestScanRejectsInvalidParallelValues(t *testing.T) {
+	dir := t.TempDir()
+
+	tests := []struct {
+		name       string
+		parallel   string
+		locale     string
+		wantStderr string
+	}{
+		{name: "zero", parallel: "0"},
+		{name: "negative", parallel: "-2"},
+		{name: "above the limit", parallel: "33"},
+		{name: "not a number", parallel: "abc"},
+		{name: "localized diagnostic", parallel: "0", locale: "ru",
+			wantStderr: "Неверная команда, аргументы или параметры"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			args := []string{"scan", "--parallel", tt.parallel}
+			if tt.locale != "" {
+				args = append(args, "--locale", tt.locale)
+			}
+			args = append(args, dir)
+			var stderr strings.Builder
+			err := executeScan(t, context.Background(), io.Discard, &stderr, args...)
+			if code := exitCodeOf(t, err); code != 2 {
+				t.Errorf("exit code = %d, want 2 (stderr: %s)", code, stderr.String())
+			}
+			if tt.wantStderr != "" && !strings.Contains(stderr.String(), tt.wantStderr) {
+				t.Errorf("stderr %q does not contain %q", stderr.String(), tt.wantStderr)
+			}
+		})
+	}
+}
+
 // TestScanCapturesSecretShapedContent pins the documented selection
 // boundary end to end: a file with credential-shaped contents is captured
 // as project material, the assessment completes, and the value stays out of

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,16 +18,23 @@ import (
 	"github.com/unstablehumans/gateproof/internal/mutation"
 )
 
-// recorder keeps an ordered event log across fakes.
+// recorder keeps an ordered event log across fakes. It is safe for
+// concurrent use because parallel scenario runs record from several
+// workers.
 type recorder struct {
+	mu     sync.Mutex
 	events []string
 }
 
 func (r *recorder) add(event string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.events = append(r.events, event)
 }
 
 func (r *recorder) firstIndex(prefix string) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	for i, event := range r.events {
 		if strings.HasPrefix(event, prefix) {
 			return i
@@ -44,10 +52,12 @@ func (s fakeSource) Capture(context.Context) (domain.Snapshot, error) {
 	return domain.Snapshot{Revision: "fixture", Files: s.files}, nil
 }
 
-// fakeWorkspaceManager creates real isolated workspaces in temp dirs.
+// fakeWorkspaceManager creates real isolated workspaces in temp dirs. It
+// is safe for concurrent use.
 type fakeWorkspaceManager struct {
 	t        *testing.T
 	recorder *recorder
+	mu       sync.Mutex
 	created  []*language.Workspace
 	released []string
 }
@@ -65,12 +75,16 @@ func (m *fakeWorkspaceManager) Create(
 			return nil, err
 		}
 	}
+	m.mu.Lock()
 	m.created = append(m.created, workspace)
+	m.mu.Unlock()
 	return workspace, nil
 }
 
 func (m *fakeWorkspaceManager) Release(_ context.Context, workspace *language.Workspace) error {
+	m.mu.Lock()
 	m.released = append(m.released, workspace.Root())
+	m.mu.Unlock()
 	return nil
 }
 
@@ -128,9 +142,10 @@ func (a fakeApplicability) Applicable(
 }
 
 // fakeMutator applies the scenario's implementation files for real and
-// records its calls.
+// records its calls. It is safe for concurrent use.
 type fakeMutator struct {
 	recorder *recorder
+	mu       sync.Mutex
 	calls    []string
 }
 
@@ -141,7 +156,9 @@ func (m *fakeMutator) Mutate(
 	workspace *language.Workspace,
 ) (language.ValidationResult, error) {
 	m.recorder.add("mutate:" + scenario.ID)
+	m.mu.Lock()
 	m.calls = append(m.calls, scenario.ID)
+	m.mu.Unlock()
 
 	implementation, ok := scenario.ImplementationFor(target.Language)
 	if !ok {

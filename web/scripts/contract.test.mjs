@@ -24,7 +24,11 @@ test("capabilities resolve offline and accept new registered languages", async (
     response: {
       languages: ["test-language"],
       adapters: ["test-adapter"],
-      limits: { timeout_ns: 60000000000, output_bytes: 1024 },
+      limits: {
+        timeout_ns: 60000000000,
+        output_bytes: 1024,
+        scenario_concurrency: 2,
+      },
     },
   };
   checkExchange(spec, sample);
@@ -341,7 +345,7 @@ test("failed baseline cannot carry mutation progress or results", () => {
   );
   for (const changes of [
     { completed: 1 },
-    { current_scenario: "REL-001" },
+    { active_scenarios: ["REL-001"] },
     { baseline: [] },
   ]) {
     assert.throws(
@@ -370,7 +374,11 @@ test("validation preserves a positive fractional timeout without rounding", () =
     source: "explicit",
     yaml: "version: 1\nlimits:\n  timeout: 500ms\n",
   };
-  review.response.limits = { timeout_ns: 500000000, output_bytes: 1024 };
+  review.response.limits = {
+    timeout_ns: 500000000,
+    output_bytes: 1024,
+    scenario_concurrency: 2,
+  };
   checkExchange(spec, review);
   review.response.limits.timeout_ns = 0;
   assert.throws(() => checkExchange(spec, review), /validate/);
@@ -400,7 +408,7 @@ test("replay recovers a two-scenario run through its final REST snapshot", () =>
   assert.ok(messages.every((m) => m.assessment_id === initial.assessment_id));
   assert.equal(messages[0].sequence, initial.sequence + 1);
   assert.equal(initial.total, 2);
-  assert.equal(initial.current_scenario, messages[0].payload.scenario_id);
+  assert.equal(initial.active_scenarios[0], messages[0].payload.scenario_id);
   assert.equal(final.assessment_id, initial.assessment_id);
   assert.equal(final.completed, 1);
   assert.equal(final.total, initial.total);

@@ -19,17 +19,20 @@ import (
 // outside the source. GoPath authorizes the module's fixed tool operations.
 // GoProxy, GoModCache and GoBuildCache override the module fetch proxy and
 // the persistent Go cache locations used by internal Go operations; empty
-// selects the pinned proxy and the caller-resolved host caches. They are
-// trusted caller input, never repository configuration.
+// selects the pinned proxy and the caller-resolved host caches.
+// ScenarioConcurrency bounds how many scenarios the engine executes at
+// once; it is a trusted host input and zero runs scenarios sequentially.
+// They are trusted caller input, never repository configuration.
 type NativeOptions struct {
-	authorize      func([]gates.Gate) ([]native.Command, error)
-	onLocale       func(string)
-	Parent, GoPath string
-	GoProxy        string
-	GoModCache     string
-	GoBuildCache   string
-	Policy         native.Policy
-	Adapters       *gates.Registry
+	authorize           func([]gates.Gate) ([]native.Command, error)
+	onLocale            func(string)
+	Parent, GoPath      string
+	GoProxy             string
+	GoModCache          string
+	GoBuildCache        string
+	ScenarioConcurrency int
+	Policy              native.Policy
+	Adapters            *gates.Registry
 }
 
 // RunNative builds a fresh execution boundary for one configured assessment.
@@ -98,6 +101,7 @@ func (a *App) RunNative(ctx context.Context, assessment engine.Assessment, src e
 	}
 	ports := run.EnginePorts(src, manager, runner, progress)
 	ports.Adapters = options.Adapters
+	ports.ScenarioConcurrency = options.ScenarioConcurrency
 	if options.authorize != nil {
 		ports.Authorize = func(bound []gates.Gate) error {
 			commands, err := options.authorize(bound)

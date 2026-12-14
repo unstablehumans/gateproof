@@ -93,7 +93,7 @@ const session = { expires_at: "2099-01-02T03:04:05Z" };
 const cap = {
   languages: ["go", "future"],
   adapters: [],
-  limits: { timeout_ns: 10, output_bytes: 10 },
+  limits: { timeout_ns: 10, output_bytes: 10, scenario_concurrency: 2 },
 };
 const project = "https://repo.test/source";
 const revision = "ababababab".repeat(4);

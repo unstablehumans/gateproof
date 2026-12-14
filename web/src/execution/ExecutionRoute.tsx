@@ -52,14 +52,16 @@ function Progress({ run }: { run: Snapshot }) {
       )}
       {run.report === "pending" && (
         <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-2">
-          {run.current_scenario && (
+          {run.active_scenarios?.length ? (
             <div className="min-w-0">
-              <dt className="text-secondary">{t("currentScenario")}</dt>
-              <dd>
-                <TechnicalLabel>{run.current_scenario}</TechnicalLabel>
+              <dt className="text-secondary">{t("activeScenarios")}</dt>
+              <dd className="flex flex-wrap gap-2">
+                {run.active_scenarios.map((scenario) => (
+                  <TechnicalLabel key={scenario}>{scenario}</TechnicalLabel>
+                ))}
               </dd>
             </div>
-          )}
+          ) : null}
           {run.current_gate && (
             <div className="min-w-0">
               <dt className="text-secondary">{t("currentGate")}</dt>

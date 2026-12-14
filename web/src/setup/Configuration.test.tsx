@@ -23,7 +23,7 @@ const revision = "ab".repeat(20);
 const api = { id: "api", language: "future", path: "services/api" };
 const worker = { id: "worker", language: "go", path: "cmd/worker" };
 const targets = [api, worker];
-const limits = { timeout_ns: 100, output_bytes: 100 };
+const limits = { timeout_ns: 100, output_bytes: 100, scenario_concurrency: 2 };
 const review = {
   targets,
   limits,

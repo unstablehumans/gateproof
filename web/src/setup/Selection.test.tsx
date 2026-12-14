@@ -29,7 +29,11 @@ function deferred() {
 const url = "https://repo.test/source";
 const revision = "ab".repeat(20);
 const target = { id: "api", language: "go", path: "services/api" };
-const limits = { timeout_ns: 10500000000, output_bytes: 4096 };
+const limits = {
+  timeout_ns: 10500000000,
+  output_bytes: 4096,
+  scenario_concurrency: 4,
+};
 const localized = { en: "Optional check", ru: "Дополнительная проверка" };
 const entry = {
   id: "OPT-001",

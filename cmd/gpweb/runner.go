@@ -94,7 +94,7 @@ func work() error {
 			return err
 		}
 	}
-	opts := app.NativeOptions{Parent: req.Parent, GoPath: req.GoPath, GoModCache: filepath.Join(req.Parent, "mod"), GoBuildCache: filepath.Join(req.Parent, "build"), Adapters: a.Adapters(), Policy: policy}
+	opts := app.NativeOptions{Parent: req.Parent, GoPath: req.GoPath, GoModCache: filepath.Join(req.Parent, "mod"), GoBuildCache: filepath.Join(req.Parent, "build"), ScenarioConcurrency: j.ScenarioConcurrency, Adapters: a.Adapters(), Policy: policy}
 	result := a.RunNative(ctx, engine.Assessment{TargetID: j.Target, Project: project}, snapshot(j.Snapshot), opts, engine.NewPublisher(publisher(func(u backend.Update) {
 		if send(u) != nil {
 			cancel()

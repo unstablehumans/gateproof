@@ -208,10 +208,10 @@ for (const width of [320, 1280])
             expires_at: session.expires_at,
             sequence: 11,
             state: "RUNNING",
-            completed: 1,
+            completed: 0,
             total: 2,
             current_gate: "vet",
-            current_scenario: "REL-002",
+            active_scenarios: ["REL-001", "REL-002"],
             report: "pending",
             baseline: [
               { ...gate, successful: true, blocking: false, exit_code: 0 },
@@ -248,6 +248,9 @@ for (const width of [320, 1280])
           ru ? "Отменить оценку" : "Cancel assessment",
         );
         await expect(cancel).toBeVisible();
+        // Every supplied active scenario is presented during RUNNING.
+        await expect(page.getByText("REL-001")).toBeVisible();
+        await expect(page.getByText("REL-002")).toBeVisible();
         await expect(page.getByRole("main")).toBeFocused();
         await page.keyboard.press("Tab");
         await expect(cancel).toBeFocused();
@@ -285,7 +288,7 @@ for (const width of [320, 1280])
                 ...run,
                 state: "TIMEOUT",
                 sequence: 12,
-                current_scenario: undefined,
+                active_scenarios: undefined,
                 current_gate: undefined,
                 report: "unavailable",
               },

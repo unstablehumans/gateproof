@@ -108,6 +108,43 @@ func TestNativeCancel(t *testing.T) {
 	}
 }
 
+// TestNativeScenarioConcurrency proves the job's scenario concurrency
+// reaches the engine inside the runner child: with a limit of two and a
+// slow gate, two scenarios start before the first one completes.
+func TestNativeScenarioConcurrency(t *testing.T) {
+	run, j, dir := nativeFixture(t, "/bin/sleep 1")
+	j.ScenarioConcurrency = 2
+	j.Explicit = strings.Replace(j.Explicit, "[CRYPTO-001]", "[CRYPTO-001, CRYPTO-002]", 1)
+	var order []string
+	r, err := run(t.Context(), j, func(u backend.Update) {
+		switch {
+		case u.Verdict != "":
+			order = append(order, "completed:"+u.Scenario)
+		case u.Gate == nil && u.Scenario != "":
+			order = append(order, "start:"+u.Scenario)
+		}
+	})
+	if err != nil || r == nil || r.State != domain.StateCompleted {
+		t.Fatalf("%v %+v", err, r)
+	}
+	if len(r.Scenarios) != 2 {
+		t.Fatalf("scenarios = %d, want 2", len(r.Scenarios))
+	}
+	started := 0
+	for _, entry := range order {
+		if strings.HasPrefix(entry, "completed:") {
+			break
+		}
+		started++
+	}
+	if started < 2 {
+		t.Errorf("scenarios started before the first completion = %d, want at least 2 (order: %v)", started, order)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) > 0 {
+		t.Fatal(entries, err)
+	}
+}
+
 func parentPID(t *testing.T, pid int) int {
 	t.Helper()
 	if pid < 2 {

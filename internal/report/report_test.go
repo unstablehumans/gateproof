@@ -2,6 +2,7 @@ package report_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -165,8 +166,9 @@ func TestBuildCountsIncompleteScenarios(t *testing.T) {
 		evaluator.VerdictError, evaluator.VerdictInvalid,
 	}
 	result.Scenarios = nil
-	for _, verdict := range verdicts {
+	for i, verdict := range verdicts {
 		one := testResult().Scenarios[0]
+		one.Scenario.ID = fmt.Sprintf("CRYPTO-%03d", i+1)
 		one.Verdict = verdict
 		switch verdict {
 		case evaluator.VerdictBlocked:

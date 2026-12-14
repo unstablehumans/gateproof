@@ -29,7 +29,7 @@ const active: Wire["Snapshot"] = {
   completed: 1,
   total: 2,
   current_gate: "vet",
-  current_scenario: "REL-001",
+  active_scenarios: ["REL-001", "REL-002"],
   sequence: 8,
   baseline: [
     {
@@ -50,7 +50,7 @@ const active: Wire["Snapshot"] = {
 const terminal = {
   ...active,
   current_gate: undefined,
-  current_scenario: undefined,
+  active_scenarios: undefined,
   state: "COMPLETED",
   completed: 2,
   report: "available",
@@ -152,6 +152,7 @@ test.each(["QUEUED", "PREPARING", "BASELINE", "RUNNING", "FINALIZING"])(
       state,
       "1 / 2",
       "REL-001",
+      "REL-002",
       "vet",
       "unit",
       "Passed",

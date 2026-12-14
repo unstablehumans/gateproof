@@ -103,7 +103,7 @@ func repositoryFixture(t *testing.T, run backend.Runner, ttl time.Duration, appr
 		}
 		return domain.Snapshot{Revision: revision, Files: map[string][]byte{"go.mod": []byte("module example.test/sample\n\ngo 1.24\n"), "sample.go": []byte("package sample\n"), ".gateproof.yaml": []byte(document)}}, nil
 	}
-	s := backend.New(backend.Options{Origin: origin, Root: t.TempDir(), TTL: ttl, Workers: 1, Pending: 1, Repositories: []source.Repository{{URL: approved}}, Commands: []backend.Command{{Program: "go", Path: "/trusted/go", Arguments: []string{"test", "-json", "./..."}}}, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Capture: capture, Run: run})
+	s := backend.New(backend.Options{Origin: origin, Root: t.TempDir(), TTL: ttl, Workers: 1, Pending: 1, ScenarioConcurrency: 4, Repositories: []source.Repository{{URL: approved}}, Commands: []backend.Command{{Program: "go", Path: "/trusted/go", Arguments: []string{"test", "-json", "./..."}}}, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Capture: capture, Run: run})
 	t.Cleanup(s.Close)
 	return &browser{t, s, nil}, &calls
 }
@@ -174,6 +174,11 @@ func TestReview(t *testing.T) {
 	v := b.call("POST", "config/validate", input, 200)
 	if fmt.Sprint(v["scenario_ids"]) != "[REL-001]" || v["limits"].(object)["output_bytes"] != float64(123) || v["limits"].(object)["timeout_ns"] != float64(15*time.Minute) {
 		t.Fatal(v)
+	}
+	// The effective scenario concurrency is a server policy decision: the
+	// reviewed configuration cannot change it.
+	if v["limits"].(object)["scenario_concurrency"] != float64(4) {
+		t.Fatalf("review limits = %v, want scenario_concurrency 4", v["limits"])
 	}
 }
 
@@ -284,13 +289,21 @@ func TestConcurrentLaunch(t *testing.T) {
 
 func TestOperator(t *testing.T) {
 	valid := `{"address":"127.0.0.1:8800","go":"/bin/sh","repositories":[{"url":"` + remote + `"}],"commands":[{"program":"go","path":"/bin/sh","arguments":["version"]}]}`
-	for _, bad := range []string{strings.Replace(valid, "127.0.0.1", "0.0.0.0", 1), strings.Replace(valid, "/bin/sh", "relative", 1), strings.Replace(valid, remote, "https://127.0.0.1/private", 1), strings.Replace(valid, "version", "version", 1) + "{}", strings.Replace(valid, `"address"`, `"workers":-1,"address"`, 1)} {
+	for _, bad := range []string{strings.Replace(valid, "127.0.0.1", "0.0.0.0", 1), strings.Replace(valid, "/bin/sh", "relative", 1), strings.Replace(valid, remote, "https://127.0.0.1/private", 1), strings.Replace(valid, "version", "version", 1) + "{}", strings.Replace(valid, `"address"`, `"workers":-1,"address"`, 1), strings.Replace(valid, `"address"`, `"scenario_workers":0,"address"`, 1), strings.Replace(valid, `"address"`, `"scenario_workers":9,"address"`, 1)} {
 		if _, err := readPolicy(strings.NewReader(bad)); err == nil {
 			t.Fatal("invalid configuration accepted")
 		}
 	}
 	if _, err := readPolicy(strings.NewReader(valid)); err != nil {
 		t.Fatal(err)
+	}
+	parallel := strings.Replace(valid, `"address"`, `"scenario_workers":4,"address"`, 1)
+	p, err := readPolicy(strings.NewReader(parallel))
+	if err != nil || p.ScenarioWorkers != 4 {
+		t.Fatal("scenario worker policy not accepted", err, p.ScenarioWorkers)
+	}
+	if p, err := readPolicy(strings.NewReader(valid)); err != nil || p.ScenarioWorkers != 1 {
+		t.Fatal("default scenario concurrency must be sequential", err, p.ScenarioWorkers)
 	}
 }
 

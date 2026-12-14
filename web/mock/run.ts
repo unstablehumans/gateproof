@@ -32,26 +32,34 @@ function* steps(name: string, report: Wire["Report"]): Generator<Change> {
   yield log("Target [masked] prepared");
   if (name === "logs")
     for (let i = 1; i <= 110; i++) yield log(`Output [masked] ${i}`);
-  for (const scenario of report.scenarios) {
-    yield { kind: "scenario_started", payload: { scenario_id: scenario.id } };
+  // Scenarios run in overlapping waves of two — both scenarios of a wave
+  // start before the first one completes, so the progress stream
+  // demonstrates parallel execution. The wave size is a mock choice: the
+  // reviewed limits still report the operator's scenario_concurrency.
+  for (let i = 0; i < report.scenarios.length; i += 2) {
+    const wave = report.scenarios.slice(i, i + 2);
+    for (const scenario of wave)
+      yield { kind: "scenario_started", payload: { scenario_id: scenario.id } };
     yield log("Checking [masked]");
-    for (const gate of scenario.gates) {
+    for (const scenario of wave) {
+      for (const gate of scenario.gates) {
+        yield {
+          kind: "gate_completed",
+          payload: {
+            gate_name: gate.name,
+            scenario_id: scenario.id,
+            successful: gate.successful,
+          },
+        };
+      }
       yield {
-        kind: "gate_completed",
-        payload: {
-          gate_name: gate.name,
-          scenario_id: scenario.id,
-          successful: gate.successful,
-        },
+        kind: "scenario_completed",
+        payload: { scenario_id: scenario.id, verdict: scenario.verdict },
       };
-    }
-    yield {
-      kind: "scenario_completed",
-      payload: { scenario_id: scenario.id, verdict: scenario.verdict },
-    };
-    if (name === "timeout") {
-      yield state("TIMEOUT");
-      return;
+      if (name === "timeout") {
+        yield state("TIMEOUT");
+        return;
+      }
     }
   }
   yield state("FINALIZING");
@@ -96,7 +104,7 @@ export class Run {
       let change = timeline.next().value;
       if (this.cancelRequested && snapshot.state !== "FINALIZING") {
         if (
-          snapshot.current_scenario === "REL-001" &&
+          snapshot.active_scenarios?.includes("REL-001") &&
           snapshot.current_gate === "vet"
         ) {
           this.report = reportFor(id, review, true);
@@ -146,16 +154,23 @@ export class Run {
         if (matches("Terminal", s.state)) {
           s.report = this.report ? "available" : "unavailable";
           delete s.current_gate;
-          delete s.current_scenario;
+          delete s.active_scenarios;
         }
         break;
       case "scenario_started":
-        s.current_scenario = change.payload.scenario_id;
+        // Scenarios start in selection order; the active set preserves it.
+        s.active_scenarios = [
+          ...(s.active_scenarios ?? []),
+          change.payload.scenario_id,
+        ];
         s.current_gate = "vet";
         break;
       case "scenario_completed":
         s.completed++;
-        delete s.current_scenario;
+        s.active_scenarios = (s.active_scenarios ?? []).filter(
+          (id) => id !== change.payload.scenario_id,
+        );
+        if (!s.active_scenarios.length) delete s.active_scenarios;
         delete s.current_gate;
         break;
       case "gate_completed": {
