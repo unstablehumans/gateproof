@@ -2,17 +2,14 @@ import { Lightbulb } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Wire } from "../shared/api/validate";
 import { Status, TechnicalLabel } from "../shared/ui/Status";
+import { durationText } from "./numbers";
 
 type Scenario = Wire["ScenarioResult"];
 type Run = Wire["GateRun"];
 
 function Gate({ run, number }: { run: Run; number: number }) {
   const { t, i18n } = useTranslation();
-  const elapsed = new Intl.NumberFormat(i18n.language, {
-    style: "unit",
-    unit: "second",
-    maximumFractionDigits: 9,
-  }).format(run.duration / 1e9);
+  const elapsed = durationText(run, i18n.language, t("reviewSeconds"));
   return (
     <li>
       <div className="flex flex-wrap items-center gap-2">

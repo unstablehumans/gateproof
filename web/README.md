@@ -53,7 +53,7 @@ Navigation alone starts no session or project inspection.
 Return to Home and choose **View demo report**, or open
 `#/assessment/demo` directly. This fictional example ships in the application.
 No assessment ran. The demo has no access deadline or JSON download.
-Actual reports require the owning session, including for download.
+Online reports require the owning session, including for download.
 
 Filter by **Status** `DETECTED` and **Gate** `tests`. Press Enter on
 **Details** for REL-001. The matrix shows the timeout. The finding on
@@ -215,6 +215,32 @@ async function recover(id: string) {
   return { snapshot, url };
 }
 ```
+
+## Open a saved JSON report
+
+After the [mock walkthrough](#local-mock-api), save the report with
+**Download JSON**. You can also use CLI JSON or the JSON downloaded
+inside a standalone HTML report. On Home choose **Open JSON report**
+to reach the [local reader](docs/import.png) at `#/assessment/import`.
+Select one file or drop it in the dashed area. No server access is
+needed once the production page has loaded.
+
+For the mock example, filter by **Gate** `unit` and expand **Details**
+for REL-001. Compare the timeout with the finding from `vet` in the
+[filtered report](docs/import-report.png). Change language and theme
+with the details open. Drop an HTML file to see the [JSON error](docs/import-mobile.png),
+then reopen the original JSON file.
+**Close report**, navigation away and reload clear the in-memory copy.
+The original file remains on disk. Opening a file neither restores
+online access nor verifies who produced the report.
+
+Use one UTF-8 JSON document, schema 1 or 2, up to 64 MiB. The reader
+rejects duplicate keys, private schema 2 fields and malformed reports.
+It hides unsafe legacy details and leaves missing results unspecified.
+The browser limits nesting to 12 steps and counts at most 250,000 values
+including containers. The matrix allows 20,000 cells and 4,194,304 UTF-16
+code units of repeated gate labels. A report over a limit produces an
+error without displaying a truncated result.
 
 ## Local mock API
 

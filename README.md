@@ -103,6 +103,17 @@ Open only trusted HTML files. Both formats retain project and finding
 details without expiry. Keep them private. A failed write can leave a
 truncated file. Check the exit code and stderr before sharing it.
 
+### Open a saved JSON report in Web
+
+On Home, choose **Open JSON report** and select or drop one GateProof
+JSON file from the CLI or Web. If you have a standalone HTML report,
+open it and choose **Download JSON** first. You can filter results
+and inspect evidence even after online access expires.
+
+The browser reads the file locally without uploading it or running
+another assessment. Close the report, leave the page or refresh to
+clear the view. See the [file limits and walkthrough](web/README.md#open-a-saved-json-report).
+
 ## Trusted Web assessment
 
 Use a dedicated macOS or Linux host without sensitive access. Review every

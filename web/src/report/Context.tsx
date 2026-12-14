@@ -5,13 +5,7 @@ import type { Wire } from "../shared/api/validate";
 import { secondsFromNanoseconds } from "../shared/i18n/duration";
 import { Button } from "../shared/ui/Button";
 import { TechnicalLabel } from "../shared/ui/Status";
-
-// Local CLI limits are signed 64-bit integers. Retain their original
-// decimal strings when the browser cannot represent them exactly.
-export const exactLimits = new WeakMap<
-  object,
-  Partial<Record<"timeout" | "output_bytes", string>>
->();
+import { exactValues } from "./numbers";
 
 function Facts({ items }: { items: [string, string | number][] }) {
   const { t } = useTranslation();
@@ -42,7 +36,7 @@ export function Context({ report }: { report: Wire["ReportV2"] }) {
       .filter(Boolean)
       .join(" / ") || t("noFilter");
   const timeout = (settings: { timeout: number }) =>
-    `${secondsFromNanoseconds(exactLimits.get(settings)?.timeout ?? settings.timeout, i18n.language)} ${t("reviewSeconds")}`;
+    `${secondsFromNanoseconds(exactValues.get(settings)?.timeout ?? settings.timeout, i18n.language)} ${t("reviewSeconds")}`;
   return (
     <section
       aria-label={t("executionContext")}
@@ -84,7 +78,7 @@ export function Context({ report }: { report: Wire["ReportV2"] }) {
                 [t("reviewTimeout"), timeout(s)],
                 [
                   t("outputBytes"),
-                  exactLimits.get(s)?.output_bytes ?? s.output_bytes,
+                  exactValues.get(s)?.output_bytes ?? s.output_bytes,
                 ],
                 [t("reportLocale"), s.locale],
                 [t("reportFormat"), s.format],

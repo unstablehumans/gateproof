@@ -2,6 +2,7 @@ import {
   ArrowRight,
   FileChartColumn,
   FileCheck2,
+  FileJson,
   GitBranch,
   Layers,
   ListChecks,
@@ -48,6 +49,13 @@ export function Home() {
             >
               <FileChartColumn size={17} aria-hidden />
               {t("homeDemo")}
+            </Link>
+            <Link
+              to={paths.importReport}
+              className={`${action} text-accent hover:bg-selected hover:underline`}
+            >
+              <FileJson size={17} aria-hidden />
+              {t("importTitle")}
             </Link>
           </div>
         </div>
