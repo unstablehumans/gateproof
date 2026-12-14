@@ -44,6 +44,17 @@ context: |
     - Include automated tests.
     - Preserve existing behavior.
 
+  Product documentation:
+    Follow Track D in docs/product/post-mvp-roadmap.md.
+    Track D owns the site, navigation, editorial conventions and existing coverage.
+    Feature owners update linked EN/RU guides in the same implementation PR.
+    Coordinate shared pages and screenshots first. These edits do not take the Track D slot.
+    If a chapter is pending, add a focused page pair for later reuse.
+    Internal changes without user impact need no guide.
+    Use docs/developer/product-page-template.md and synthetic examples.
+    Cover only available behavior. Verify steps against the feature, inspect
+    screenshots and include Docs CI results and useful evidence in review.
+
   Language:
     Write specifications and technical artifacts
     in English.
@@ -53,6 +64,7 @@ rules:
   proposal:
     - Reference relevant product requirements.
     - Define explicit scope and non-goals.
+    - Name user-visible changes and the affected product guides or missing pages.
     - Identify affected capabilities.
     - Identify the roadmap track, prerequisite changes and owners of shared contracts.
 
@@ -73,6 +85,7 @@ rules:
     - Use small independently verifiable tasks.
     - Include unit and integration tests.
     - Include security validation where applicable.
+    - For user-visible changes, include EN/RU guide updates, step verification and Docs checks.
     - Preserve dependency order.
     - Do not implement out-of-scope functionality.
 

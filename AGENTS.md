@@ -33,6 +33,31 @@ All product functionality must be implemented through OpenSpec changes.
 - Keep each document in one language. Preserve the language of existing localized documents and product requirements when editing them.
 - Put each translation in a separate file and link to it from the original.
 
+## Product guides
+
+Follow [Track D](docs/product/post-mvp-roadmap.md#documentation-in-feature-prs).
+Track D owns the site, navigation, editorial conventions and coverage of
+existing features. Each feature owner maintains the instructions for
+the behavior they change. Guide updates in feature PRs do not occupy the
+Track D slot. Coordinate shared pages and screenshots before editing.
+
+- Identify user-visible changes and the affected guides in the proposal.
+  Include writing and verifying both languages in the implementation tasks.
+  Internal changes with no reader impact need no guide.
+- Update the English and Russian pages in the same implementation PR.
+  If the chapter is pending, add a focused page in both languages using
+  the [task template](docs/developer/product-page-template.md). Reuse
+  that material when the chapter is written.
+- Organize by task. Put supported CLI and Web paths together. Give
+  prerequisites, steps, the expected result and recovery advice. Describe
+  only behavior available in the checkout under review. Use
+  synthetic data and reproducible examples. Add annotated screenshots,
+  diagrams or terminal output when they clarify a decision.
+- Exercise changed steps against the feature in a trusted environment.
+  Inspect the actual screenshots and run the [Docs checks](docs/site/README.md#verify-a-change),
+  including `pnpm examples` from `docs/site/`. Include results and
+  representative evidence in the implementation PR.
+
 ## Architecture
 
 - Keep the Core Engine language-agnostic.
