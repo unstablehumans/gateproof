@@ -31,7 +31,7 @@
 
 ## 6. End-to-end verification
 
-- [ ] 6.1 Add a network-gated end-to-end scan test next to `TestScanFetchesToolchainAndModulesOnce`: a fixture with one public dependency and a real `go test ./...` gate completes with a successful baseline and real verdicts, and a second scan adds no entries to the module cache. Verify with `GATEPROOF_E2E_NETWORK=1 go test ./cmd/gateproof/ -run TestScanGatesReusePreparedDependencies -v`, and record the wall-clock time of both scans on this branch and of the same scan on `main` in the implementation PR, because the archived native execution design asked to measure before sharing caches.
+- [x] 6.1 Add a network-gated end-to-end scan test next to `TestScanFetchesToolchainAndModulesOnce`: a fixture with one public dependency and a real `go test ./...` gate completes with a successful baseline and real verdicts, and a second scan adds no entries to the module cache. Verify with `GATEPROOF_E2E_NETWORK=1 go test ./cmd/gateproof/ -run TestScanGatesReusePreparedDependencies -v`, and record the wall-clock time of both scans on this branch and of the same scan on `main` in the implementation PR, because the archived native execution design asked to measure before sharing caches.
 - [ ] 6.2 Run the whole suite and confirm that no existing test depends on gate-time downloads. Fixtures that relied on them get module cache fixtures, not re-enabled gate fetches. Verify `go test -race ./...` and `go test -race -tags integration ./...` pass.
 
 ## 7. Documentation
