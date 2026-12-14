@@ -18,8 +18,9 @@
 - [ ] 3.2 Migrate project setup, editor and selection. Test declined and malformed replacements, valid recovery, stale setup, reinspection and consent reset.
 - [ ] 3.3 Migrate execution and mock client journeys. Test the exact reviewed upload with overrides, queue refusal and explicit retry, uncertain delivery across reload and interrupted cancellation followed by completion. Preserve real SSE, replay cursors and isolation.
 - [ ] 3.4 Migrate report, standalone viewer and import. Test HTML failure, authorized retry, malformed 401 and 404 denials, duplicate-key and encoding failures and offline recovery. Retain exact bytes, precision, file names and image parity.
-- [ ] 3.5 Reuse neutral UI components in live only where equivalent. Preserve both browser projects, revision checks, session boundaries, native outcomes, exports, expiry, CLI replay and cleanup.
-- [ ] 3.6 For each migration, demonstrate failure detection with a controlled negative case before accepting the passing path. Check the affected spec alone and with neighbors. Map each previous assertion group and screenshot to its successor.
+- [ ] 3.5 Reuse neutral UI components in live only where equivalent. Preserve revision checks, session boundaries, native outcomes, expiry, CLI replay and cleanup.
+- [ ] 3.6 In both live browsers check the pinned GitHub page flow for HTTP 403 policy denial, revalidation, zero launches through acknowledgment, one explicit launch and fresh authorized JSON and HTML downloads.
+- [ ] 3.7 For each migration, demonstrate failure detection with a controlled negative case before accepting the passing path. Check the affected spec alone and with neighbors. Map each previous assertion group and screenshot to its successor.
 
 ## 4. Measure and verify
 

@@ -11,7 +11,11 @@ mock and trusted live evidence.
 #### Scenario: Repeat against one mock server
 - **WHEN** the setup and configuration journeys run twice in one invocation with a fresh mock server and the existing 32-session limit
 - **THEN** every case passes without exhausting sessions or restarting the server between repeats
-- **AND** another browser context cannot observe an owner's protected run or report
+
+#### Scenario: A second browser visits a protected URL
+- **WHEN** a different session opens the owner's active run or retained report
+- **THEN** the foreign browser sees the missing-resource state without protected data or download actions
+- **AND** the owner retains access until revocation or expiry
 
 #### Scenario: A case fails after allocating resources
 - **WHEN** a check fails with an active mock session, additional browser context or intercepted request
@@ -22,6 +26,12 @@ mock and trusted live evidence.
 - **WHEN** a contributor runs the ordinary Web check with no Go service or credentials
 - **THEN** the built application and the loopback mock are verified separately, including checks that the static build cannot provide the mock API
 - **AND** the trusted suite requires its explicit Go harness and cannot pass using synthetic API responses in place of the live backend
+
+#### Scenario: Recover from repository policy denial in both live browsers
+- **WHEN** the pinned GitHub page journey in Chromium and WebKit encounters a repository policy refusal
+- **THEN** the check verifies HTTP 403 with `POLICY_DENIED`, explicit replacement and a fresh successful validation
+- **AND** no launch request occurs through acknowledgment of native execution and exactly one follows the separate Launch action
+- **AND** after report reload each format requires a fresh authorized read and the JSON embedded in the HTML matches the complete JSON download
 
 ### Requirement: Browser evidence for failure and recovery
 

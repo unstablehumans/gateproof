@@ -29,8 +29,9 @@ assertions inside each test even if files or titles change.
 | live/github.spec.ts | 4 | Chromium and WebKit, default branch inspection and revocation, pinned page policy recovery and JSON verification |
 
 The live count is separate. The [live harness](../../../cmd/gpweb/live_integration_test.go)
-starts two loopback services and a supervised native runner. The GitHub
-page case downloads JSON. Both formats are verified by
+starts two loopback services with supervised native execution. The GitHub
+page case downloads only JSON despite the [walkthrough](../../../web/README.md#trusted-live-verification)
+describing both formats. Both formats are verified by
 [the Chromium report flow](../../../web/live/report.ts). Synthetic replies
 and client-only replay cannot establish live acceptance.
 
@@ -75,10 +76,10 @@ From `web/` after build, with a fresh mock process and an output directory
 outside the checkout, run the following diagnostic separately from timings.
 
 ```sh
-pnpm test:e2e setup.spec.ts configuration.spec.ts --repeat-each=2 --workers=5 --trace=retain-on-failure --reporter=list,json --output="$RUN/results"
+PLAYWRIGHT_JSON_OUTPUT_FILE="$RUN/result.json" pnpm test:e2e setup.spec.ts configuration.spec.ts --repeat-each=2 --workers=5 --trace=retain-on-failure --reporter=list,json --output="$RUN/results"
 ```
 
-Use the same JSON output variable as in the timing command below.
+Playwright used four workers under the five-worker limit for this subset.
 Of 46 cases, 34 passed and 12 failed. The first 34 included two static
 cases and 32 mock consumers. All 12 failure traces showed HTTP 503 on
 `POST /api/v1/session`. Closing browsers did not free server slots before
@@ -99,6 +100,7 @@ outcome instead of multiplying every error by the whole presentation matrix.
 | Execution already recovers an accepted POST. Selection.test.tsx covers uncertain delivery. | Lose the response, return a single 404 on the status read and reload. Require status-only recovery of the same run and no stored retry payload. |
 | Execution.test.tsx covers lost cancellation. Browser and live confirm successful cancellation. | Interrupt cancellation, observe the status GET and require the real terminal result and report action when completion wins. |
 | Report.test.tsx covers malformed denials. Browser failure cases exercise JSON. | Check HTML failure and explicit retry on schema 2. Observe file events, fresh reads and complete embedded JSON. Reject malformed 401 and 404 responses and clear both formats. |
+| The pinned GitHub page journey verifies the JSON result in both live browsers. | Check the actual policy refusal before recovery and verify a separate authorized HTML read after reload. Compare the embedded report and downloaded JSON in Chromium and WebKit. |
 | reader.test.ts covers duplicate keys and invalid UTF-8. Browser import covers malformed JSON and valid replacement. | Replace a visible local result with each invalid input through the production worker, verify removal, privacy and offline keyboard recovery. |
 
 ## Measurement protocol
@@ -144,6 +146,13 @@ counts. Compare unchanged journeys first using the coverage map, then
 the entire expanded suite. Keep the existing schedule unless repeated
 gains exceed observed noise and the full checks remain reliable. Report
 live timings separately because Git, native work and actual expiry dominate.
+
+The separate [trusted run](../../../web/README.md#trusted-live-verification)
+on Go 1.26.12 passed all seven cases with one worker (five Chromium,
+two WebKit 2405). TestLiveWeb took 283.35 s, 286.15 s wall time including
+the Go invocation. The race-enabled harness passed its cleanup checks.
+This is one acceptance run. The diagnostic repeat overlapped part of
+the live run, outside the timed standalone samples.
 
 ## Visual evidence
 
