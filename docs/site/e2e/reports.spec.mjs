@@ -52,8 +52,8 @@ for (const [lang, home] of Object.entries(homes)) {
         await checkHeading(page, 'metrics');
         await page.screenshot({ path: info.outputPath(`reports-${lang}-${theme}-${width}.png`) });
         await checkLayout(page);
-        const fractions = page.locator('article #metrics + p + ul code').filter({ hasText: '=' });
-        await expect(fractions).toHaveCount(5);
+        const fractions = page.locator('article code').filter({ hasText: /^\d+\/\d+ =/ });
+        await expect(fractions).toHaveCount(7);
         expect(await fractions.evaluateAll(nodes => nodes.every(el => el.getClientRects().length === 1))).toBe(true);
 
         await follow(page, page.locator(`a[hreflang="${other}"]`), homes[other] + 'reports/#metrics');

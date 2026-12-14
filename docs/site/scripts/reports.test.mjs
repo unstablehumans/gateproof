@@ -20,7 +20,8 @@ test('readers can continue from a scan or the CLI reference', () => {
 for (const [lang, [dir, ...labels]] of Object.entries(languages)) {
   test(lang + ' traces evidence, incomplete states and report import', () => {
     const text = read(dir + '/reports.md');
-    for (const term of ['#example', '#verdicts', '#metrics', '#investigate', '#saved', 'BLOCKED', 'DETECTED',
+    if (lang === 'ru') assert.ok(text.includes('report "$lab/report.json" --locale ru'));
+    for (const term of ['go:.', 'example.com/hello', '#example', '#verdicts', '#metrics', '#investigate', '#saved', 'BLOCKED', 'DETECTED',
       'MISSED', 'NOT_APPLICABLE', 'INVALID', 'INCONCLUSIVE', 'ERROR', 'TIMEOUT', 'CANCELLED', 'BASELINE_FAILED',
       'LEAK-002', 'QLT-001', 'QLT-002', 'unreachable.go:9', './catalog.md#qlt-001', 'gateproof report',
       'HTML', '64', labels.at(-1), 'example=report-save', 'example=report-matrix']) {

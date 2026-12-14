@@ -25,8 +25,8 @@ Choose a fresh filename to avoid overwriting a report.
   "$lab/gateproof" report "$lab/report.json"
 ```
 
-First check the assessment ID, revision, target (`example.com/hello`),
-profile and selected IDs. Before comparing runs, also check toolchain,
+First check the assessment ID, revision, target ID (`go:.`), module
+(`example.com/hello`), profile and selected IDs. Before comparing runs, also check toolchain,
 gate settings and engine, catalog and scenario versions.
 
 The run reached `COMPLETED` with no incomplete results. Under **Baseline**,
@@ -71,6 +71,8 @@ Of three selected scenarios, two applied and both were evaluated.
 Count each scenario once. The **Evaluated** total includes one block,
 zero detections without blocking and one miss.
 
+<div className="report-rates">
+
 - **Detection Rate** — Blocked plus detected, divided by evaluated. `1/2 = 50%`.
 - **Prevention Rate** — Blocked out of evaluated. `1/2 = 50%`.
 - **Miss Rate** — Missed out of evaluated. `1/2 = 50%`.
@@ -88,6 +90,8 @@ blocking and one blocked would give `1/2 = 50%` severe escapes. If both
 were blocked, the rate would be `0/2 = 0%`. A zero denominator gives
 `N/A` because there is nothing to measure.
 
+</div>
+
 ## Investigate a finding {#investigate}
 
 1. In **Scenario × Gate**, find the `QLT-001` row and the `vet` column.
@@ -98,7 +102,8 @@ were blocked, the rate would be `0/2 = 0%`. A zero denominator gives
    in **Scenario results**. Match the gate named in **Evidence** to its entry in
    **Gate runs**.
 3. Compare the file and rule with the expected evidence for
-   [QLT-001](./catalog.md#qlt-001).
+   [QLT-001](./catalog.md#qlt-001). Here the **Rule** field shows the
+   matching message fragment `unreachable code`.
    The findings count alone cannot confirm a match. For the `QLT-002`
    miss, follow the recommendation to enable `unused-parameter` in
    `revive` and repeat the assessment with the updated gate.

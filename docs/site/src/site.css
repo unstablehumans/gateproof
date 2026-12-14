@@ -173,4 +173,4 @@ main > .container { margin-block: 2.25rem; }
 .markdown:has(.scenario-catalog) code { overflow-wrap: anywhere; }
 
 /* Keep the fraction and its percentage together in the report guide. */
-.markdown #metrics + p + ul code { white-space: nowrap; }
+.report-rates code { white-space: nowrap; }
