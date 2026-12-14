@@ -90,7 +90,6 @@ main > .container { margin-block: 2.25rem; }
   background: color-mix(in srgb, var(--ifm-color-primary) 8%, transparent);
 }
 .docs-doc-id-index .markdown header + p + p a { font-weight: 650; }
-.docs-doc-id-index .markdown header + p + p + p { color: var(--muted); font-size: .92rem; }
 .markdown a:not(.hash-link) { text-decoration: underline; text-underline-offset: .18em; }
 .markdown a code { color: inherit; }
 .markdown blockquote {

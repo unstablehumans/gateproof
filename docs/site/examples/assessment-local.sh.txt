@@ -1,0 +1,3 @@
+gateproof scan . --profile custom \
+  --include-category QLT --exclude-id QLT-003 \
+  --parallel 2

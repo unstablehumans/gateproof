@@ -115,6 +115,27 @@ alongside the instructions in both languages. Remove the temporary binary
 and its directory after review. Docs CI checks the examples without
 launching an assessment.
 
+## Verify the CLI reference
+
+When command syntax changes, compare [the reference](docs/cli.md) and
+its translation with a trusted binary built from the same checkout.
+From `docs/site/` on a trusted host, use the binary from the quick start
+check or build a fresh copy.
+
+```sh
+lab=$(mktemp -d) || exit 1
+go build -o "$lab/gateproof" ../../cmd/gateproof
+pnpm cli "$lab/gateproof"
+```
+
+The check reads help for the reviewed command paths in both languages.
+For a mismatch, inspect that command's help and implementation, then
+update the inventory and both guides together. Check the defaults and
+limits against actual behavior. Rerun `pnpm test` and the comparison
+before removing the temporary binary and directory. Use synthetic data
+to follow the [assessment guide](docs/assessment.md) and the
+[local Web walkthrough](../../web/README.md#local-mock-api).
+
 ## Search dependency upgrades
 
 Pagefind 1.6.0 can treat a failed index request as an empty result.
