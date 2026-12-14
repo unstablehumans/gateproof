@@ -189,6 +189,21 @@ inputs and generated regions with `scripts/catalog-hashes.json`. Docs CI
 requires no CLI. The local `--check` additionally compares each field
 with the built product and never writes files.
 
+## Verify report examples
+
+Follow the quick start through the second vet run on a trusted host
+without credentials. Review the report example before running it manually
+in the same temporary project with a new output path. Compare the matrix
+in the terminal with `examples/report-matrix.text.txt`. Expect three
+selected, two applicable and evaluated, one blocked and one missed.
+Verify the evidence line, all rates and the absence of severe evaluations.
+
+Use `report FILE --format json` to check the saved result. Try a symlink
+and malformed synthetic JSON separately and expect exit code 2. Check
+the Web report, import and portable viewer suites with synthetic data
+and the local mock. Keep the examples offline in Docs CI. Never execute
+article content in tests.
+
 ## Search dependency upgrades
 
 Pagefind 1.6.0 can treat a failed index request as an empty result.

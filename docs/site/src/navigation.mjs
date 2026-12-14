@@ -7,6 +7,7 @@ export const groups = [
   { label: 'workflowGroup', pages: [
     { label: 'assessment', path: '/assessment/' },
     { label: 'gateRecipes', path: '/gates/' },
+    { label: 'reports', path: '/reports/' },
   ] },
   { label: 'referenceGroup', pages: [
     { label: 'cli', path: '/cli/' },

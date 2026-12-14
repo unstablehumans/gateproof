@@ -148,6 +148,8 @@ description: Команды, аргументы, параметры и знач�
 - `--format FORMAT` выбирает `terminal` (по умолчанию) или `json`.
   Чтобы получить HTML, выберите этот формат при [запуске оценки](#execution).
 
+[Как открыть сохранённый отчёт](./reports.md#saved)
+
 ## version {#version}
 
 `gateproof version`

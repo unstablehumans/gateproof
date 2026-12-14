@@ -122,4 +122,6 @@ with `COMPLETED`. In Web, choose **Open report** when available. A stopped
 run may have a partial report or none. Save results by the time shown
 under **Available until**.
 
+[Read the report and check the evidence](./reports.md#example)
+
 [Back to assessments and reports](./index.md)
