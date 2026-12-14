@@ -948,7 +948,7 @@ components:
           minLength: 1
         verdict:
           $ref: "#/components/schemas/Verdict"
-          description: Provisional pending Phase 2 reconciliation.
+          description: Optional for legacy reports.
     Log:
       type: object
       additionalProperties: false
@@ -1092,7 +1092,7 @@ components:
         gate_name:
           type: string
           minLength: 1
-          description: Provisional pending Phase 2 reconciliation.
+          description: Optional for legacy reports.
     Validation:
       type: object
       additionalProperties: false
@@ -1169,7 +1169,7 @@ components:
           minLength: 1
         incomplete:
           type: boolean
-          description: Provisional pending Phase 2 reconciliation.
+          description: Optional for legacy reports.
     Rate:
       type: object
       additionalProperties: false
@@ -1288,7 +1288,7 @@ components:
           type: integer
           minimum: 0
           maximum: 9007199254740991
-    Report:
+    ReportV1:
       description: Phase 2 report schema 1. Durations and timeout are nanoseconds. Only safe public
         fields may be populated.
       type: object
@@ -1363,7 +1363,7 @@ components:
                 minLength: 1
               metrics:
                 $ref: "#/components/schemas/Metrics"
-          description: Provisional pending Phase 2 reconciliation.
+          description: Optional for legacy reports.
         high_critical:
           type: object
           additionalProperties: false
@@ -1383,10 +1383,10 @@ components:
               maximum: 9007199254740991
             escape_rate:
               $ref: "#/components/schemas/Rate"
-          description: Provisional pending Phase 2 reconciliation.
+          description: Optional for legacy reports.
         incomplete:
           type: boolean
-          description: Provisional pending Phase 2 reconciliation.
+          description: Optional for legacy reports.
       if:
         properties:
           state:
@@ -1401,6 +1401,465 @@ components:
                   const: false
           scenarios:
             maxItems: 0
+    MetricsV2:
+      type: object
+      additionalProperties: false
+      required:
+        - evaluated
+        - blocked
+        - detected
+        - missed
+        - not_applicable
+        - invalid
+        - inconclusive
+        - error
+        - timeout
+        - cancelled
+        - applicable
+        - detection_rate
+        - prevention_rate
+        - miss_rate
+        - escape_rate
+        - coverage_rate
+        - selected
+        - unknown_applicability
+        - unstarted
+      properties:
+        evaluated:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        blocked:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        detected:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        missed:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        not_applicable:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        invalid:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        inconclusive:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        error:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        timeout:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        cancelled:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        applicable:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        detection_rate:
+          $ref: "#/components/schemas/Rate"
+        prevention_rate:
+          $ref: "#/components/schemas/Rate"
+        miss_rate:
+          $ref: "#/components/schemas/Rate"
+        escape_rate:
+          $ref: "#/components/schemas/Rate"
+        coverage_rate:
+          $ref: "#/components/schemas/Rate"
+        selected:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        unknown_applicability:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        unstarted:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+    ReportFilter:
+      type: object
+      additionalProperties: false
+      required:
+        - ids
+        - categories
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+        categories:
+          type: array
+          items:
+            type: string
+    InventoryItem:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - version
+        - category
+        - severity
+        - applicability
+      properties:
+        id:
+          type: string
+        version:
+          type: string
+        category:
+          type: string
+        severity:
+          $ref: "#/components/schemas/Severity"
+        applicability:
+          type: string
+          enum:
+            - yes
+            - no
+            - unknown
+        reason:
+          type: string
+    GateDefinition:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - executable
+        - scope
+        - adapter
+        - findings
+        - timeout
+        - success
+        - blocking
+      properties:
+        name:
+          type: string
+        executable:
+          type: string
+        scope:
+          type: string
+        adapter:
+          type: string
+        findings:
+          type: string
+        timeout:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        success:
+          type: array
+          items:
+            type: integer
+        blocking:
+          type: array
+          items:
+            type: integer
+    ScenarioV2:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - version
+        - category
+        - severity
+        - description
+        - recommendations
+        - verdict
+        - gates
+        - evidence
+        - incomplete
+      properties:
+        id:
+          type: string
+          minLength: 1
+        version:
+          type: string
+          minLength: 1
+        category:
+          type: string
+          minLength: 1
+        severity:
+          $ref: "#/components/schemas/Severity"
+        cwe:
+          type: string
+          minLength: 1
+        description:
+          $ref: "#/components/schemas/Localized"
+        recommendations:
+          $ref: "#/components/schemas/Localized"
+        verdict:
+          $ref: "#/components/schemas/Verdict"
+        reason:
+          type: string
+          minLength: 1
+        validation:
+          $ref: "#/components/schemas/Validation"
+        gates:
+          type: array
+          items:
+            allOf:
+              - $ref: "#/components/schemas/GateRun"
+              - type: object
+                properties:
+                  verdict:
+                    $ref: "#/components/schemas/Verdict"
+                    description: Optional for legacy reports.
+                required:
+                  - verdict
+        evidence:
+          type: array
+          items:
+            allOf:
+              - $ref: "#/components/schemas/Finding"
+              - type: object
+                properties:
+                  gate_name:
+                    type: string
+                    minLength: 1
+                    description: Optional for legacy reports.
+                required:
+                  - gate_name
+        error:
+          type: string
+          minLength: 1
+        incomplete:
+          type: boolean
+          description: Optional for legacy reports.
+    ReportV2:
+      type: object
+      additionalProperties: false
+      required:
+        - schema_version
+        - assessment_id
+        - engine_version
+        - catalog_version
+        - state
+        - duration
+        - project
+        - target
+        - selection
+        - baseline
+        - scenarios
+        - metrics
+        - environment
+        - limitations
+        - categories
+        - high_critical
+        - incomplete
+      properties:
+        schema_version:
+          type: integer
+          const: 2
+        assessment_id:
+          $ref: "#/components/schemas/Id"
+        engine_version:
+          type: string
+          minLength: 1
+        catalog_version:
+          type: string
+          minLength: 1
+        state:
+          $ref: "#/components/schemas/Terminal"
+        error:
+          type: string
+          minLength: 1
+        duration:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        project:
+          type: object
+          additionalProperties: false
+          required:
+            - kind
+            - name
+            - revision
+          properties:
+            kind:
+              type: string
+            name:
+              type: string
+            revision:
+              type: string
+        target:
+          type: object
+          additionalProperties: false
+          required:
+            - id
+            - path
+            - language
+          properties:
+            id:
+              type: string
+            path:
+              type: string
+            language:
+              type: string
+            metadata:
+              type: object
+              additionalProperties:
+                type: string
+        selection:
+          type: object
+          additionalProperties: false
+          required:
+            - profile
+            - locale
+            - format
+            - timeout
+            - output_bytes
+            - scenarios
+            - include
+            - exclude
+            - inventory
+            - gates
+          properties:
+            profile:
+              type: string
+            locale:
+              type: string
+            format:
+              type: string
+            timeout:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            output_bytes:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            scenarios:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            include:
+              $ref: "#/components/schemas/ReportFilter"
+            exclude:
+              $ref: "#/components/schemas/ReportFilter"
+            inventory:
+              type: array
+              items:
+                $ref: "#/components/schemas/InventoryItem"
+            gates:
+              type: array
+              items:
+                $ref: "#/components/schemas/GateDefinition"
+        baseline:
+          type: array
+          items:
+            $ref: "#/components/schemas/GateRun"
+        scenarios:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScenarioV2"
+        metrics:
+          $ref: "#/components/schemas/MetricsV2"
+        categories:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - category
+              - metrics
+            properties:
+              category:
+                type: string
+                minLength: 1
+              metrics:
+                $ref: "#/components/schemas/MetricsV2"
+          description: Optional for legacy reports.
+        high_critical:
+          type: object
+          additionalProperties: false
+          required:
+            - scenario_ids
+            - evaluated
+            - escape_rate
+          properties:
+            scenario_ids:
+              type: array
+              items:
+                type: string
+                minLength: 1
+            evaluated:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            escape_rate:
+              $ref: "#/components/schemas/Rate"
+          description: Optional for legacy reports.
+        incomplete:
+          type: boolean
+          description: Optional for legacy reports.
+        environment:
+          type: object
+          additionalProperties: false
+          required:
+            - os
+            - arch
+            - mode
+          properties:
+            os:
+              type: string
+            arch:
+              type: string
+            mode:
+              type: string
+              const: native
+        limitations:
+          type: array
+          items:
+            type: string
+        cleanup_failed:
+          type: boolean
+        threshold:
+          type: object
+          additionalProperties: false
+          required:
+            - minimum_percent
+            - confirmed
+            - reason
+          properties:
+            minimum_percent:
+              type: number
+              minimum: 0
+              maximum: 100
+            confirmed:
+              type: boolean
+            reason:
+              type: string
+      if:
+        properties:
+          state:
+            const: BASELINE_FAILED
+      then:
+        properties:
+          baseline:
+            minItems: 1
+            contains:
+              properties:
+                successful:
+                  const: false
+          scenarios:
+            maxItems: 0
+    Report:
+      oneOf:
+        - $ref: "#/components/schemas/ReportV1"
+        - $ref: "#/components/schemas/ReportV2"
     Event:
       oneOf:
         - type: object

@@ -84,7 +84,11 @@ func TestCommandToolPathExtendsSearchPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	pathEnv := got[1]
-	if !strings.HasPrefix(pathEnv, filepath.Dir(e.Policy.Commands[0].Path)+string(os.PathListSeparator)) {
+	tool, err := filepath.EvalSymlinks(e.Policy.Commands[0].Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(filepath.SplitList(pathEnv), []string{filepath.Dir(tool), extra}) {
 		t.Fatalf("PATH = %q, want the tool directory first", pathEnv)
 	}
 	if !strings.Contains(pathEnv, extra) {

@@ -14,7 +14,12 @@ const { web } = workflow.jobs;
 test("Web CI is a read-only pull request check", () => {
   assert.deepEqual(workflow.on, {
     pull_request: {
-      paths: ["api/**", "web/**", ".github/workflows/web-ci.yml"],
+      paths: [
+        "api/**",
+        "internal/report/testdata/saved/v2-*.json",
+        "web/**",
+        ".github/workflows/web-ci.yml",
+      ],
     },
   });
   assert.deepEqual(workflow.permissions, { contents: "read" });

@@ -1,0 +1,327 @@
+// Package backend serves session-scoped assessments over the Web API.
+package backend
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"github.com/unstablehumans/gateproof/internal/config"
+	"github.com/unstablehumans/gateproof/internal/domain"
+	"github.com/unstablehumans/gateproof/internal/engine"
+	"github.com/unstablehumans/gateproof/internal/i18n"
+	"github.com/unstablehumans/gateproof/internal/language"
+	"github.com/unstablehumans/gateproof/internal/source"
+	"io"
+	"maps"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+)
+
+type Command struct {
+	Program, Path string
+	Arguments     []string
+}
+type Runner func(context.Context, Job, func(Update)) (*Result, error)
+
+type Options struct {
+	Translator       *i18n.Translator
+	Origin, Root     string
+	TTL              time.Duration
+	Workers, Pending int
+	Repositories     []source.Repository
+	Commands         []Command
+	Ports            engine.Ports
+	Capture          func(context.Context, source.Repository, string) (domain.Snapshot, error)
+	Run              Runner
+}
+type object = map[string]any
+type Server struct {
+	o            Options
+	active       int
+	queue        []*run
+	mu           sync.Mutex
+	sessions     map[string]*session
+	acquisitions chan struct{}
+	stop         chan struct{}
+	wg           sync.WaitGroup
+}
+type session struct {
+	ctx     context.Context
+	cancel  context.CancelFunc
+	expires time.Time
+	reviews map[string]binding
+	runs    map[string]*run
+}
+type binding struct{ input, effective [32]byte }
+
+func New(o Options) *Server {
+	s := &Server{o: o, sessions: map[string]*session{}, acquisitions: make(chan struct{}, 4), stop: make(chan struct{})}
+	s.wg.Go(func() {
+		tick := time.NewTicker(time.Second)
+		defer tick.Stop()
+		for {
+			select {
+			case <-s.stop:
+				return
+			case <-tick.C:
+				s.mu.Lock()
+				for key, v := range s.sessions {
+					if !v.live() {
+						s.revoke(key)
+					}
+				}
+				s.mu.Unlock()
+			}
+		}
+	})
+	return s
+}
+func (v *session) live() bool { return v != nil && v.ctx.Err() == nil && time.Now().Before(v.expires) }
+func (s *Server) revoke(key string) {
+	v := s.sessions[key]
+	v.cancel()
+	delete(s.sessions, key)
+	for _, j := range v.runs {
+		s.cancel(j)
+	}
+	v.runs = nil
+	v.reviews = nil
+}
+func (s *Server) Close() {
+	s.mu.Lock()
+	close(s.stop)
+	for k := range s.sessions {
+		s.revoke(k)
+	}
+	s.mu.Unlock()
+	s.wg.Wait()
+}
+
+func respond(w http.ResponseWriter, status int, data any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	if data != nil {
+		_ = json.NewEncoder(w).Encode(data)
+	}
+}
+
+type failure struct {
+	status     int
+	code       string
+	diagnostic object
+}
+
+func (f *failure) send(w http.ResponseWriter) {
+	data := object{"code": f.code}
+	if f.diagnostic != nil {
+		data["diagnostics"] = []object{f.diagnostic}
+	}
+	respond(w, f.status, data)
+}
+
+var (
+	bad         = &failure{400, "BAD_REQUEST", nil}
+	denied      = &failure{403, "POLICY_DENIED", nil}
+	lost        = &failure{401, "SESSION_UNAVAILABLE", nil}
+	missing     = &failure{404, "NOT_FOUND", nil}
+	unavailable = &failure{503, "SERVICE_UNAVAILABLE", nil}
+	stale       = &failure{409, "STALE_SETUP", nil}
+)
+
+const cookieName = "gateproof_session"
+
+func (s *Server) access(w http.ResponseWriter, r *http.Request, route string) *session {
+	cookies := r.CookiesNamed(cookieName)
+	key := ""
+	if len(cookies) == 1 {
+		key = cookies[0].Value
+	}
+	s.mu.Lock()
+	select {
+	case <-s.stop:
+		s.mu.Unlock()
+		unavailable.send(w)
+		return nil
+	default:
+	}
+	v := s.sessions[key]
+	if v != nil && !v.live() {
+		s.revoke(key)
+		v = nil
+	}
+	status := 200
+	if v == nil && route == "POST /api/v1/session" {
+		if len(s.sessions) >= 64 {
+			s.mu.Unlock()
+			unavailable.send(w)
+			return nil
+		}
+		key = hex.EncodeToString(randomKey())
+		expiry := time.Now().UTC().Add(s.o.TTL)
+		ctx, cancel := context.WithDeadline(context.Background(), expiry)
+		v = &session{ctx: ctx, cancel: cancel, expires: expiry, runs: map[string]*run{}, reviews: make(map[string]binding)}
+		s.sessions[key] = v
+		status = 201
+	}
+	if v != nil && route == "DELETE /api/v1/session" {
+		s.revoke(key)
+		status = 204
+	}
+	s.mu.Unlock()
+	if v == nil {
+		lost.send(w)
+		return nil
+	}
+	if status != 200 {
+		c := &http.Cookie{Name: cookieName, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, Value: key}
+		if status == 204 {
+			c.Value = ""
+			c.MaxAge = -1
+		}
+		http.SetCookie(w, c)
+	}
+	if r.URL.Path == "/api/v1/session" {
+		if status == 204 {
+			respond(w, 204, nil)
+		} else {
+			respond(w, status, object{"expires_at": v.expires})
+		}
+		return nil
+	}
+	return v
+}
+func randomKey() []byte { b := make([]byte, 32); _, _ = rand.Read(b); return b }
+
+var fieldName = regexp.MustCompile("^[a-z_]+$")
+
+// Reject duplicate keys, nulls and case aliases before decoding into tagged request types.
+func validValue(d *json.Decoder, depth int) bool {
+	if depth > 10 {
+		return false
+	}
+	tok, err := d.Token()
+	if err != nil || tok == nil {
+		return false
+	}
+	delim, ok := tok.(json.Delim)
+	if !ok {
+		return true
+	}
+	seen := map[string]bool{}
+	for d.More() {
+		if delim == '{' {
+			k, err := d.Token()
+			key, ok := k.(string)
+			if err != nil || !ok || seen[key] || !fieldName.MatchString(key) {
+				return false
+			}
+			seen[key] = true
+		}
+		if !validValue(d, depth+1) {
+			return false
+		}
+	}
+	_, err = d.Token()
+	return err == nil
+}
+func decode(r *http.Request, v any) bool { return Decode(r.Body, v) }
+
+// Decode reads a single bounded lower-case JSON document.
+func Decode(reader io.Reader, v any) bool {
+	const limit = 7 << 20
+	data, err := io.ReadAll(io.LimitReader(reader, limit+1))
+	if err != nil || len(data) > limit || !utf8.Valid(data) || !validValue(json.NewDecoder(bytes.NewReader(data)), 0) {
+		return false
+	}
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	return d.Decode(v) == nil && d.Decode(new(any)) == io.EOF
+}
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	origin := r.Header.Values("Origin")
+	if "http://"+r.Host != s.o.Origin || len(origin) > 0 && !slices.Equal(origin, []string{s.o.Origin}) ||
+		r.Method != "GET" && (len(origin) != 1 || !slices.Equal(r.Header.Values("X-GateProof-Request"), []string{"1"})) {
+		denied.send(w)
+		return
+	}
+	route := r.Method + " " + r.URL.Path
+	if strings.Contains(r.URL.EscapedPath(), "%") || r.URL.Path == "/api/v1/session" && (r.ContentLength != 0 || !slices.Contains([]string{"POST", "GET", "DELETE"}, r.Method)) {
+		bad.send(w)
+		return
+	}
+	v := s.access(w, r, route)
+	if v == nil {
+		return
+	}
+	switch route {
+	case "GET /api/v1/capabilities":
+		respond(w, 200, object{"languages": s.o.Ports.Languages.Supported(), "adapters": s.o.Ports.Adapters.Names(), "limits": limits(config.Limits{}.RepositoryCeilings())})
+	case "GET /api/v1/config/template":
+		respond(w, 200, object{"yaml": config.Template()})
+	case "GET /api/v1/scenarios":
+		respond(w, 200, s.catalog())
+	case "POST /api/v1/projects/inspect", "POST /api/v1/config/validate", "POST /api/v1/assessments":
+		select {
+		case s.acquisitions <- struct{}{}:
+			defer func() { <-s.acquisitions }()
+		default:
+			unavailable.send(w)
+			return
+		}
+		s.mu.Lock()
+		if !v.live() {
+			s.mu.Unlock()
+			lost.send(w)
+			return
+		}
+		s.wg.Add(1)
+		s.mu.Unlock()
+		defer s.wg.Done()
+		ctx, cancel := context.WithCancel(v.ctx)
+		defer cancel()
+		stop := context.AfterFunc(r.Context(), cancel)
+		defer stop()
+		s.prepare(ctx, w, r, v)
+	default:
+		s.operation(w, r, v)
+	}
+}
+func (s *Server) catalog() object {
+	cat := s.o.Ports.Catalog
+	categories := map[string]bool{}
+	scenarios := []object{}
+	for _, sc := range cat.All() {
+		languages := []domain.LanguageID{}
+		conditions := map[string]string{}
+		for _, id := range s.o.Ports.Languages.Supported() {
+			impl, ok := sc.ImplementationFor(id)
+			if !ok {
+				continue
+			}
+			languages = append(languages, id)
+			key := "unconditional"
+			if applies, reason := impl.Applicability(language.Facts{Language: id}); !applies {
+				key = reason
+			}
+			for _, locale := range []string{"en", "ru"} {
+				conditions[locale] += string(id) + ": " + s.o.Translator.Message(locale, "cli.catalog."+key) + " "
+			}
+		}
+		categories[sc.Category.String()] = true
+		info := object{"id": sc.ID, "version": sc.Version, "category": sc.Category, "severity": sc.Severity, "description": sc.Description, "recommendations": sc.Recommendations, "optional": sc.Optional, "languages": languages, "applicability": conditions}
+		if sc.CWE != "" {
+			info["cwe"] = sc.CWE
+		}
+		scenarios = append(scenarios, info)
+	}
+	return object{"catalog_version": cat.Version(), "profiles": []string{"standard", "extended", "custom"}, "categories": slices.Sorted(maps.Keys(categories)), "scenarios": scenarios}
+}

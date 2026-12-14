@@ -16,7 +16,7 @@ function example(index = 0) {
   const report: unknown = JSON.parse(
     readFileSync("../api/examples/reports.json", "utf8"),
   )[index].response;
-  if (!matches("Report", report)) throw new Error("Invalid example");
+  if (!matches("ReportV1", report)) throw new Error("Invalid example");
   return report;
 }
 const id = example().assessment_id;

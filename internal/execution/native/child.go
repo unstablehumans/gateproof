@@ -1,0 +1,127 @@
+package native
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"time"
+
+	"github.com/unstablehumans/gateproof/internal/execution"
+)
+
+// Child runs a trusted mode of this executable. File 3 is an ownership
+// lease, file 4 signals parent loss. Neither goes to the actual tool.
+func Child(ctx context.Context, mode string, lease *os.File, in io.Reader, out io.Writer, tool *exec.Cmd, extra *os.File) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return execution.ErrStart
+	}
+	control, stop, err := os.Pipe()
+	if err != nil {
+		return execution.ErrStart
+	}
+	defer func() { _ = control.Close(); _ = stop.Close() }()
+	if mode != "runner" && mode != "guard" {
+		return execution.ErrDenied
+	}
+	cmd := exec.CommandContext(ctx, exe, mode) //nolint:gosec // G204: only this executable with a fixed internal mode
+	if err := configureGroup(cmd); err != nil {
+		return err
+	}
+	cmd.Env = []string{}
+	cmd.Stdin = in
+	cmd.Stdout = out
+	cmd.ExtraFiles = []*os.File{lease, control}
+	cmd.WaitDelay = 20 * time.Second
+	if tool != nil {
+		cmd.Dir = tool.Dir
+		cmd.Env = tool.Env
+		cmd.Args = append(cmd.Args, tool.Args...)
+		cmd.Stderr = tool.Stderr
+		cmd.ExtraFiles = append(cmd.ExtraFiles, extra)
+		cmd.WaitDelay = 2 * execution.CleanupWindow
+	}
+	cmd.Cancel = func() error {
+		if errors.Is(context.Cause(ctx), context.DeadlineExceeded) {
+			_, _ = stop.Write([]byte{1})
+		}
+		_ = stop.Close()
+		return os.ErrProcessDone
+	}
+	if err := cmd.Run(); err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return err
+		}
+		return execution.ErrCleanup
+	}
+	return nil
+}
+
+// ParentContext cancels even on abrupt parent death. The caller retains
+// the lease until every child process has returned.
+func ParentContext() (context.Context, *os.File) {
+	privateHandle(3)
+	privateHandle(4)
+	lease := os.NewFile(3, "lease")
+	return controlContext(os.NewFile(4, "control")), lease
+}
+
+type outcome struct {
+	Exit                    int
+	Signal, Failed, Cleanup bool
+}
+
+// Guard owns a tool group until shutdown, independently of the runner.
+func Guard() error {
+	ctx, lease := ParentContext()
+	defer func() { _ = lease.Close() }()
+	privateHandle(5)
+	result := os.NewFile(5, "result")
+	if len(os.Args) < 3 || result == nil {
+		return execution.ErrDenied
+	}
+	cmd := exec.CommandContext(ctx, os.Args[2], os.Args[3:]...) //nolint:gosec // G204: runner supplied an already authorized absolute command
+	exit, err := supervise(ctx, cmd, os.Stdout, os.Stderr)
+	return json.NewEncoder(result).Encode(outcome{exit, errors.Is(err, execution.ErrSignal), err != nil, errors.Is(err, execution.ErrCleanup)})
+}
+
+func guarded(ctx context.Context, lease *os.File, cmd *exec.Cmd, stdout, stderr io.Writer) (int, error) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		return -1, execution.ErrStart
+	}
+	defer func() { _ = r.Close() }()
+	cmd.Stderr = stderr
+	err = Child(ctx, "guard", lease, nil, stdout, cmd, w)
+	_ = w.Close()
+	var o outcome
+	if err != nil || json.NewDecoder(r).Decode(&o) != nil || o.Cleanup {
+		return -1, errors.Join(context.Cause(ctx), execution.ErrCleanup)
+	}
+	if ctx.Err() != nil {
+		return -1, context.Cause(ctx)
+	}
+	if o.Signal {
+		return -1, execution.ErrSignal
+	}
+	if o.Failed {
+		return -1, execution.ErrStart
+	}
+	return o.Exit, nil
+}
+func controlContext(control io.ReadCloser) context.Context {
+	ctx, cancel := context.WithCancelCause(context.Background())
+	go func() {
+		defer func() { _ = control.Close() }()
+		var signal [1]byte
+		if n, _ := control.Read(signal[:]); n == 1 && signal[0] == 1 {
+			cancel(context.DeadlineExceeded)
+			return
+		}
+		cancel(context.Canceled)
+	}()
+	return ctx
+}

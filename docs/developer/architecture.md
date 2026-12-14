@@ -14,6 +14,8 @@ Implementation roadmap: `docs/product/implementation-roadmap.md`.
 
 | Package | Responsibility |
 | --- | --- |
+| `cmd/gpweb` | Trusted loopback service composition, runner and supervisor modes. |
+| `internal/backend` | API v1, execution-free review, sessions, scheduling, event replay and temporary reports. |
 | `cmd/gateproof` | Standalone commands, flags, locale resolution, progress on stderr, report on stdout, exit codes and signal handling. |
 | `internal/app` | Composition root: the only package importing concrete language modules; assembles the registry, catalog, adapter registry, translator and engine ports, authorizes gate commands and runs native assessments. |
 | `internal/architecture` | Repository-level enforcement tests: import boundaries and the synthetic-language extensibility test. |
@@ -45,7 +47,7 @@ convention:
    identifiers; language-specific facts travel as generic metadata keys.
 2. **Only `internal/execution/native` imports `os/exec` directly.**
    Composition may reach it transitively: `internal/app` freely, and the
-   `cmd/gateproof` entrypoint as its consumer — the binary never imports
+   `cmd/gateproof` and `cmd/gpweb` entrypoints as consumers — the binary never imports
    `os/exec` or a concrete language module directly, and every core
    package is refused even transitive access.
 3. **All workspace file access is containment-checked.** Reads and
@@ -292,8 +294,7 @@ or establishes a new CI verdict.
 
 [Schema 2 examples](../../internal/report/testdata/saved/) cover successful,
 failed and interrupted assessments. Clients pinned to schema 1 must
-update their decoders before accepting schema 2. The current Web contract
-remains on schema 1 pending reconciliation in change 10.
+update their decoders before accepting schema 2. Web accepts schema 1 fixtures and schema 2 live results.
 
 ## Remote Git
 
@@ -473,3 +474,38 @@ or classified compiler errors, including errors confined to added files.
 Defect presence and each issue's file membership remain independent.
 Invalid mutations skip gates. Unknown failures and interrupted commands
 remain check errors. Validation supplies no detection evidence.
+
+## Web service
+
+Build `go build -o /tmp/gpweb ./cmd/gpweb` on macOS or Linux.
+The trusted operator supplies private JSON on stdin. The listener binds
+127.0.0.1 only. Restrict the entire host to authorized users. Never
+forward this service to a public network. Local processes and users on
+the same browser host are within the trust boundary. Use a dedicated
+browser profile and no access to production resources.
+
+The server enforces exact HTTPS repositories and exact executable and
+argument vectors. Basic access, if provisioned, must already be read-only
+and scoped at the Git service. Only the server performs Git reads. The
+runner receives the pinned snapshot over a private pipe, never the
+operator document or session. The gate allowlist does not isolate native
+code. Use only reviewed repositories, revisions, tools and dependencies.
+
+The execution-free review checks target names, scope and commands with
+the engine. Validation and launch each fetch one pinned snapshot. Review
+IDs bind the owner, inputs and effective setup. Admission and replay share
+one lock. Time in acquisition and the queue consumes the run budget.
+Up to four captures may run concurrently. Defaults are one runner, two
+pending jobs, 64 sessions, 32 unused reviews and 16 jobs per session.
+Expiry defaults to 1800 seconds, with a one-day ceiling. Active operations
+observe cancellation immediately. A one-second sweep releases idle data.
+
+A fresh runner invokes the shared engine. A trusted supervisor owns each
+native command group until shutdown. Parent loss closes a control pipe.
+Worker, supervisor and gate groups are distinct. A directory lock survives
+in the supervisor but is closed on tool execution. Each run has private
+caches and scratch under the OS temporary directory. Cleanup uses bounded
+waits and may finish in the background. Restart checks ownership and
+removes leftover assessment and job directories before listening. Sessions,
+reviews, the last 128 events and up to 100 masked logs per job, and reports
+are memory-only. Restart loses access. No session history is recovered.

@@ -407,3 +407,20 @@ test("replay recovers a two-scenario run through its final REST snapshot", () =>
   assert.equal(final.sequence, messages.at(-1).sequence);
   assert.equal(final.state, messages.at(-1).payload.state);
 });
+
+test("shared v2 reports preserve complete and partial documents", () => {
+  for (const kind of ["completed", "interrupted", "preparation", "baseline"]) {
+    const response = JSON.parse(
+      readFileSync(`../internal/report/testdata/saved/v2-${kind}.json`, "utf8"),
+    );
+    response.assessment_id = "deca0002-4123-4fdb-8f6e-0123456789ab";
+    response.target.path = "";
+    const check = (body) =>
+      checkExchange(spec, { operation: "report", status: 200, response: body });
+    check(response);
+    assert.throws(() => check({ ...response, schema_version: 3 }));
+    assert.throws(() => check({ ...response, raw: "synthetic" }));
+    delete response.selection.inventory;
+    assert.throws(() => check(response));
+  }
+});

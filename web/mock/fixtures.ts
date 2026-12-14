@@ -24,8 +24,8 @@ const explicit = readFileSync(
   new URL("./explicit.yaml", import.meta.url),
   "utf8",
 );
-const full = example("reports", "Report");
-const partial = example("reports", "Report", 1);
+const full = example("reports", "ReportV1");
+const partial = example("reports", "ReportV1", 1);
 const sources = new Set([
   "https://git.example.test/team/sample.git",
   "https://git.example.test/private/sample",

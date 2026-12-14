@@ -33,3 +33,5 @@ func groupStopped(pid int, until time.Time) bool {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+func privateHandle(fd int) { syscall.CloseOnExec(fd) }

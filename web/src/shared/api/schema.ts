@@ -413,7 +413,7 @@ export interface components {
       blocking: boolean;
       findings: number;
       error?: string;
-      /** @description Provisional pending Phase 2 reconciliation. */
+      /** @description Optional for legacy reports. */
       verdict?: components["schemas"]["Verdict"];
     };
     Log: {
@@ -445,7 +445,7 @@ export interface components {
       /** @enum {string} */
       severity: "low" | "medium" | "high" | "critical" | "unknown";
       source: string;
-      /** @description Provisional pending Phase 2 reconciliation. */
+      /** @description Optional for legacy reports. */
       gate_name?: string;
     };
     Validation: {
@@ -470,7 +470,7 @@ export interface components {
       gates: components["schemas"]["GateRun"][];
       evidence: components["schemas"]["Finding"][];
       error?: string;
-      /** @description Provisional pending Phase 2 reconciliation. */
+      /** @description Optional for legacy reports. */
       incomplete?: boolean;
     };
     Rate: {
@@ -505,7 +505,7 @@ export interface components {
       scenarios: number;
     };
     /** @description Phase 2 report schema 1. Durations and timeout are nanoseconds. Only safe public fields may be populated. */
-    Report: {
+    ReportV1: {
       /** @constant */
       schema_version: 1;
       assessment_id: components["schemas"]["Id"];
@@ -522,20 +522,154 @@ export interface components {
       baseline: components["schemas"]["GateRun"][];
       scenarios: components["schemas"]["ScenarioResult"][];
       metrics: components["schemas"]["Metrics"];
-      /** @description Provisional pending Phase 2 reconciliation. */
+      /** @description Optional for legacy reports. */
       categories?: {
         category: string;
         metrics: components["schemas"]["Metrics"];
       }[];
-      /** @description Provisional pending Phase 2 reconciliation. */
+      /** @description Optional for legacy reports. */
       high_critical?: {
         scenario_ids: string[];
         evaluated: number;
         escape_rate: components["schemas"]["Rate"];
       };
-      /** @description Provisional pending Phase 2 reconciliation. */
+      /** @description Optional for legacy reports. */
       incomplete?: boolean;
     };
+    MetricsV2: {
+      evaluated: number;
+      blocked: number;
+      detected: number;
+      missed: number;
+      not_applicable: number;
+      invalid: number;
+      inconclusive: number;
+      error: number;
+      timeout: number;
+      cancelled: number;
+      applicable: number;
+      detection_rate: components["schemas"]["Rate"];
+      prevention_rate: components["schemas"]["Rate"];
+      miss_rate: components["schemas"]["Rate"];
+      escape_rate: components["schemas"]["Rate"];
+      coverage_rate: components["schemas"]["Rate"];
+      selected: number;
+      unknown_applicability: number;
+      unstarted: number;
+    };
+    ReportFilter: {
+      ids: string[];
+      categories: string[];
+    };
+    InventoryItem: {
+      id: string;
+      version: string;
+      category: string;
+      severity: components["schemas"]["Severity"];
+      /** @enum {string} */
+      applicability: "yes" | "no" | "unknown";
+      reason?: string;
+    };
+    GateDefinition: {
+      name: string;
+      executable: string;
+      scope: string;
+      adapter: string;
+      findings: string;
+      timeout: number;
+      success: number[];
+      blocking: number[];
+    };
+    ScenarioV2: {
+      id: string;
+      version: string;
+      category: string;
+      severity: components["schemas"]["Severity"];
+      cwe?: string;
+      description: components["schemas"]["Localized"];
+      recommendations: components["schemas"]["Localized"];
+      verdict: components["schemas"]["Verdict"];
+      reason?: string;
+      validation?: components["schemas"]["Validation"];
+      gates: (components["schemas"]["GateRun"] & {
+        /** @description Optional for legacy reports. */
+        verdict: components["schemas"]["Verdict"];
+      })[];
+      evidence: (components["schemas"]["Finding"] & {
+        /** @description Optional for legacy reports. */
+        gate_name: string;
+      })[];
+      error?: string;
+      /** @description Optional for legacy reports. */
+      incomplete: boolean;
+    };
+    ReportV2: {
+      /** @constant */
+      schema_version: 2;
+      assessment_id: components["schemas"]["Id"];
+      engine_version: string;
+      catalog_version: string;
+      state: components["schemas"]["Terminal"];
+      error?: string;
+      duration: number;
+      project: {
+        kind: string;
+        name: string;
+        revision: string;
+      };
+      target: {
+        id: string;
+        path: string;
+        language: string;
+        metadata?: {
+          [key: string]: string;
+        };
+      };
+      selection: {
+        profile: string;
+        locale: string;
+        format: string;
+        timeout: number;
+        output_bytes: number;
+        scenarios: number;
+        include: components["schemas"]["ReportFilter"];
+        exclude: components["schemas"]["ReportFilter"];
+        inventory: components["schemas"]["InventoryItem"][];
+        gates: components["schemas"]["GateDefinition"][];
+      };
+      baseline: components["schemas"]["GateRun"][];
+      scenarios: components["schemas"]["ScenarioV2"][];
+      metrics: components["schemas"]["MetricsV2"];
+      /** @description Optional for legacy reports. */
+      categories: {
+        category: string;
+        metrics: components["schemas"]["MetricsV2"];
+      }[];
+      /** @description Optional for legacy reports. */
+      high_critical: {
+        scenario_ids: string[];
+        evaluated: number;
+        escape_rate: components["schemas"]["Rate"];
+      };
+      /** @description Optional for legacy reports. */
+      incomplete: boolean;
+      environment: {
+        os: string;
+        arch: string;
+        /** @constant */
+        mode: "native";
+      };
+      limitations: string[];
+      cleanup_failed?: boolean;
+      threshold?: {
+        minimum_percent: number;
+        confirmed: boolean;
+        reason: string;
+      };
+    };
+    Report:
+      | components["schemas"]["ReportV1"]
+      | components["schemas"]["ReportV2"];
     Event:
       | {
           /** @constant */

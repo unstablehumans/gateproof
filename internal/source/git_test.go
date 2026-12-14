@@ -392,3 +392,35 @@ func TestRemoteCredentialLikeNames(t *testing.T) {
 		})
 	}
 }
+
+func TestAuthorizedGit(t *testing.T) {
+	for _, private := range []bool{false, true} {
+		t.Run(fmt.Sprintf("private=%v", private), func(t *testing.T) {
+			g, id, _, _ := remoteFixture(t, "go.mod")
+			access := Repository{URL: g.URL}
+			if private {
+				access.User, access.Password = "reader", "synthetic-only"
+			}
+			old := g.transport
+			calls := 0
+			g.transport = roundTrip(func(req *http.Request) (*http.Response, error) {
+				calls++
+				user, password, ok := req.BasicAuth()
+				if ok != private || user != access.User || password != access.Password {
+					t.Fatal("wrong authorization")
+				}
+				req.Header.Del("Authorization")
+				return old.RoundTrip(req)
+			})
+			other := g
+			other.URL += ".other"
+			if _, err := other.CaptureAuthorized(t.Context(), access); !errors.Is(err, ErrUnsafe) || calls != 0 {
+				t.Fatal("unapproved request")
+			}
+			snap, err := g.CaptureAuthorized(t.Context(), access)
+			if err != nil || snap.Revision != id || calls != 2 || strings.Contains(string(snap.Files["go.mod"]), "synthetic-only") {
+				t.Fatal(err, calls)
+			}
+		})
+	}
+}

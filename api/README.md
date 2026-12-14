@@ -1,16 +1,14 @@
 # GateProof Web API v1
 
-[OpenAPI](openapi.yaml) defines the same-origin Web boundary. Phase 4A owns
-it until Phase 4B starts. Coordinate changes with the backend team from then
-on. Review incompatible changes with consumers before updating examples
+[OpenAPI](openapi.yaml) defines the same-origin Web boundary. Web and Backend share
+ownership of the contract. Review incompatible changes with consumers before updating examples
 and generated files. The API path, report schema, configuration and catalog
 are versioned independently.
 
 The [examples](examples/) are offline JSON exchanges grouped by operation
 ID and status. Each `request` and `response` is the corresponding JSON body.
 Headers and path parameters are specified in OpenAPI. Examples are independent
-synthetic cases, including alternative outcomes for the same ID. W04 will
-simulate state transitions. Change 10 owns server checks and cleanup.
+synthetic cases, including alternative outcomes for the same ID. The mock simulates state transitions. The Go service enforces server checks and cleanup.
 Changes 11–12 verify behavior with the server.
 
 ## Session and access
@@ -116,20 +114,17 @@ type points to the payload schemas through `x-data-schema`.
 
 ## Report compatibility
 
-Reference revision [86fe850](https://github.com/unstablehumans/gateproof/tree/86fe850/internal/report)
-introduced Phase 2 schema 1. Durations and timeout are nanoseconds. Keep
-`available: false` separate from a genuine zero rate. Preserve counts,
-canonical verdicts, localized text and every engine-supplied result.
-Only expose safe metadata, findings and diagnostics. Gate arguments never
-belong in a report. A nonzero exit alone proves no detection.
+Live runs use the same schema 2 document as the CLI. Durations use
+nanoseconds. The public model includes environment, limitations, selection
+inventory, effective gate definitions without arguments, attributed
+evidence and category summaries. Never infer verdicts or recompute rates.
+Respect unavailable rates even when their numeric value is zero. Root
+report paths may be empty. Discovery presents the root as a dot.
 
-The optional fields marked provisional in OpenAPI cover gate verdicts,
-finding attribution by gate name, per-scenario and report incompleteness,
-category summaries and high/critical escapes. [Report examples](examples/reports.json)
-include both a projected full document and a partial document without
-those extensions. Missing values stay unavailable. Do not infer matrix
-cells, metrics or coverage from other fields. Reconcile with Phase 2
-change 07 and backend change 10 before live integration.
+The [schema 2 example](examples/report-v2.json) and the shared Go
+[fixtures](../internal/report/testdata/saved) exercise the live shape.
+[Legacy examples](examples/reports.json) retain schema 1 with optional
+fields for the demo and mock. The API path stays at v1.
 
 See [Web developer notes](../web/README.md#web-contract) for regeneration,
 verification and client usage.

@@ -63,3 +63,35 @@ Keep saved reports outside the assessed tree. Progress and the native
 warning go to stderr. JSON uses schema 2 with a 64 MiB limit. The viewer
 also reads schema 1. See [developer notes](docs/developer/architecture.md#scan-command)
 for selection rules, exit codes and report compatibility.
+
+## Trusted Web API
+
+Use a dedicated macOS or Linux host without sensitive access. Review every
+allowed source, tool and argument. Gates run with the host account's
+permissions. The loopback service trusts the local audience.
+
+```sh
+go build -o /tmp/gpweb ./cmd/gpweb
+/tmp/gpweb < /path/to/private-policy.json
+```
+
+Replace the example URL and both tool paths with approved values.
+
+```json
+{
+  "address": "127.0.0.1:8800",
+  "go": "/usr/local/go/bin/go",
+  "repositories": [{"url": "https://git.example.test/team/sample.git"}],
+  "commands": [{"program":"go","path":"/usr/local/go/bin/go","arguments":["vet","./..."]}],
+  "workers": 1,
+  "pending": 2,
+  "session_seconds": 1800
+}
+```
+
+For a pre-approved private repository supply `user` and `password` in
+its entry using a repository-scoped read-only service credential. Keep
+the policy outside the repository and inaccessible to assessed code.
+Prefer piping it from a separate trusted account. Never put credentials
+in a URL, shell argument or project configuration. See the [API](api/README.md)
+and [process boundaries](docs/developer/architecture.md#web-service).

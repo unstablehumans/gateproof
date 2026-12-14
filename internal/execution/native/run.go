@@ -132,7 +132,11 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 	}
 	budget := &capture{remaining: r.OutputBytes, cancel: cancel}
 	stdout, stderr := &stream{capture: budget}, &stream{capture: budget}
-	out.ExitCode, out.Err = supervise(ctx, cmd, stdout, stderr)
+	if e.Policy.Lease != nil {
+		out.ExitCode, out.Err = guarded(ctx, e.Policy.Lease, cmd, stdout, stderr)
+	} else {
+		out.ExitCode, out.Err = supervise(ctx, cmd, stdout, stderr)
+	}
 	budget.mu.Lock()
 	out.Stdout, out.Stderr = stdout.data.String(), stderr.data.String()
 	budget.mu.Unlock()
