@@ -29,7 +29,7 @@ provide no credential or local path input.
 ### Requirement: Session-bound inspection
 
 Only an explicit valid submission SHALL initiate inspection. The UI SHALL
-create or resume a same-origin Web session, obtain current language
+automatically create or resume a same-origin Web session for each inspection, obtain current language
 capabilities and inspect the submitted source through the Web API. It
 SHALL present the full resolved revision and repository configuration
 availability. It SHALL NOT contact Git directly, retrieve YAML, validate
@@ -48,6 +48,11 @@ configuration or initiate an assessment.
 #### Scenario: Repeat an action while busy
 - **WHEN** an inspection is pending and the user tries to submit the same source again
 - **THEN** the pending state is announced and no duplicate operation begins
+
+#### Scenario: Invisible setup
+- **WHEN** a user inspects a project or inspects again in EN or RU
+- **THEN** setup needs no session controls, countdown, expiry label or session terminology
+- **AND** the user still chooses the target, validates, acknowledges the warning and launches explicitly
 
 ### Requirement: Select one discovered project target
 
@@ -93,8 +98,8 @@ current protected request SHALL take precedence over response format errors.
 - **THEN** it cannot update the current view, trigger another request or restore a selection
 
 #### Scenario: Access ends
-- **WHEN** the session deadline passes or the current capabilities or inspection request returns HTTP 401, even with malformed JSON, an unexpected content type or an invalid error structure
-- **THEN** source fields, capabilities, results and selection are cleared and a localized session message appears
+- **WHEN** the current setup deadline passes or the current capabilities or inspection request returns HTTP 401, even with malformed JSON, an unexpected content type or an invalid error structure
+- **THEN** source fields, capabilities, results and selection are cleared and localized guidance suggests inspecting the project again without mentioning sessions
 - **AND** no session is silently recreated and no request is replayed
 
 #### Scenario: Return to the page
