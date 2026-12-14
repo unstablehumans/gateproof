@@ -11,6 +11,7 @@ import {
   useLocation,
   useMatch,
 } from "react-router";
+import { ExecutionRoute } from "../execution/ExecutionRoute";
 import { demoReport } from "../home/demoReport";
 import { Home } from "../home/Home";
 import { DemoOverview } from "../report/Overview";
@@ -18,10 +19,12 @@ import { ReportRoute } from "../report/ReportRoute";
 import { Assessment } from "../setup/Assessment";
 import { LanguageProvider, Preferences } from "./Preferences";
 import { paths } from "./paths";
+import { LaunchContext, useExecution } from "./useExecution";
 
 function Shell() {
   const { t } = useTranslation();
   const { pathname, search } = useLocation();
+  const execution = useExecution();
   const demo = useMatch(paths.demo);
   const main = useRef<HTMLElement>(null);
   const previous = useRef(pathname);
@@ -90,7 +93,15 @@ function Shell() {
             />
             <Route
               path={paths.assessment}
-              element={<Assessment key={pathname + search} />}
+              element={
+                <LaunchContext.Provider value={execution.launch}>
+                  <Assessment key={pathname + search} />
+                </LaunchContext.Provider>
+              }
+            />
+            <Route
+              path={paths.execution}
+              element={<ExecutionRoute {...execution} />}
             />
             <Route path={paths.report} element={<ReportRoute />} />
             <Route path="*" element={<Navigate to={paths.home} replace />} />

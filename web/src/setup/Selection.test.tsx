@@ -76,8 +76,9 @@ const service = () =>
   Response.json({ code: "SERVICE_UNAVAILABLE" }, { status: 503 });
 
 async function open() {
+  const expires_at = new Date(Date.now() + 60_000).toISOString();
   const replies: unknown[] = [
-    { expires_at: new Date(Date.now() + 60_000).toISOString() },
+    { expires_at },
     { languages: ["go"], adapters: [], limits },
     { revision, has_repository_config: true, targets: [target] },
   ];
@@ -100,7 +101,7 @@ async function open() {
     });
   }
   await send("Inspect project");
-  return { replies, calls, source, send };
+  return { replies, calls, source, send, expires_at };
 }
 
 test("catalog loads once on demand and shows every category and unfamiliar implementation literally", async () => {
@@ -473,6 +474,7 @@ test("only a confirmed, complete review binds the original setup, version and pr
     useConfiguration({
       url,
       project: {
+        deadline: Date.now() + 60_000,
         active: () => true,
         languages: ["go"],
         inspection: {
@@ -587,4 +589,222 @@ test("a comma in a gate, scenario or filter value never introduces an extra item
   ]);
   await send(validate, { ...review, gate_names: ["vet", "unit"] });
   expect(values()).toEqual(["REL-001", "vet", "unit"]);
+});
+
+const consent = "I trust this project and the execution environment.";
+const start = "Launch assessment";
+test("native execution requires fresh consent for the exact review and idle setup", async () => {
+  const { send, calls, replies } = await open();
+  await send(validate, review);
+  expect(screen.queryByLabelText(consent)).toBeNull();
+  chooseTarget();
+  await send(validate, { ...review, gate_names: [] });
+  expect(screen.queryByLabelText(consent)).toBeNull();
+  await send(validate, review);
+  expect(screen.getByText(/without container isolation/).textContent).toMatch(
+    /host account.*production/,
+  );
+  expect(check(consent).checked).toBe(false);
+  expect(button(start).hasAttribute("disabled")).toBe(true);
+  toggle(consent);
+  expect(button(start).hasAttribute("disabled")).toBe(false);
+  const wait = deferred();
+  replies.push(wait.promise);
+  click(load);
+  expect(button(start).hasAttribute("disabled")).toBe(true);
+  await act(async () => wait.resolve(catalog));
+  await send(validate, review);
+  expect(check(consent).checked).toBe(false);
+  toggle(consent);
+  select("extended");
+  expect(screen.queryByLabelText(consent)).toBeNull();
+  expect(calls).toHaveLength(8);
+});
+
+async function ready() {
+  const mock = await open();
+  chooseTarget();
+  await mock.send(validate, review);
+  toggle(consent);
+  return mock;
+}
+const retry = "Retry launch";
+const statusButton = "Check status";
+const denied = (status: number, code: string) =>
+  Response.json({ code }, { status });
+const done = (expires_at: string) => ({
+  assessment_id: review.assessment_id,
+  expires_at,
+  state: "COMPLETED",
+  completed: 1,
+  total: 1,
+  sequence: 8,
+  logs: [],
+  baseline: [],
+  truncated: false,
+  report: "available",
+});
+
+test.each([true, false])(
+  "launch preserves the reviewed input exactly once (explicit %s)",
+  async (explicit) => {
+    const { calls, send, replies, expires_at } = await open();
+    const yaml = "version: 1\r\n# private-marker\r\n";
+    const selection = { profile: "custom", include: { ids: ["OPT-001"] } };
+    if (explicit) {
+      click("Use my YAML");
+      const input =
+        document.querySelector<HTMLInputElement>("input[type=file]");
+      if (!input) throw Error("missing picker");
+      fireEvent.change(input, {
+        target: { files: [new File([yaml], "sample.yaml")] },
+      });
+      await screen.findByText("Document loaded.");
+      await send(load, catalog);
+      select("custom");
+      toggle(include);
+    }
+    chooseTarget();
+    await send(
+      validate,
+      explicit ? { ...review, selection, scenario_ids: ["OPT-001"] } : review,
+    );
+    toggle(consent);
+    const hold = deferred();
+    replies.push(hold.promise);
+    const submit = button(start);
+    await act(async () => {
+      submit.click();
+      submit.click();
+    });
+    expect(location.hash).toBe(
+      `#/assessment/${review.assessment_id}/execution`,
+    );
+    expect(calls.filter((r) => r.url.endsWith("/assessments"))).toHaveLength(1);
+    expect(await calls.at(-1)?.json()).toEqual({
+      assessment_id: review.assessment_id,
+      catalog_version: "catalog-7",
+      native_acknowledged: true,
+      setup: {
+        url,
+        revision,
+        target_id: "api",
+        config: explicit
+          ? { source: "explicit", yaml }
+          : { source: "repository" },
+        ...(explicit && { selection }),
+      },
+    });
+    expect(
+      JSON.stringify([
+        location.href,
+        history.state,
+        localStorage,
+        sessionStorage,
+        document.body.innerHTML,
+      ]),
+    ).not.toContain("private-marker");
+    await act(async () =>
+      hold.resolve(Response.json(done(expires_at), { status: 202 })),
+    );
+    expect(screen.getByText("COMPLETED")).toBeTruthy();
+    expect(calls).toHaveLength(explicit ? 6 : 5);
+  },
+);
+test.each([
+  [400, "BAD_REQUEST", /Request rejected/],
+  [403, "POLICY_DENIED", /Server policy/],
+  [404, "NOT_FOUND", /not found/i],
+  [409, "STALE_SETUP", /out of date/],
+  [422, "ACK_REQUIRED", /acknowledgment/i],
+  [422, "INVALID_CONFIG", /Invalid configuration/],
+  [422, "INVALID_SELECTION", /selection/i],
+  [422, "UNSUPPORTED_LANGUAGE", /Unsupported language/],
+  [422, "AMBIGUOUS_TARGET", /target/i],
+] as const)(
+  "launch refusal %s %s requires new setup",
+  async (status, code, text) => {
+    const { send, calls } = await ready();
+    await send(start, denied(status, code));
+    expect(screen.getByRole("status").textContent).toMatch(text);
+    expect(screen.queryByRole("button", { name: retry })).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Back to setup" }).getAttribute("href"),
+    ).toBe("#/assessment");
+    expect(calls).toHaveLength(5);
+  },
+);
+test.each([
+  [429, "QUEUE_FULL", /queue is full/],
+  [503, "SERVICE_UNAVAILABLE", /Service unavailable/],
+] as const)("explicit replay on %s", async (status, code, text) => {
+  const { calls, send, expires_at } = await ready();
+  await send(start, denied(status, code));
+  expect(screen.getByText(text)).toBeTruthy();
+  expect(calls).toHaveLength(5);
+  await send(retry, done(expires_at));
+  expect(await calls[4]?.text()).toBe(await calls[5]?.text());
+  expect(screen.getByText("COMPLETED")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: retry })).toBeNull();
+});
+test.each([404, 503])(
+  "lost launch then %i never silently launches a new run",
+  async (status) => {
+    const { calls, send, replies, expires_at } = await ready();
+    replies.push(
+      new Error("private-marker"),
+      denied(status, status === 404 ? "NOT_FOUND" : "SERVICE_UNAVAILABLE"),
+    );
+    await send(start);
+    expect(calls[5]?.method).toBe("GET");
+    expect(calls[5]?.url).toMatch(
+      new RegExp(`/assessments/${review.assessment_id}$`),
+    );
+    expect(screen.getByText(/may still start/)).toBeTruthy();
+    expect(document.body.innerHTML).not.toContain("private-marker");
+    expect(button(retry)).toBeTruthy();
+    await send(status === 404 ? retry : statusButton, done(expires_at));
+    expect(screen.getByText("COMPLETED")).toBeTruthy();
+    if (status === 404)
+      expect(await calls[4]?.text()).toBe(await calls[6]?.text());
+    else expect(calls[6]?.method).toBe("GET");
+  },
+);
+test("invalid acceptance checks status first and discards retry after recovery", async () => {
+  const { send, calls, replies, expires_at } = await ready();
+  replies.push({}, done(expires_at));
+  await send(start);
+  expect(screen.getByText("COMPLETED")).toBeTruthy();
+  expect(calls[5]?.method).toBe("GET");
+  expect(screen.queryByRole("button", { name: retry })).toBeNull();
+});
+test("stalled launch checks status only once even if the late response is unusable", async () => {
+  vi.useFakeTimers();
+  const { replies, send, expires_at, calls } = await ready();
+  const wait = deferred();
+  replies.push(wait.promise, done(expires_at));
+  await send(start);
+  await act(async () => vi.advanceTimersByTimeAsync(16000));
+  expect(calls[4]?.signal.aborted).toBe(true);
+  expect(screen.getByText("COMPLETED")).toBeTruthy();
+  await act(async () => wait.resolve({}));
+  expect(calls).toHaveLength(6);
+});
+test("deadline while launching clears the draft and discards late acceptance", async () => {
+  vi.useFakeTimers();
+  const { send, expires_at, calls } = await ready();
+  const wait = deferred();
+  await send(start, wait.promise);
+  await act(async () => vi.advanceTimersByTimeAsync(60001));
+  await act(async () => wait.resolve(done(expires_at)));
+  expect(screen.getByText("Session unavailable")).toBeTruthy();
+  expect(screen.queryByText("COMPLETED")).toBeNull();
+  expect(calls[4]?.signal.aborted).toBe(true);
+});
+test("access loss while launching clears the request without status recovery", async () => {
+  const { send, calls } = await ready();
+  await send(start, new Response(new ReadableStream(), { status: 401 }));
+  expect(screen.getByText("Session unavailable")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: retry })).toBeNull();
+  expect(calls).toHaveLength(5);
 });

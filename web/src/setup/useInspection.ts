@@ -34,6 +34,7 @@ export function setupApi(signal: AbortSignal) {
 export type InspectedProject = {
   inspection: Wire["Inspection"];
   languages: string[];
+  deadline: number;
   active: () => boolean;
 };
 
@@ -137,7 +138,12 @@ export function useInspection() {
       const inspection = await api.inspect(ref.trim() ? { url, ref } : { url });
       if (current()) {
         inspected.current = controller;
-        setView({ inspection, languages, active: current });
+        setView({
+          inspection,
+          languages,
+          deadline: deadline.current,
+          active: current,
+        });
       }
     } catch (error) {
       if (!current()) return;
