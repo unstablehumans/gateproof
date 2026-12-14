@@ -21,9 +21,9 @@ with GateProof and exercise the integrations on synthetic projects.
 
 ## Impact
 
-**Track D.** See the [post-MVP roadmap](../../../docs/product/post-mvp-roadmap.md#track-d--product-documentation),
-[MVP roadmap](../../../docs/product/implementation-roadmap.md) and
-[product requirements](../../../docs/product/gateproof-mvp-requirements.md)
+**Track D.** See the [post-MVP roadmap](../../../../docs/product/post-mvp-roadmap.md#track-d--product-documentation),
+[MVP roadmap](../../../../docs/product/implementation-roadmap.md) and
+[product requirements](../../../../docs/product/gateproof-mvp-requirements.md)
 §§8–11, 14, 16, 18 and 21–23. D05 follows archived D04
 (`document-assessment-workflows`). Track D owns `docs/site/`. The
 configuration, gate, engine, CLI and Web owners retain all contracts.
