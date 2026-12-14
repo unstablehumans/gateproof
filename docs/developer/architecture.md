@@ -484,8 +484,16 @@ forward this service to a public network. Local processes and users on
 the same browser host are within the trust boundary. Use a dedicated
 browser profile and no access to production resources.
 
-The server enforces exact HTTPS repositories and exact executable and
-argument vectors. Basic access, if provisioned, must already be read-only
+The HTTP session cookie is host-only, HttpOnly and SameSite=Strict.
+Only direct HTTP on the configured numeric 127.0.0.1 address and port
+may omit Secure. Cookies span ports on the same host.
+
+The server enforces approved HTTPS repositories and exact executable and
+argument vectors. An exact repository match wins. A literal GitHub owner
+and repository page URL with an optional trailing slash can also select
+its approved `.git` URL. Acquisition always uses the operator entry.
+The submitted URL remains part of the review binding.
+Basic access, if provisioned, must already be read-only
 and scoped at the Git service. Only the server performs Git reads. The
 runner receives the pinned snapshot over a private pipe, never the
 operator document or session. The gate allowlist does not isolate native

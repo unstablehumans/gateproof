@@ -109,12 +109,21 @@ and skip the pnpm step for API-only use.
 }
 ```
 
-Open <http://127.0.0.1:8800/> in Chromium. Choose **Set up an assessment**,
-inspect an approved repository and reviewed commit, select a Go target
-and validate the configuration. For the example command use **Use my YAML**
-with [the vet example](web/live/vet.yaml). Review the selection and native
-execution warning before launching. Reloading the execution URL resumes
-the same job while its browser session is valid.
+Open <http://127.0.0.1:8800/> in a dedicated browser profile. Cookies on
+127.0.0.1 span ports. Choose **Set up an assessment** and paste an approved
+HTTPS repository URL. If the policy lists `https://github.com/owner/repo.git`,
+you can also paste `https://github.com/owner/repo` with or without a final
+slash. Both public and private repositories require approval. Leave the ref
+empty to inspect the default branch or supply a branch, tag or commit.
+
+Review the resolved commit, select a Go target and validate the configuration.
+If the server denies the repository configuration for a root Go module,
+keep the default scenario selection and choose **Load go vet example**.
+This loads [an editable example](web/live/vet.yaml) for QLT-001 and QLT-002
+for this run only. If the repository has no configuration, load the same
+file in **Use my YAML**. Validate again and review the commands, selection
+and native execution warning before launching. Reloading the execution URL
+resumes the same job while its browser session is valid.
 
 For a pre-approved private repository supply `user` and `password` in
 its entry using a repository-scoped read-only service credential. Keep

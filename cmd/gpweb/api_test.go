@@ -87,6 +87,10 @@ func fixture(t *testing.T, run backend.Runner) (*browser, *atomic.Int32) {
 }
 func customFixture(t *testing.T, run backend.Runner, ttl time.Duration) (*browser, *atomic.Int32) {
 	t.Helper()
+	return repositoryFixture(t, run, ttl, remote)
+}
+func repositoryFixture(t *testing.T, run backend.Runner, ttl time.Duration, approved string) (*browser, *atomic.Int32) {
+	t.Helper()
 	a, err := app.New()
 	if err != nil {
 		t.Fatal(err)
@@ -94,25 +98,28 @@ func customFixture(t *testing.T, run backend.Runner, ttl time.Duration) (*browse
 	var calls atomic.Int32
 	capture := func(ctx context.Context, repo source.Repository, ref string) (domain.Snapshot, error) {
 		calls.Add(1)
-		if repo.URL != remote {
+		if repo.URL != approved {
 			t.Fatal("unapproved source")
 		}
 		return domain.Snapshot{Revision: revision, Files: map[string][]byte{"go.mod": []byte("module example.test/sample\n\ngo 1.24\n"), "sample.go": []byte("package sample\n"), ".gateproof.yaml": []byte(document)}}, nil
 	}
-	s := backend.New(backend.Options{Origin: origin, Root: t.TempDir(), TTL: ttl, Workers: 1, Pending: 1, Repositories: []source.Repository{{URL: remote}}, Commands: []backend.Command{{Program: "go", Path: "/trusted/go", Arguments: []string{"test", "-json", "./..."}}}, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Capture: capture, Run: run})
+	s := backend.New(backend.Options{Origin: origin, Root: t.TempDir(), TTL: ttl, Workers: 1, Pending: 1, Repositories: []source.Repository{{URL: approved}}, Commands: []backend.Command{{Program: "go", Path: "/trusted/go", Arguments: []string{"test", "-json", "./..."}}}, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Capture: capture, Run: run})
 	t.Cleanup(s.Close)
 	return &browser{t, s, nil}, &calls
 }
 func TestSession(t *testing.T) {
 	b, _ := fixture(t, nil)
 	b.call("GET", "session", nil, 401)
-	for _, header := range []string{"Origin", "X-GateProof-Request", "Host"} {
+	for _, header := range []string{"Origin", "X-GateProof-Request", "Host", "cross-origin"} {
 		r := httptest.NewRequest("POST", origin+"/api/v1/session", nil)
 		r.Header.Set("Origin", origin)
 		r.Header.Set("X-GateProof-Request", "1")
-		if header == "Host" {
+		switch header {
+		case "Host":
 			r.Host = "invalid.test"
-		} else {
+		case "cross-origin":
+			r.Header.Set("Origin", "http://127.0.0.1:8801")
+		default:
 			r.Header.Del(header)
 		}
 		w := httptest.NewRecorder()
@@ -465,4 +472,26 @@ func TestRequestBoundaries(t *testing.T) {
 		t.Fatal("malformed request changed job")
 	}
 	b.call("POST", path+"/cancel", nil, 202)
+}
+
+func TestGitHubPageLaunch(t *testing.T) {
+	const page = "https://github.com/owner/project"
+	b, calls := repositoryFixture(t, func(ctx context.Context, _ backend.Job, _ func(backend.Update)) (*backend.Result, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}, time.Minute, page+".git")
+	b.call("POST", "session", nil, 201)
+	b.call("POST", "projects/inspect", object{"url": page}, 200)
+	input := setup()
+	input["url"] = page
+	review := b.call("POST", "config/validate", input, 200)
+	request := object{"assessment_id": review["assessment_id"], "catalog_version": review["catalog_version"], "native_acknowledged": true, "setup": input}
+	input["url"] = page + ".git"
+	b.call("POST", "assessments", request, 409)
+	input["url"] = page
+	b.call("POST", "assessments", request, 202)
+	if calls.Load() != 4 {
+		t.Error("unexpected number of acquisitions")
+	}
+	b.call("DELETE", "session", nil, 204)
 }

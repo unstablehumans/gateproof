@@ -1,6 +1,8 @@
 import { FilePlus2, FileSliders, FileUp, ListChecks } from "lucide-react";
 import { useRef } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
+import vetExample from "../../live/vet.yaml?raw";
 import { Button } from "../shared/ui/Button";
 import { Panel } from "../shared/ui/Panel";
 import { problem } from "./document";
@@ -42,6 +44,12 @@ export function Configuration(props: ConfigurationProps) {
     status === "configBlank" ||
     status === "configSize";
   const success = status === "configOK" || status === "configLoaded";
+  const offerVetExample =
+    status === "configDenied" &&
+    !explicit &&
+    !draft &&
+    chosen?.language === "go" &&
+    chosen.path === ".";
   return (
     <>
       <Targets
@@ -236,6 +244,25 @@ export function Configuration(props: ConfigurationProps) {
             )}
           </div>
         </div>
+        {offerVetExample && (
+          <div className="mt-3 grid gap-2">
+            <p id="vet-hint" className="text-secondary">
+              {t("configVetHint")}
+            </p>
+            <Button
+              className="h-auto! min-h-8 justify-self-start border border-control py-1"
+              aria-describedby="vet-hint"
+              aria-disabled={busy}
+              onClick={() => {
+                if (busy || !replace()) return;
+                flushSync(() => change(true, vetExample, "configLoaded"));
+                editor.current?.focus();
+              }}
+            >
+              {t("configVetExample")}
+            </Button>
+          </div>
+        )}
         {!catalog && !obsolete && (
           <div className="mt-2 text-xs text-secondary">{t("catalogHint")}</div>
         )}
