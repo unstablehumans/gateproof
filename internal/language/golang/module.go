@@ -106,6 +106,12 @@ func (m Module) PrepareToolchain(ctx context.Context, w *language.Workspace, t l
 	return language.Toolchain{Metadata: map[string]string{"version": v}}, nil
 }
 
+// PrepareDependencies is a placeholder until the Go module resolves
+// dependencies through its native tools.
+func (Module) PrepareDependencies(context.Context, *language.Workspace, language.Target) error {
+	return nil
+}
+
 func (m Module) EvaluateApplicability(
 	ctx context.Context,
 	w *language.Workspace,

@@ -68,6 +68,16 @@ func (Module) PrepareToolchain(
 	}, nil
 }
 
+// PrepareDependencies resolves no dependencies; the synthetic language
+// has none.
+func (Module) PrepareDependencies(
+	_ context.Context,
+	_ *language.Workspace,
+	_ language.Target,
+) error {
+	return nil
+}
+
 // EvaluateApplicability collects the target facts and lets the condition
 // decide, propagating its verdict and reason.
 func (Module) EvaluateApplicability(

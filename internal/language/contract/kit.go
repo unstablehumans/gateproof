@@ -1,7 +1,8 @@
 // Package contract provides the language module contract test kit. Every
 // language module runs the kit from its own tests against a fixture
 // workspace covering all contract operations: identity, detection,
-// toolchain preparation, applicability evaluation and mutation validation.
+// toolchain preparation, dependency preparation, applicability evaluation
+// and mutation validation.
 package contract
 
 import (
@@ -9,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -72,6 +74,7 @@ func Check(ctx context.Context, dir string, module language.Module, fixture fs.F
 		violations = append(violations, errors.New("contract: toolchain metadata is nil"))
 	}
 
+	violations = append(violations, checkDependencyPreparation(ctx, module, workspace, target)...)
 	violations = append(violations, checkApplicability(ctx, module, workspace, target)...)
 	violations = append(violations, checkMutationValidation(ctx, module, workspace, target)...)
 
@@ -93,6 +96,30 @@ func copyFixture(workspace *language.Workspace, fixture fs.FS) error {
 		}
 		return workspace.WriteFile(p, data, 0o600)
 	})
+}
+
+// snapshotWorkspace records the path and content of every file in the
+// workspace.
+func snapshotWorkspace(workspace *language.Workspace) (map[string]string, error) {
+	snapshot := map[string]string{}
+	err := fs.WalkDir(workspace.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		data, err := fs.ReadFile(workspace.FS(), p)
+		if err != nil {
+			return err
+		}
+		snapshot[p] = string(data)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return snapshot, nil
 }
 
 // checkIdentity verifies the module's language identifier is valid and
@@ -135,6 +162,33 @@ func checkTarget(module language.Module, workspace *language.Workspace, target l
 	}
 	if target.Metadata == nil {
 		violations = append(violations, fmt.Errorf("contract: target %q has nil metadata", target.ID))
+	}
+	return violations
+}
+
+// checkDependencyPreparation verifies the module prepares the target's
+// dependencies without changing the workspace.
+func checkDependencyPreparation(
+	ctx context.Context,
+	module language.Module,
+	workspace *language.Workspace,
+	target language.Target,
+) []error {
+	violations := []error{}
+
+	before, err := snapshotWorkspace(workspace)
+	if err != nil {
+		return []error{fmt.Errorf("contract: snapshot workspace: %w", err)}
+	}
+	if err := module.PrepareDependencies(ctx, workspace, target); err != nil {
+		violations = append(violations, fmt.Errorf("contract: prepare dependencies: %w", err))
+	}
+	after, err := snapshotWorkspace(workspace)
+	if err != nil {
+		return append(violations, fmt.Errorf("contract: snapshot workspace: %w", err))
+	}
+	if !maps.Equal(before, after) {
+		violations = append(violations, errors.New("contract: dependency preparation changed the workspace"))
 	}
 	return violations
 }

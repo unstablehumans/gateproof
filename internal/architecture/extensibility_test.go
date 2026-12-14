@@ -193,6 +193,14 @@ func (m noopModule) PrepareToolchain(
 	return language.Toolchain{Metadata: map[string]string{}}, nil
 }
 
+func (m noopModule) PrepareDependencies(
+	context.Context,
+	*language.Workspace,
+	language.Target,
+) error {
+	return nil
+}
+
 func (m noopModule) EvaluateApplicability(
 	_ context.Context,
 	_ *language.Workspace,

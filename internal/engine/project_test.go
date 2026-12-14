@@ -148,6 +148,10 @@ func (failingModule) PrepareToolchain(context.Context, *language.Workspace, lang
 	return language.Toolchain{}, errors.New("tools absent")
 }
 
+func (failingModule) PrepareDependencies(context.Context, *language.Workspace, language.Target) error {
+	return nil
+}
+
 func TestExplicitPrecedenceBeforeCapture(t *testing.T) {
 	p, _, _ := projectPorts(t, "bad")
 	file := filepath.Join(t.TempDir(), "explicit.yaml")
