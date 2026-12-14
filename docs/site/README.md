@@ -136,6 +136,24 @@ before removing the temporary binary and directory. Use synthetic data
 to follow the [assessment guide](docs/assessment.md) and the
 [local Web walkthrough](../../web/README.md#local-mock-api).
 
+## Verify configuration and gate recipes
+
+From `docs/site/` run `pnpm configs "$lab/gateproof"` with the trusted
+binary built above. This checks the [configuration reference](docs/configuration.md),
+[recipes](docs/gates.md) and quick start against the CLI. It runs
+`validate` on each configuration and expects an unknown adapter to fail.
+It never runs a gate. Static tests cover the reviewed adapter list and
+examples without requiring the CLI.
+
+For integration review, read each command first. Reproduce the recipes
+one at a time on a fresh quick start module, on a trusted host with the
+listed tool versions and no credentials. Keep the original source and
+temporary output separate. Check the baseline, selected scenario,
+exit status, finding and verdict. As negative controls, omit the pattern,
+use a nonexistent SARIF output path for `findings` or omit `-json` from
+the Go test arguments. Check that these stop at the baseline. Verify the
+Web validation flow with the loopback mock and its fixed inputs.
+
 ## Search dependency upgrades
 
 Pagefind 1.6.0 can treat a failed index request as an empty result.

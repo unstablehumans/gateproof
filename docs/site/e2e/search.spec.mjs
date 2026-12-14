@@ -164,7 +164,7 @@ test('JSON finds only the active language before and after a locale change', asy
     if (path === '/ru/') await page.locator('a[hreflang="ru"]:visible').first().click();
     const { input, hits, dialog, trigger, status } = await openSearch(page, title);
     // Navigation labels must stay out of the article index.
-    await input.fill(path === '/' ? '"Documentation"' : '"Документация"');
+    await input.fill(path === '/' ? '"GateProof Documentation"' : '"GateProof Документация"');
     await expect(status).toHaveText(empty);
     await input.fill('JSON');
     await expectLocalHits(page, hits, path);

@@ -1,0 +1,14 @@
+version: 1
+selection:
+  profile: custom
+  include: {ids: [QLT-001]}
+gates:
+  - name: pattern
+    executable: go
+    args: [vet, ./...]
+    adapter: pattern
+    pattern: '^(?P<file>.+):(?P<line>[0-9]+):[0-9]+: (?P<message>.+)$'
+    findings: stderr
+    timeout: 5m
+    success: {exit_codes: [0]}
+    blocking: {exit_codes: [1]}

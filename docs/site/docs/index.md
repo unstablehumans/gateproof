@@ -20,6 +20,11 @@ small change helps `go vet` catch a defect.
 - [Run an assessment](./assessment.md) on a local project in the CLI or a Git repository in the CLI or Web. Choose a module and scenarios, follow progress or stop the run.
 - [Look up a CLI command](./cli.md) to check its arguments, defaults and limits.
 
+## Set up your checks {#configure}
+
+- [Configure a project](./configuration.md) with one Go module or several.
+- [Choose a recipe for your tool](./gates.md) and check which finding it sends to GateProof.
+
 ## Read a saved report {#report}
 
 Open a GateProof JSON file to review the results without running another assessment. Both links open the English README on `main`.

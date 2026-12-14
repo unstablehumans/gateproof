@@ -1,0 +1,15 @@
+version: 1
+selection:
+  profile: custom
+  include: {ids: [QLT-001]}
+gates:
+  - name: sarif
+    executable: golangci-lint
+    args: [run, --no-config, --output.sarif.path,
+           findings.sarif, --show-stats=false,
+           --output.text.path, none]
+    adapter: sarif
+    findings: {file: findings.sarif}
+    timeout: 5m
+    success: {exit_codes: [0]}
+    blocking: {exit_codes: [1]}

@@ -1,0 +1,15 @@
+version: 1
+selection:
+  profile: custom
+  include: {ids: [SECRET-001]}
+gates:
+  - name: leaks
+    executable: gitleaks
+    args: [detect, --no-git, --source, ., --redact,
+           --report-format, json,
+           --report-path, leaks.json]
+    adapter: gitleaks
+    findings: {file: leaks.json}
+    timeout: 5m
+    success: {exit_codes: [0]}
+    blocking: {exit_codes: [1]}

@@ -45,7 +45,7 @@ If access is denied, verify the repository and ref with the operator.
 
 ## 2. Choose one Go module {#target}
 
-Use `.gateproof.yaml` at the project root or adapt the
+Use [`.gateproof.yaml`](./configuration.md) at the project root or adapt the
 [minimal configuration](./quick-start.md#project). Each `go.mod` identifies
 a module. GateProof skips `vendor` and directories whose names start with
 a dot when looking for modules. Declared targets limit the choices and supply their IDs. Otherwise
