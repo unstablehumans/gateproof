@@ -48,7 +48,9 @@ all author prompts before review.
 ### Share examples
 
 In task pages, fence every code block, including blocks inside lists and
-quotes. After the opening backticks write only `language example=name`.
+quotes. Leave blank lines between fenced examples and HTML or JSX.
+Use Markdown fences in place of raw `<pre>` elements.
+After the opening backticks write only `language example=name`.
 Start each language and name with an ASCII letter or digit. The remaining
 characters may be ASCII letters, digits, `_` or `-`.
 

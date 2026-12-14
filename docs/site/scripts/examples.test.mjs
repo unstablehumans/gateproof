@@ -43,7 +43,21 @@ test('checks nested blocks in order and allows translated prose and line endings
   check();
 });
 
+test('checks a fenced example separated from details tags', (t) => {
+  const { put, check } = fixture(t);
+  const wrap = block => '<details>\n<summary>Info</summary>\n\n' + block + '\n\n</details>';
+  put(ru, '<details>\n' + first + '\n</details>');
+  assert.throws(check, /guide.mdx:1.*blank lines/);
+  put(ru, wrap(first));
+  put(en, wrap(first));
+  check();
+  put(en, wrap(first.replace(marker, 'changed')));
+  assert.throws(check, /guide.mdx:4.*reader.yaml.txt/);
+});
+
 for (const [name, page, diagnostic] of [
+  ['fence hidden in HTML', '<details>\n<summary>Info</summary>\n~~~yaml\nkey: [synthetic_value\n~~~\n</details>', /blank lines/],
+  ['raw code block', '<pre>synthetic_value</pre>', /fenced/],
   ['indented code', '    synthetic_value', /example=name/],
   ['missing marker', first.replace(' example=reader', ''), /example=name/],
   ['duplicate marker', first.replace('reader', 'reader example=other'), /example=name/],

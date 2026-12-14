@@ -7,9 +7,18 @@ const english = 'docs';
 const russian = 'i18n/ru/docusaurus-plugin-content-docs/current';
 const template = '../developer/product-page-template.md';
 
-function* blocks(node) {
+function* blocks(node, page) {
+  // CommonMark treats HTML and adjacent Markdown as one opaque node.
+  // Docusaurus can still turn fences inside that node into copyable code.
+  if (node.type === 'html') {
+    const at = page + ':' + node.position.start.line;
+    if (/<pre\b/i.test(node.value)) throw new Error(at + ': use fenced examples instead of raw pre');
+    if (/^\s*(?:```|~~~)/m.test(node.value)) {
+      throw new Error(at + ': separate examples from HTML or JSX with blank lines');
+    }
+  }
   if (node.type === 'code') yield node;
-  for (const child of node.children ?? []) yield* blocks(child);
+  for (const child of node.children ?? []) yield* blocks(child, page);
 }
 
 function readText(path) {
@@ -51,7 +60,7 @@ function verifyBlock(root, block, location) {
 
 function references(root, page) {
   const tree = fromMarkdown(readText(join(root, page)));
-  return Array.from(blocks(tree), block => {
+  return Array.from(blocks(tree, page), block => {
     const location = `${page}:${block.position.start.line}`;
     return { location, file: verifyBlock(root, block, location) };
   });
