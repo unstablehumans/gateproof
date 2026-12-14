@@ -1,0 +1,81 @@
+## ADDED Requirements
+
+### Requirement: Trusted API and bounded sessions
+
+The service SHALL implement the Web API v1 operations, error and access
+contracts on a trusted loopback origin. It SHALL bound requests, sessions
+and concurrent work, keep credentials private and emit safe structured logs.
+
+#### Scenario: Bootstrap and refresh
+- **WHEN** an authorized browser bootstraps and refreshes
+- **THEN** the host-only HttpOnly strict cookie grants the same fixed expiry and access to capabilities, translated catalog and command-free template
+
+#### Scenario: Invalid caller
+- **WHEN** the host is wrong, a mutation lacks the trusted origin or required header, or a request is malformed or too large
+- **THEN** the service rejects it before side effects without echoing private data
+
+#### Scenario: Session loss
+- **WHEN** a session ends, expires without activity or is lost on restart
+- **THEN** streams close, queued and running work is cancelled, temporary data is released and protected calls with the old cookie return 401
+
+### Requirement: Execution-free review and atomic launch
+
+The backend SHALL inspect authorized revisions and validate effective
+setup using shared rules without running commands. It SHALL require a
+live owned review, identical permitted setup and explicit native
+acknowledgment to enqueue at most once.
+
+#### Scenario: Review
+- **WHEN** a repository or explicit configuration and optional selection are reviewed
+- **THEN** the response identifies eligible targets, effective scenarios, gate names, capped limits and catalog version
+- **AND** only a runnable single target gets a prospective ID
+
+#### Scenario: Rejected input
+- **WHEN** the language, target, configuration, command arguments, selection or acknowledgment is invalid
+- **THEN** the corresponding safe API error prevents launch without fallback
+
+#### Scenario: Stale or denied
+- **WHEN** a reviewed input, SHA availability, catalog or limit changes
+- **THEN** a permitted change requires fresh review with 409 and a policy denial takes precedence with 403
+
+#### Scenario: Concurrent replay and saturation
+- **WHEN** identical launches race for one reviewed ID
+- **THEN** one accepted job returns 202 and its replays return 200 without duplication
+- **AND** other work exceeding capacity returns 429 without starting or losing a valid review
+
+### Requirement: Separate supervised execution
+
+Only a separate runner process SHALL run the shared engine's native
+probes and gates. It SHALL enforce exact command approvals, private
+workspaces, time and output limits, warning and cleanup. The scheduler
+SHALL cap active and pending runs and discard source data after use.
+
+#### Scenario: Trusted execution
+- **WHEN** a job starts
+- **THEN** only the pinned tree and authorized execution inputs reach the runner, without host, Git or browser credentials
+- **AND** failed baseline prevents mutation and produces separate baseline results
+
+#### Scenario: Interruption and failure
+- **WHEN** cancellation, timeout, server loss or runner failure interrupts work
+- **THEN** remaining work stops, owned processes and files are cleaned up and no failure is reported as successful defect detection
+- **AND** repeated cancellation preserves the actual state and a cleanup failure remains observable
+
+### Requirement: Recoverable progress and report ownership
+
+The backend SHALL provide session-bound status, cancellation, SSE and
+shared report JSON. It SHALL preserve the engine outcome and exclude
+raw output, secrets and command arguments from responses and logs.
+
+#### Scenario: Recovery
+- **WHEN** a browser subscribes after a snapshot or reconnects with Last-Event-ID
+- **THEN** ordered events continue after the effective cursor with header precedence, or reset if outside retained history
+- **AND** status provides baseline, progress, bounded masked logs, sequence and expiry
+
+#### Scenario: Terminal transition
+- **WHEN** completion or interruption is confirmed
+- **THEN** terminal status distinguishes available full or partial schema 2 JSON from an unavailable report
+- **AND** pending and unavailable reads have distinct conflicts and repeated authorized downloads return the same document
+
+#### Scenario: Foreign ID
+- **WHEN** another session attempts status, events, cancellation, replay or report access by ID
+- **THEN** the response is indistinguishable from an unknown ID and the owner retains control
