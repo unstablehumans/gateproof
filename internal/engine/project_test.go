@@ -343,3 +343,16 @@ func TestApplicabilityInterruptBeforeBaseline(t *testing.T) {
 		t.Errorf("gate ran before applicability: %v", r.events)
 	}
 }
+
+func TestPreserveExplicitSettingsOnCaptureFailure(t *testing.T) {
+	p, _, _ := projectPorts(t, "ignored")
+	p.Source = stoppedSource{errors.New("source error")}
+	file := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(file, []byte(document+"report: {format: json}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got := engine.Run(t.Context(), engine.Assessment{Project: &engine.Project{ConfigFile: file}}, p)
+	if got.State != domain.StateFailed || got.Settings == nil || got.Settings.Locale != "ru" || got.Settings.Format != "json" || len(got.Inventory) != 1 || got.Inventory[0].Decision != nil {
+		t.Errorf("lost prepared facts after failed capture: %+v", got)
+	}
+}

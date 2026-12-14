@@ -51,3 +51,29 @@ func TestThresholdDecisionFromExactCounts(t *testing.T) {
 		}
 	}
 }
+
+func TestPartialSuccessCount(t *testing.T) {
+	result := testResult()
+	other := result.Scenarios[0].GateRuns[0]
+	other.Gate.Name = "slow"
+	other.Result.MarkTimedOut()
+	result.EffectiveGates = append(result.EffectiveGates, other.Gate)
+	result.Scenarios[0].GateRuns = append(result.Scenarios[0].GateRuns, other)
+	r := report.Build(result, "id", time.Second)
+	r.SetThreshold("100")
+	out := r.Terminal(terminalTranslator(t), "en")
+	if !r.Incomplete || r.Threshold.Confirmed || !strings.Contains(out, "Incomplete: 1") || strings.Contains(out, "Incomplete: 0") {
+		t.Error("count excluded a partially blocked scenario")
+	}
+}
+
+func TestRootAndUnknownFacts(t *testing.T) {
+	result := testResult()
+	result.Target.Path = ""
+	result.Target.ID = "go:."
+	r := report.Build(result, "id", time.Second)
+	out := r.Terminal(terminalTranslator(t), "en")
+	if !strings.Contains(out, "go:. (go, .)") {
+		t.Error("empty internal root path should display as .")
+	}
+}

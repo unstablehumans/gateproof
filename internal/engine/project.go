@@ -29,7 +29,7 @@ type Project struct {
 // capture validates explicit configuration before source access. The default
 // is always decoded from the same bytes that will populate the workspace.
 func (a *Assessment) capture(ctx context.Context, p Ports, started time.Time) (domain.Snapshot, *config.Config, error) {
-	var settings config.Config
+	var settings *config.Config
 	load := func(files map[string][]byte) error {
 		if p.Languages == nil || p.Catalog == nil {
 			return errors.New("engine: project registries unavailable")
@@ -53,16 +53,17 @@ func (a *Assessment) capture(ctx context.Context, p Ports, started time.Time) (d
 		if a.Project.ConfigFile == "" {
 			ceilings = ceilings.RepositoryCeilings()
 		}
-		settings = c.Effective(ceilings, a.Project.Locale)
+		effective := c.Effective(ceilings, a.Project.Locale)
+		settings = &effective
 		return nil
 	}
 	if a.Project != nil && a.Project.ConfigFile != "" {
 		if err := load(nil); err != nil {
-			return domain.Snapshot{}, nil, err
+			return domain.Snapshot{}, settings, err
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return domain.Snapshot{}, nil, err
+		return domain.Snapshot{}, settings, err
 	}
 	// Before a default document is available, only the trusted caller
 	// ceiling and the source provider's own budgets can apply.
@@ -79,23 +80,23 @@ func (a *Assessment) capture(ctx context.Context, p Ports, started time.Time) (d
 	}
 	snapshot, err := p.Source.Capture(ctx)
 	if err != nil {
-		return domain.Snapshot{}, nil, fmt.Errorf("engine: provide source: %w", err)
+		return domain.Snapshot{}, settings, fmt.Errorf("engine: provide source: %w", err)
 	}
 	if err := ctx.Err(); err != nil {
-		return domain.Snapshot{}, nil, err
+		return domain.Snapshot{}, settings, err
 	}
 	if a.Project == nil {
 		return snapshot, nil, nil
 	}
 	if snapshot.Revision == "" {
-		return domain.Snapshot{}, nil, errors.New("engine: missing source identity")
+		return domain.Snapshot{}, settings, errors.New("engine: missing source identity")
 	}
 	if a.Project.ConfigFile == "" {
 		if err := load(snapshot.Files); err != nil {
-			return domain.Snapshot{}, nil, err
+			return domain.Snapshot{}, settings, err
 		}
 	}
-	return snapshot, &settings, nil
+	return snapshot, settings, nil
 }
 
 func eligible(declared []config.Target, detected []language.Target) ([]language.Target, error) {
@@ -118,7 +119,7 @@ func eligible(declared []config.Target, detected []language.Target) ([]language.
 	for i, d := range declared {
 		t, ok := candidates[key{d.Language, d.Path}]
 		if !ok {
-			return nil, fmt.Errorf("engine: targets[%d] does not match a detected project", i)
+			return nil, &config.Diagnostic{Field: fmt.Sprintf("targets[%d]", i), Reason: "value"}
 		}
 		t.ID = d.ID
 		result = append(result, t)
@@ -158,12 +159,12 @@ func bindGates(c *config.Config, t language.Target, w *language.Workspace, adapt
 		}
 	}
 	if len(effective) == 0 {
-		return nil, errors.New("engine: no gates selected")
+		return nil, &config.Diagnostic{Field: "gates", Reason: "required"}
 	}
 	for i := range effective {
 		g := &effective[i]
 		if err := directory(w, g.Scope); err != nil {
-			return nil, fmt.Errorf("engine: gates[%d].scope: %w", i, err)
+			return nil, errors.Join(&config.Diagnostic{Field: fmt.Sprintf("gates[%d].scope", i), Reason: "path"}, err)
 		}
 		if adapters == nil {
 			return nil, gates.ErrUnknownAdapter

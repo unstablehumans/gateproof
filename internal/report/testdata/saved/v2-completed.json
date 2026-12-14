@@ -1,0 +1,220 @@
+{
+  "environment": {
+    "mode": "native",
+    "os": "linux",
+    "arch": "amd64"
+  },
+  "limitations": [
+    "command_only",
+    "catalog_only"
+  ],
+  "categories": [
+    {
+      "category": "CRYPTO",
+      "metrics": {
+        "selected": 1,
+        "unknown_applicability": 0,
+        "unstarted": 0,
+        "evaluated": 1,
+        "blocked": 1,
+        "detected": 0,
+        "missed": 0,
+        "not_applicable": 0,
+        "invalid": 0,
+        "inconclusive": 0,
+        "error": 0,
+        "timeout": 0,
+        "cancelled": 0,
+        "applicable": 1,
+        "detection_rate": {
+          "value": 1,
+          "available": true
+        },
+        "prevention_rate": {
+          "value": 1,
+          "available": true
+        },
+        "miss_rate": {
+          "value": 0,
+          "available": true
+        },
+        "escape_rate": {
+          "value": 0,
+          "available": true
+        },
+        "coverage_rate": {
+          "value": 1,
+          "available": true
+        }
+      }
+    }
+  ],
+  "high_critical": {
+    "scenario_ids": [],
+    "evaluated": 1,
+    "escape_rate": {
+      "value": 0,
+      "available": true
+    }
+  },
+  "incomplete": false,
+  "threshold": {
+    "minimum_percent": 79.95,
+    "confirmed": true,
+    "reason": "confirmed"
+  },
+  "schema_version": 2,
+  "assessment_id": "assessment-1",
+  "engine_version": "0.1.0-dev",
+  "catalog_version": "0.1.0-dev.6",
+  "state": "COMPLETED",
+  "duration": 60000000000,
+  "project": {
+    "kind": "local",
+    "name": "demo",
+    "revision": "snapshot-123"
+  },
+  "target": {
+    "id": "go:project",
+    "language": "go",
+    "path": "project",
+    "metadata": {
+      "go": "1.24",
+      "module": "example.org/app",
+      "version": "1.25.1"
+    }
+  },
+  "selection": {
+    "include": {
+      "ids": [],
+      "categories": []
+    },
+    "exclude": {
+      "ids": [],
+      "categories": []
+    },
+    "inventory": [
+      {
+        "id": "CRYPTO-001",
+        "version": "1.0.0",
+        "category": "CRYPTO",
+        "severity": "high",
+        "applicability": "yes"
+      }
+    ],
+    "gates": [
+      {
+        "name": "lint",
+        "executable": "golangci-lint",
+        "scope": ".",
+        "adapter": "text",
+        "findings": "stdout",
+        "timeout": 60000000000,
+        "success": [
+          0
+        ],
+        "blocking": [
+          1
+        ]
+      }
+    ],
+    "profile": "standard",
+    "locale": "ru",
+    "format": "terminal",
+    "timeout": 900000000000,
+    "output_bytes": 1048576,
+    "scenarios": 1
+  },
+  "baseline": [
+    {
+      "name": "lint",
+      "executable": "golangci-lint",
+      "exit_code": 0,
+      "duration": 2000000000,
+      "successful": true,
+      "blocking": false,
+      "findings": 0
+    }
+  ],
+  "scenarios": [
+    {
+      "incomplete": false,
+      "id": "CRYPTO-001",
+      "version": "1.0.0",
+      "category": "CRYPTO",
+      "severity": "high",
+      "cwe": "CWE-916",
+      "description": {
+        "en": "weak hash",
+        "ru": "слабый хэш"
+      },
+      "recommendations": {
+        "en": "use argon2id",
+        "ru": "используйте argon2id"
+      },
+      "verdict": "BLOCKED",
+      "validation": {
+        "defect_present": true
+      },
+      "gates": [
+        {
+          "verdict": "BLOCKED",
+          "name": "lint",
+          "executable": "golangci-lint",
+          "exit_code": 1,
+          "duration": 3000000000,
+          "successful": false,
+          "blocking": true,
+          "findings": 1
+        }
+      ],
+      "evidence": [
+        {
+          "file": "project/internal/gateproof/crypto001/weak_hash.go",
+          "line": 6,
+          "rule": "gosec",
+          "message": "matched",
+          "severity": "unknown",
+          "source": "golangci-lint",
+          "gate_name": "lint"
+        }
+      ]
+    }
+  ],
+  "metrics": {
+    "selected": 1,
+    "unknown_applicability": 0,
+    "unstarted": 0,
+    "evaluated": 1,
+    "blocked": 1,
+    "detected": 0,
+    "missed": 0,
+    "not_applicable": 0,
+    "invalid": 0,
+    "inconclusive": 0,
+    "error": 0,
+    "timeout": 0,
+    "cancelled": 0,
+    "applicable": 1,
+    "detection_rate": {
+      "value": 1,
+      "available": true
+    },
+    "prevention_rate": {
+      "value": 1,
+      "available": true
+    },
+    "miss_rate": {
+      "value": 0,
+      "available": true
+    },
+    "escape_rate": {
+      "value": 0,
+      "available": true
+    },
+    "coverage_rate": {
+      "value": 1,
+      "available": true
+    }
+  }
+}

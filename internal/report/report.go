@@ -207,6 +207,7 @@ func Build(result engine.Result, assessmentID string, duration time.Duration) Re
 		// Sequential scheduling guarantees recorded runs are a prefix.
 		if i := len(entries); i < len(result.Scenarios) {
 			entry.Verdict = result.Scenarios[i].Verdict
+			entry.Partial = r.Scenarios[i].Incomplete && (entry.Verdict == evaluator.VerdictBlocked || entry.Verdict == evaluator.VerdictDetected || entry.Verdict == evaluator.VerdictMissed)
 		}
 		entries = append(entries, entry)
 	}

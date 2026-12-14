@@ -208,13 +208,13 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 	}
 
 	snapshot, settings, err := assessment.capture(ctx, ports, started)
-	if err != nil {
-		return fail(err)
-	}
 	result.Revision = snapshot.Revision
 	result.Settings = settings
 	for _, sc := range assessment.Scenarios {
 		result.Inventory = append(result.Inventory, Selected{Scenario: sc})
+	}
+	if err != nil {
+		return fail(err)
 	}
 	if settings != nil {
 		var cancel context.CancelFunc

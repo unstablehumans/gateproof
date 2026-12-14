@@ -168,7 +168,14 @@ func TestBuildCountsIncompleteScenarios(t *testing.T) {
 	for _, verdict := range verdicts {
 		one := testResult().Scenarios[0]
 		one.Verdict = verdict
-		one.GateRuns = nil
+		switch verdict {
+		case evaluator.VerdictBlocked:
+		// Keep the completed gate from the fixture.
+		case evaluator.VerdictMissed:
+			one.GateRuns[0].Result = gates.NewResult("lint", 0, "", "", time.Second, nil)
+		default:
+			one.GateRuns = nil
+		}
 		result.Scenarios = append(result.Scenarios, one)
 	}
 

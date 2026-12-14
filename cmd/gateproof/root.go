@@ -51,5 +51,6 @@ func buildCLI(translator *i18n.Translator) *commandLine {
 	root.AddCommand(newValidateCommand(translator))
 	root.AddCommand(newScenariosCommand(translator))
 	root.AddCommand(newScanCommand(translator))
+	root.AddCommand(newReportCommand(translator))
 	return root
 }

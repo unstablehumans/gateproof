@@ -110,7 +110,11 @@ func (t *terminal) header(r Report) {
 		t.value("revision", r.Project.Revision)
 	}
 	if r.Target.ID != "" {
-		t.value("target", fmt.Sprintf("%s (%s, %s)", r.Target.ID, r.Target.Language, r.Target.Path))
+		path := r.Target.Path
+		if path == "" {
+			path = "."
+		}
+		t.value("target", fmt.Sprintf("%s (%s, %s)", r.Target.ID, r.Target.Language, path))
 	}
 	for _, k := range slices.Sorted(maps.Keys(r.Target.Metadata)) {
 		fmt.Fprintf(&t.b, "  %s: %s\n", i18n.SingleLine(k), i18n.SingleLine(r.Target.Metadata[k]))
@@ -221,11 +225,11 @@ func (t *terminal) matrix(r Report) {
 	}
 	t.section("matrix")
 	w := tabwriter.NewWriter(&t.b, 0, 0, 2, ' ', 0)
-	fmt.Fprint(w, "ID")
+	_, _ = fmt.Fprint(w, "ID")
 	for _, name := range names {
-		fmt.Fprintf(w, "\t%s", i18n.SingleLine(name))
+		_, _ = fmt.Fprintf(w, "\t%s", i18n.SingleLine(name))
 	}
-	fmt.Fprintln(w)
+	_, _ = fmt.Fprintln(w)
 	for _, s := range r.Scenarios {
 		cells := map[string]string{}
 		for _, g := range s.Gates {
@@ -235,15 +239,15 @@ func (t *terminal) matrix(r Report) {
 				cells[g.Name] = g.Verdict.String()
 			}
 		}
-		fmt.Fprint(w, i18n.SingleLine(s.ID))
+		_, _ = fmt.Fprint(w, i18n.SingleLine(s.ID))
 		for _, name := range names {
 			cell, ok := cells[name]
 			if !ok {
 				cell = t.label("missing")
 			}
-			fmt.Fprintf(w, "\t%s", cell)
+			_, _ = fmt.Fprintf(w, "\t%s", cell)
 		}
-		fmt.Fprintln(w)
+		_, _ = fmt.Fprintln(w)
 	}
 	_ = w.Flush()
 }

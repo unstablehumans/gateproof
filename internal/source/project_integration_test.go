@@ -167,3 +167,45 @@ func TestProjectSourcesThroughComposition(t *testing.T) {
 		previous = got
 	}
 }
+
+// Exercise smart HTTPS and production composition together without contacting
+// a remote host. Only the transport is substituted, using a complete Git pack.
+func TestRemoteNativeScan(t *testing.T) {
+	a, err := app.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "explicit.yaml")
+	const doc = `version: 1
+selection: {profile: custom, include: {ids: [LEAK-002]}}
+gates:
+  - {name: check, executable: go, args: [version], adapter: text, timeout: 10s, findings: stdout, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}
+`
+	if err = os.WriteFile(file, []byte(doc), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{"", "main", "v1", "commit", "dup", "missing"} {
+		t.Run("ref-"+ref, func(t *testing.T) {
+			remote, sha, refs, pack := remoteFixture(t, "go.mod")
+			remote.Ref = ref
+			if ref == "commit" {
+				remote.Ref = sha
+			}
+			warnings := 0
+			parent := t.TempDir()
+			got := a.Scan(t.Context(), app.ScanOptions{ConfigFile: file, Source: remote, Parent: parent, Warn: func(string) error { warnings++; return nil }}, engine.Publisher{})
+			if entries, err := os.ReadDir(parent); err != nil || len(entries) != 0 {
+				t.Errorf("workspace remains: %v %v", entries, err)
+			}
+			if ref == "dup" || ref == "missing" {
+				if got.State != domain.StateFailed || warnings != 0 || got.Revision != "" {
+					t.Fatal("unexpected fallback or command")
+				}
+				return
+			}
+			if !refs.closed || !pack.closed || got.State != domain.StateCompleted || got.Revision != sha || warnings != 1 || len(got.Baseline) != 1 || len(got.Scenarios) != 1 || got.Scenarios[0].Reason != "missing_otel_trace" {
+				t.Errorf("%v rev %s warning count %d: %v", got.State, got.Revision, warnings, got.Err)
+			}
+		})
+	}
+}

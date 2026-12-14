@@ -20,7 +20,7 @@ config.pattern_adapter: The pattern field requires the pattern adapter
 config.pattern_compile: The pattern must compile as a regular expression
 config.pattern_groups: The pattern must capture the file and message groups
 execution.warning: Native commands run directly on this host without container isolation. Internal Go operations may fetch toolchains and dependencies from the public Go module proxy. Only run reviewed workloads in a trusted environment.
-scan.path: 'Expected an existing project directory: %s'
+scan.path: 'Expected an existing project directory'
 report.title: GateProof assessment report
 report.assessment: Assessment
 report.state: State

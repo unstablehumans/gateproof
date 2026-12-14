@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,7 +48,7 @@ gates:
 			t.Errorf("ids %v, threshold %v, diagnostic %q", ids, r.Threshold, diag.String())
 		}
 	}
-	for _, args := range [][]string{{"--profile", "custom"}, {"--include-id", "CONC-001"}, {"--exclude-id", "bad"}, {"--min-prevention-rate", "-1"}, {"--ref", "main"}, {"--trust-remote"}, {"--min-prevention-rate", "NaN"}} {
+	for _, args := range [][]string{{"--profile", "custom"}, {"--include-id", "CONC-001"}, {"--exclude-id", "bad"}, {"--min-prevention-rate", "-1"}, {"--ref", "main"}, {"--trust-remote"}, {"--trust-remote=false"}, {"--timeout=0"}, {"--min-prevention-rate", "NaN"}} {
 		var out, diag strings.Builder
 		if code := execute(append([]string{"scan", dir}, args...), nil, &out, &diag); code != 2 || strings.Contains(diag.String(), "прокси") {
 			t.Errorf("args %v: %d %q", args, code, diag.String())
@@ -60,6 +61,31 @@ func TestRemoteGuard(t *testing.T) {
 		var out, diag strings.Builder
 		if code := execute(append([]string{"scan"}, args...), nil, &out, &diag); code != 2 || out.Len() != 0 || strings.Contains(diag.String(), "private-mark") {
 			t.Errorf("%v status=%d diag=%q", args, code, diag.String())
+		}
+	}
+}
+
+func TestAmbiguousTargetNamesAndMissingGates(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "nested"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{"go.mod", "nested/go.mod"} {
+		if err := os.WriteFile(filepath.Join(root, file), []byte("module example.org/demo\n\ngo 1.24\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, ".gateproof.yaml"), []byte("version: 1\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		extra []string
+		want  string
+	}{{nil, "go:nested"}, {[]string{"--target=go:."}, "gate"}} {
+		var diag strings.Builder
+		code := execute(append([]string{"scan", root}, tt.extra...), nil, io.Discard, &diag)
+		if code != 2 || !strings.Contains(diag.String(), tt.want) || strings.Contains(diag.String(), "Native commands") {
+			t.Errorf("status=%d error=%q", code, diag.String())
 		}
 	}
 }

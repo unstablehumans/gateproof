@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -66,6 +65,9 @@ func newScanCommand(translator *i18n.Translator) *cobra.Command {
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			flags.locale, _ = cmd.Flags().GetString("locale")
+			if cmd.Flags().Changed("timeout") && flags.timeout == 0 || cmd.Flags().Changed("trust-remote") && !flags.trusted {
+				return exitError{usageError(cmd.ErrOrStderr(), translator, flags.locale)}
+			}
 			for _, name := range []string{"config", "format", "profile", "target", "ref", "min-prevention-rate"} {
 				f := cmd.Flags().Lookup(name)
 				if f.Changed && f.Value.String() == "" {
@@ -119,7 +121,7 @@ func runScan(
 	if strings.Contains(path, "://") {
 		remote := source.Git{URL: path, Ref: flags.ref, Policy: scanSource("").Policy}
 		if !flags.trusted || remote.Validate() != nil {
-			return invocationError(stderr, translator, locale, "scan.remote", nil)
+			return invocationError(stderr, translator, locale, "scan.remote")
 		}
 		u, _ := url.Parse(path)
 		name = strings.TrimSuffix(filepath.Base(u.Path), ".git")
@@ -130,7 +132,7 @@ func runScan(
 			return invalid()
 		}
 		if info, err := os.Stat(path); err != nil || !info.IsDir() {
-			return invocationError(stderr, translator, locale, "scan.path", "…")
+			return invocationError(stderr, translator, locale, "scan.path")
 		}
 		abs, err := filepath.Abs(path)
 		if err != nil {
@@ -165,8 +167,11 @@ func runScan(
 		Locale:     flags.locale,
 		Timeout:    flags.timeout,
 		Parent:     parent,
-		Source:     src, Selection: selection, Format: flags.format, OnLocale: printer.resolve,
-		Warn: warnOnce(stderr),
+		Source:     src,
+		Selection:  selection,
+		Format:     flags.format,
+		OnLocale:   printer.resolve,
+		Warn:       warnOnce(stderr),
 	}, progress)
 
 	format := flags.format
@@ -219,27 +224,6 @@ func (f scanFlags) selection() (*config.Selection, error) {
 	return &s, nil
 }
 
-// renderReport writes the report to stdout in the requested format.
-func renderReport(
-	w io.Writer,
-	r report.Report,
-	translator *i18n.Translator,
-	locale, format string,
-) error {
-	switch format {
-	case "json":
-		data, err := json.MarshalIndent(r, "", "  ")
-		if err != nil {
-			return err
-		}
-		_, err = fmt.Fprintln(w, string(data))
-		return err
-	default:
-		_, err := fmt.Fprint(w, r.Terminal(translator, locale))
-		return err
-	}
-}
-
 func scanDiagnostic(w io.Writer, t *i18n.Translator, locale string, err error) {
 	var d *config.Diagnostic
 	var g *app.GateError
@@ -257,11 +241,8 @@ func scanDiagnostic(w io.Writer, t *i18n.Translator, locale string, err error) {
 }
 
 // invocationError prints one localized invocation failure and exits 2.
-func invocationError(w io.Writer, translator *i18n.Translator, locale, key string, detail any) error {
+func invocationError(w io.Writer, translator *i18n.Translator, locale, key string) error {
 	message := translator.Message(locale, key)
-	if detail != nil {
-		message = fmt.Sprintf(message, detail)
-	}
 	_, _ = fmt.Fprintln(w, message)
 	return exitError{2}
 }
