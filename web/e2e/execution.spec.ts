@@ -5,7 +5,7 @@ import { test } from "./fixtures";
 import { checkContrast, checkLayout } from "./layout";
 import { mockOrigin as mock, sample } from "./mock-session";
 import { displays, preferences } from "./preferences";
-import { checked, reply } from "./responses";
+import { reply } from "./responses";
 
 async function review(project: ReturnType<typeof assessment>) {
   await project.open(mock);
@@ -256,21 +256,18 @@ for (const { width, locale, theme } of displays)
       reads++;
       if (reads === 1)
         await reply(route, "ApiError", { code: "SERVICE_UNAVAILABLE" }, 503);
-      else if (reads === 2)
-        await reply(
-          route,
-          "Snapshot",
-          checked("Snapshot", {
-            ...snapshot,
-            state: "TIMEOUT",
-            expires_at: new Date(Date.now() + 60000).toISOString(),
-            sequence: 12,
-            active_scenarios: undefined,
-            current_gate: undefined,
-            report: "unavailable",
-          }),
-        );
-      else
+      else if (reads === 2) {
+        const terminal: Wire["Snapshot"] = {
+          ...snapshot,
+          state: "TIMEOUT",
+          expires_at: new Date(Date.now() + 60000).toISOString(),
+          sequence: 12,
+          report: "unavailable",
+        };
+        delete terminal.active_scenarios;
+        delete terminal.current_gate;
+        await reply(route, "Snapshot", terminal);
+      } else
         await route.fulfill({
           status: 401,
           body: "synthetic-private-marker",

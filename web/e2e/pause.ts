@@ -40,8 +40,11 @@ export async function withPausedRoutes(
     await use({ pending, release, route });
   } finally {
     release();
-    for (const [url, handler] of handlers) await page.unroute(url, handler);
-    await settle(work);
+    try {
+      await settle(work);
+    } finally {
+      for (const [url, handler] of handlers) await page.unroute(url, handler);
+    }
   }
 }
 
