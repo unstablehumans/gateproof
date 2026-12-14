@@ -135,16 +135,13 @@ func runScan(
 		if info, err := os.Stat(path); err != nil || !info.IsDir() {
 			return invocationError(stderr, translator, locale, "scan.path")
 		}
-		abs, err := filepath.Abs(path)
-		if err != nil {
-			return err
-		}
-		name = filepath.Base(abs)
-		if err := workspace.CheckTempParent(abs, os.TempDir()); err != nil {
-			scanDiagnostic(stderr, translator, locale, err)
+		abs, err := workspace.ResolveSource(path)
+		if err != nil || workspace.CheckTempParent(abs, os.TempDir()) != nil {
+			scanDiagnostic(stderr, translator, locale, workspace.ErrStorage)
 			return exitError{4}
 		}
-		src = scanSource(path)
+		name = filepath.Base(abs)
+		src = scanSource(abs)
 	}
 	scanCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)

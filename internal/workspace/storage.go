@@ -21,17 +21,35 @@ func CheckCache(source, cache string) error {
 	return checkStorage(source, cache, true)
 }
 
+// ResolveSource resolves links before cleaning "..". Verify that the
+// resulting absolute path identifies the exact directory the caller opened.
+func ResolveSource(source string) (string, error) {
+	physical, err := filepath.EvalSymlinks(source)
+	if err != nil {
+		return "", ErrStorage
+	}
+	abs, err := filepath.Abs(physical)
+	if err != nil {
+		return "", ErrStorage
+	}
+	original, err := os.Stat(source)
+	if err != nil || !original.IsDir() {
+		return "", ErrStorage
+	}
+	resolved, err := os.Stat(abs)
+	if err != nil || !os.SameFile(original, resolved) {
+		return "", ErrStorage
+	}
+	return abs, nil
+}
+
 func checkStorage(source, dest string, disjoint bool) error {
 	if !filepath.IsAbs(dest) || strings.Contains("/"+filepath.ToSlash(dest)+"/", "/../") {
 		return ErrStorage
 	}
-	abs, err := filepath.Abs(source)
+	original, err := ResolveSource(source)
 	if err != nil {
-		return ErrStorage
-	}
-	original, err := filepath.EvalSymlinks(abs)
-	if err != nil {
-		return ErrStorage
+		return err
 	}
 	target, err := resolveFuture(filepath.Clean(dest))
 	if err != nil {

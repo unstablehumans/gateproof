@@ -102,3 +102,30 @@ func TestRejectInvalidStructuredResults(t *testing.T) {
 		}
 	}
 }
+
+func TestSARIFIdentity(t *testing.T) {
+	good := doc(fmt.Sprintf(resultTemplate, "TLS InsecureSkipVerify set to true.", "config.go"))
+	indexed := strings.Replace(strings.Replace(good, `"ruleId":`, `"ruleIndex":0,"ruleId":`, 1), `"driver":{`, `"driver":{"rules":[{"id":"G402"}],`, 1)
+	adapter := gates.SARIFAdapter{}
+	if f, err := adapter.Parse(gates.Gate{}, indexed, ""); err != nil || len(f) != 1 {
+		t.Fatal(err)
+	}
+	for key, bad := range map[string]string{
+		"alternative rule":  strings.Replace(good, `"ruleId":`, `"rule":{"id":"G999"},"ruleId":`, 1),
+		"wrong index":       strings.Replace(indexed, "G402", "G999", 1),
+		"unresolved index":  strings.Replace(indexed, `"ruleIndex":0`, `"ruleIndex":1`, 1),
+		"reversed range":    strings.Replace(good, `"startLine":8`, `"startLine":8,"endLine":2`, 1),
+		"reversed columns":  strings.Replace(good, `"startLine":8`, `"startLine":8,"startColumn":10,"endColumn":2`, 1),
+		"conflicting code":  strings.Replace(good, "TLS ", "G999: TLS ", 1),
+		"quoted code":       strings.Replace(good, "TLS ", "no G402: TLS ", 1),
+		"repeated code":     strings.Replace(good, "TLS ", "G402: G402: TLS ", 1),
+		"duplicate unicode": strings.Replace(good, `"results":`, `"reſults":[{}],"results":`, 1),
+	} {
+		if f, err := adapter.Parse(gates.Gate{}, bad, ""); err == nil || len(f) > 0 {
+			t.Error("accepted", key)
+		}
+	}
+	if _, err := (gates.GolangCILintAdapter{}).Parse(gates.Gate{}, `{"Iſsues":[{}],"Issues":[]}`, ""); err == nil {
+		t.Error("ignored alias of Issues")
+	}
+}

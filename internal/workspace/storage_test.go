@@ -46,3 +46,22 @@ func TestStorageBoundaries(t *testing.T) {
 		}
 	}
 }
+
+func TestPhysicalSourceBeforeCleaning(t *testing.T) {
+	other, project := t.TempDir(), t.TempDir()
+	child := filepath.Join(project, "child")
+	if err := os.Mkdir(child, 0700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(other, "link")
+	if err := os.Symlink(child, link); err != nil {
+		t.Fatal(err)
+	}
+	src := link + "/.."
+	if CheckCache(src, filepath.Join(project, "new")) == nil || CheckTempParent(src, project) == nil {
+		t.Error("allowed storage inside physical source")
+	}
+	if CheckCache(src, other) != nil {
+		t.Error("unexpected overlap with lexical parent")
+	}
+}
