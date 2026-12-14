@@ -89,8 +89,8 @@ func conc002() Scenario {
 
 type Worker struct {
 	input chan struct{}
-	stop chan struct{}
-	done chan struct{}
+	stop  chan struct{}
+	done  chan struct{}
 }
 
 func Start() *Worker {
@@ -167,7 +167,7 @@ func conc003() Scenario {
 
 type Store struct {
 	values map[string]int
-	guard chan struct{}
+	guard  chan struct{}
 }
 
 func (s Store) Copy() Store {

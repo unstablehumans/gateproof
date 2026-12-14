@@ -186,6 +186,15 @@ func contained(w *language.Workspace, name string) error {
 // sources. Reject these before a compiler can report ambiguous setup errors.
 func packageConflict(w *language.Workspace, target language.Target, added []string) (*language.ValidationIssue, error) {
 	root := targetScope(target)
+	manifest := path.Join(root, "go.mod")
+	data, err := w.ReadFile(manifest)
+	if err != nil {
+		return nil, err
+	}
+	module, err := modfile.Parse(manifest, data, nil)
+	if err != nil {
+		return nil, fmt.Errorf("golang: invalid module manifest %q", manifest)
+	}
 	seen := map[string]bool{}
 	for _, name := range added {
 		dir := path.Dir(name)
@@ -193,6 +202,9 @@ func packageConflict(w *language.Workspace, target language.Target, added []stri
 			continue
 		}
 		seen[dir] = true
+		if ignoredPackage(strings.TrimPrefix(dir, root+"/"), module.Ignore) {
+			return &language.ValidationIssue{File: manifest, Message: "module ignores the injected package"}, nil
+		}
 		for parent := dir; parent != root; parent = path.Dir(parent) {
 			if parent == "." {
 				return nil, language.ErrEscapesWorkspace
@@ -218,4 +230,23 @@ func packageConflict(w *language.Workspace, target language.Target, added []stri
 		}
 	}
 	return nil, nil
+}
+
+// Go anchors ./ patterns at the module root. Other paths match complete
+// directory components anywhere in the module, including ancestors.
+func ignoredPackage(dir string, ignores []*modfile.Ignore) bool {
+	dir = "/" + dir + "/"
+	for _, ignore := range ignores {
+		pattern, anchored := strings.CutPrefix(ignore.Path, "./")
+		if !strings.HasPrefix(pattern, "/") {
+			pattern = "/" + pattern
+		}
+		if !strings.HasSuffix(pattern, "/") {
+			pattern += "/"
+		}
+		if strings.HasPrefix(dir, pattern) || (!anchored && strings.Contains(dir, pattern)) {
+			return true
+		}
+	}
+	return false
 }

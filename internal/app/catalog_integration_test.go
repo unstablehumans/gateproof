@@ -215,6 +215,7 @@ func TestCatalogNativeScan(t *testing.T) {
 		{"collision", "services/api", selection, 1, evaluator.VerdictError},
 		{"shared", "services/api", selection, 1, evaluator.VerdictInvalid},
 		{"hidden", "services/api", selection, 1, evaluator.VerdictInvalid},
+		{"ignored", "services/api", selection, 1, evaluator.VerdictInvalid},
 		{"empty", ".", "selection: {profile: standard, include: {ids: [CONC-001]}}", 0, evaluator.VerdictUnknown},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -252,6 +253,8 @@ targets:
 				delete(files, "trace/go.mod")
 			case "incompatible":
 				files["trace/span.go"] = []byte("package trace\ntype Span interface{}\n")
+			case "ignored":
+				files["go.mod"] = append(files["go.mod"], []byte("ignore ./internal/gateproof\n")...)
 			case "hidden":
 				files["internal/go.mod"] = []byte("module example.org/hide\n")
 			case "shared":

@@ -2,12 +2,15 @@ package app
 
 import (
 	"context"
+	"encoding/pem"
 	"fmt"
+	"go/format"
 	"go/parser"
 	"go/token"
 	"maps"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -89,6 +92,14 @@ func renderReference(t *testing.T, s catalog.Scenario, root string) map[string]s
 	if err != nil {
 		t.Fatal(err)
 	}
+	manifest := path.Join(root, "go.mod")
+	if err := w.WriteFile(manifest, []byte("module example.org/fixture\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	projectInput := path.Join(root, "fixture.txt")
+	if err := w.WriteFile(projectInput, []byte("synthetic-project-token-"+root), 0600); err != nil {
+		t.Fatal(err)
+	}
 	target := language.Target{Language: "go", Path: root, Metadata: map[string]string{"dependency:go.opentelemetry.io/otel/trace": "v1.30.0"}}
 	ports := a.EnginePorts(nil, nil, nil, engine.Publisher{})
 	applies, err := ports.Applicability.Applicable(t.Context(), s, target, w)
@@ -103,6 +114,8 @@ func renderReference(t *testing.T, s catalog.Scenario, root string) map[string]s
 	if err != nil {
 		t.Fatal(err)
 	}
+	delete(files, manifest)
+	delete(files, projectInput)
 	out := map[string]string{}
 	for file, data := range files {
 		name := strings.TrimPrefix(file, root+"/")
@@ -111,6 +124,10 @@ func renderReference(t *testing.T, s catalog.Scenario, root string) map[string]s
 		}
 		if _, err := parser.ParseFile(token.NewFileSet(), file, data, parser.AllErrors); err != nil {
 			t.Fatal(err)
+		}
+		formatted, err := format.Source(data)
+		if err != nil || string(formatted) != string(data) {
+			t.Errorf("%s is not gofmt clean", name)
 		}
 		out[name] = string(data)
 	}
@@ -176,20 +193,30 @@ func TestCatalogReferences(t *testing.T) {
 					t.Error("missing translation")
 				}
 			}
+			t.Setenv("TOKEN", "synthetic-host-a")
 			files := renderReference(t, s, "")
-			if !maps.Equal(files, renderReference(t, s, "services/api")) {
+			if r.id == "SECRET-003" {
+				_, literal, ok := strings.Cut(files[s.Evidence.Files[0]], "const SigningKey = ")
+				key, err := strconv.Unquote(strings.TrimSpace(literal))
+				block, _ := pem.Decode([]byte(key))
+				if !ok || err != nil || block != nil {
+					t.Error("expected an unusable key fixture")
+				}
+			}
+			t.Setenv("TOKEN", "synthetic-host-b")
+			if !maps.Equal(files, renderReference(t, s, "")) || !maps.Equal(files, renderReference(t, s, "services/api")) {
 				t.Fatal("non-deterministic mutation")
 			}
 			r.control(t, files)
 			if len(s.Evidence.Files) != 1 || files[s.Evidence.Files[0]] == "" {
 				t.Fatal("evidence file absent")
 			}
-			checkEvidence(t, s, r.diagnostic)
+			checkEvidence(t, c, s, r.diagnostic)
 		})
 	}
 }
 
-func checkEvidence(t *testing.T, s catalog.Scenario, diagnostic string) {
+func checkEvidence(t *testing.T, c *catalog.Catalog, s catalog.Scenario, diagnostic string) {
 	t.Helper()
 	file := s.Evidence.Files[0]
 	gate := gates.Gate{Name: "configured", Scope: "services/api", Blocking: gates.Criteria{ExitCodes: []int{1}}}
@@ -212,6 +239,23 @@ func checkEvidence(t *testing.T, s catalog.Scenario, diagnostic string) {
 	}
 	spec := s.AnchoredEvidence(gate.Scope)
 	result := gates.Result{Gate: gate.Name, ExitCode: 1, Findings: findings}
+	// Transplant each positive diagnostic into every other scenario's file.
+	// In particular, two different TLS defects share the same gosec code.
+	for _, r := range references {
+		if r.id == s.ID {
+			continue
+		}
+		other, err := c.ByID(r.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		spec := other.AnchoredEvidence(gate.Scope)
+		foreign := findings[0]
+		foreign.File = spec.Files[0]
+		if len(evaluator.Evidence(spec, gates.Result{}, gates.Result{Findings: []gates.Finding{foreign}})) != 0 {
+			t.Errorf("%s also accepted the diagnostic for %s", other.ID, s.ID)
+		}
+	}
 	run := evaluator.GateRun{Gate: gate, Result: result}
 	if evaluator.DetermineVerdict(spec, []evaluator.GateRun{run}) != evaluator.VerdictBlocked {
 		t.Error("expected verified block")

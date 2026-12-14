@@ -220,3 +220,34 @@ func TestGoRejectsMissingMutationBeforeCompilation(t *testing.T) {
 		t.Fatal(result, err)
 	}
 }
+
+func TestGoRejectsIgnoredPackages(t *testing.T) {
+	for _, tt := range []struct {
+		root, pattern string
+		invalid       bool
+	}{
+		{"", "./internal/gateproof", true},
+		{"svc", "gateproof", true},
+		{"svc", "./internal/gateproof/probe", true},
+		{"svc", "./", true},
+		{"svc", `"./internal//gateproof"`, false},
+		{"svc", "./gateproof", false},
+		{"svc", "./internal/gate", false},
+		{"svc", "internal/other", false},
+	} {
+		t.Run(tt.root+"-"+tt.pattern, func(t *testing.T) {
+			file := filepath.Join(tt.root, "internal/gateproof/probe/source.go")
+			w := workspace(t, map[string]string{
+				filepath.Join(tt.root, "go.mod"): manifest + "\nignore " + tt.pattern + "\n",
+				file:                             "package probe",
+			})
+			m := golang.Module{Tools: tools{}}
+			result, err := m.ValidateMutation(t.Context(), w, language.Target{Path: tt.root}, language.Mutation{
+				Files: []string{file}, DefectCheck: func(fs.FS) error { return nil },
+			})
+			if err != nil || !result.DefectPresent || result.Invalid != tt.invalid {
+				t.Fatalf("validation = %+v, %v, want invalid=%t", result, err, tt.invalid)
+			}
+		})
+	}
+}

@@ -101,10 +101,10 @@ func parseGoTestChannel(gate Gate, channel, text string) ([]Finding, error) {
 				case line == boundary:
 					if open {
 						findings = append(findings, raceAccesses(gate, pkg, block)...)
-						delete(blocks, attempt)
-					} else {
-						blocks[attempt] = nil
 					}
+					blocks[attempt] = nil
+				case open && len(block) == 0 && line != raceWarning:
+					delete(blocks, attempt)
 				case open:
 					blocks[attempt] = append(block, line)
 				}
@@ -170,41 +170,53 @@ func failedAttempts(events []goTestEvent) map[int]int {
 	return attempts
 }
 
-var raceAccess = regexp.MustCompile(`^(Previous )?([Rr]ead|[Ww]rite) at (0x[[:xdigit:]]+) by (?:main goroutine|goroutine [0-9]+):$`)
+const raceWarning = "WARNING: DATA RACE"
 
-// raceAccesses accepts only a delimited detector report with two conflicting
-// accesses. The first frame after each function is the direct access site.
+var raceAccess = regexp.MustCompile(`^(Previous )?([Rr]ead|[Ww]rite) at (0x[[:xdigit:]]+) by (main goroutine|goroutine [0-9]+):$`)
+
+// raceAccesses accepts two conflicting accesses in a delimited detector
+// report. Consume each stack in function/location pairs, attributing only
+// the first pair. An interruption between stacks invalidates the report.
 func raceAccesses(gate Gate, pkg string, block []string) []Finding {
-	const warning = "WARNING: DATA RACE"
-	if len(block) < 7 || block[0] != warning {
+	if len(block) < 7 || block[0] != raceWarning {
 		return nil
 	}
+	block = block[1:]
 	var accesses []Finding
-	var address string
+	var address, worker string
 	writes := false
-	for i, line := range block[1:] {
-		if strings.HasPrefix(line, "Goroutine ") {
-			break
-		}
-		match := raceAccess.FindStringSubmatch(line)
-		if match == nil {
-			continue
-		}
-		if len(accesses) >= 2 || (match[1] == "Previous ") != (len(accesses) == 1) || (address != "" && address != match[3]) {
+	for i := range 2 {
+		if len(block) < 3 {
 			return nil
 		}
-		address = match[3]
+		match := raceAccess.FindStringSubmatch(block[0])
+		if match == nil || (match[1] == "Previous ") != (i == 1) {
+			return nil
+		}
+		if i == 1 && (match[3] != address || match[4] == worker) {
+			return nil
+		}
+		address, worker = match[3], match[4]
 		writes = writes || strings.EqualFold(match[2], "write")
-		if i+3 >= len(block) || !strings.Contains(block[i+2], "(") {
+		block = block[1:]
+		for len(block) >= 2 && strings.HasSuffix(block[0], "()") {
+			frame := goTestFrame.FindStringSubmatch(block[1])
+			if frame == nil || parseLineNo(frame[2]) == 0 {
+				return nil
+			}
+			if len(accesses) == i {
+				accesses = append(accesses, Finding{
+					File: resolveGoTestPath(gate, pkg, frame[1]), Line: parseLineNo(frame[2]),
+					Rule: "go-test:data-race", Message: raceWarning, Source: gate.Executable,
+				})
+			}
+			block = block[2:]
+		}
+		if len(accesses) != i+1 {
 			return nil
 		}
-		frame := goTestFrame.FindStringSubmatch(block[i+3])
-		if frame == nil || parseLineNo(frame[2]) == 0 {
-			return nil
-		}
-		accesses = append(accesses, Finding{File: resolveGoTestPath(gate, pkg, frame[1]), Line: parseLineNo(frame[2]), Rule: "go-test:data-race", Message: warning, Source: gate.Executable})
 	}
-	if !writes || len(accesses) != 2 {
+	if !writes || (len(block) > 0 && !strings.HasPrefix(block[0], "Goroutine ")) {
 		return nil
 	}
 	return accesses

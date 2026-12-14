@@ -430,7 +430,8 @@ local replacement and leave the assessed manifests unchanged.
 
 The application checks the bytes of every added file. Mismatch errors
 identify the path and omit file contents. The Go module rejects packages
-hidden below another module boundary or mixed with existing Go sources.
+hidden below another module boundary, excluded by a go.mod `ignore`
+directive or mixed with existing Go sources.
 A pre-existing file at the requested path still fails add-only mutation.
 
 Validation uses `go test -mod=readonly -c -vet=off -o /dev/null ./...`
