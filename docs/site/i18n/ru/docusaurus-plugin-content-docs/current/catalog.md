@@ -54,6 +54,8 @@ GateProof отметит сценарий как `NOT_APPLICABLE` и не доб
 
 [Выбрать сценарии](./assessment.md#selection) · [Подключить проверку](./gates.md) · [Все задачи](./index.md)
 
+<div className="scenario-catalog">
+
 {/* catalog:start */}
 
 Версия каталога `0.1.0-dev.6` · Сценариев 24
@@ -363,3 +365,5 @@ GateProof отметит сценарий как `NOT_APPLICABLE` и не доб
 **Как исправить.** Используйте HTTPS для авторизованных запросов. Свяжите предупреждение об открытой передаче данных с TLS-003.
 
 {/* catalog:end */}
+
+</div>

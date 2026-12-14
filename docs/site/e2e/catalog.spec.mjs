@@ -66,13 +66,30 @@ for (const [lang, words] of Object.entries(locales)) {
         if (width === 320) await page.locator('.theme-doc-toc-mobile summary').press('Enter');
         await follow(page, page.locator('.table-of-contents a[href="#cat-leak"]:visible'), catalog + '#cat-leak');
         await expect(page.locator('#cat-leak')).toBeInViewport();
+        if (width === 320) {
+          await expect(page.locator('.theme-doc-toc-mobile')).toHaveJSProperty('open', false);
+          await expect(page.locator('#cat-leak')).toBeFocused();
+        }
 
         await page.goto(entry);
+        await expectEntry(page, lang);
         await page.reload();
         await expectEntry(page, lang);
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
         await page.screenshot({ path: info.outputPath(`catalog-${lang}-${theme}-${width}.png`) });
         await checkLayout(page);
+
+        // Docusaurus can briefly drop the document class during hydration.
+        const shift = await page.locator('#leak-002').evaluate(heading => {
+          const classes = document.documentElement.classList;
+          const offset = () => heading.getBoundingClientRect().top + window.scrollY;
+          const before = offset();
+          classes.remove('docs-doc-id-catalog');
+          const delta = offset() - before;
+          classes.add('docs-doc-id-catalog');
+          return delta;
+        });
+        expect(shift).toBe(0);
 
         const home = locales[other].home;
         await follow(page, page.locator(`a[hreflang="${other}"]`), home + 'catalog/#leak-002');

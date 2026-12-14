@@ -54,6 +54,8 @@ OpenTelemetry event names.
 
 [Select scenarios](./assessment.md#selection) · [Connect a gate](./gates.md) · [All tasks](./index.md)
 
+<div className="scenario-catalog">
+
 {/* catalog:start */}
 
 Catalog version `0.1.0-dev.6` · Scenarios 24
@@ -363,3 +365,5 @@ Catalog version `0.1.0-dev.6` · Scenarios 24
 **How to fix it.** Require HTTPS for authenticated requests. Map cleartext credential findings to TLS-003.
 
 {/* catalog:end */}
+
+</div>
