@@ -44,7 +44,7 @@ for (const { width, locale, theme } of displays) {
     if (width === 320)
       await expect(page.getByText("sample-1")).toBeInViewport();
     await checkLayout(page);
-    const view = reportPage(page);
+    const view = reportPage(page, locale);
     const status = view.filters.Status;
     await expect(status).toHaveAccessibleName(
       locale === "ru" ? "Статус" : "Status",
@@ -236,7 +236,7 @@ test("keyboard filter recovery, preference changes and new report lifetime", asy
     .getByRole("region", { name: "Анализ сценариев" })
     .screenshot({ path: info.outputPath("filtered.png") });
   const { assessment_id } = await open(hosted, "completed");
-  const translated = view.filters.Status;
+  const translated = reportPage(page, "ru").filters.Status;
   await expect(translated).toHaveAccessibleName("Статус");
   await expect(page.getByText(assessment_id)).toBeVisible();
   await expect(translated).toHaveValue("");

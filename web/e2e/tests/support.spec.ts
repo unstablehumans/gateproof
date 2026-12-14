@@ -79,13 +79,18 @@ test("an interrupted one-shot route finishes before teardown returns", async ({
   await page.goto("/");
   let entered = false;
   let finished = false;
+  let lateStatus = 0;
   await expect(
     withPausedRoutes(page, async (pause) => {
+      await pause.route("/", (route) => route.fulfill({ status: 409 }));
       await pause.route(
         "/held",
         async (route) => {
           entered = true;
           await pause.pending;
+          lateStatus = await page.evaluate(
+            async () => (await fetch("/")).status,
+          );
           const response = await page.request.get("/");
           await route.fulfill({ response });
           finished = true;
@@ -100,4 +105,5 @@ test("an interrupted one-shot route finishes before teardown returns", async ({
     }),
   ).rejects.toThrow("interrupted");
   expect(finished).toBe(true);
+  expect(lateStatus).toBe(200);
 });

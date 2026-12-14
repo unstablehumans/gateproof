@@ -83,7 +83,7 @@ for (const { width, locale, theme } of displays)
       path: info.outputPath("demo.png"),
       fullPage: true,
     });
-    const view = reportPage(page);
+    const view = reportPage(page, locale);
     const { panel: analysis, filters } = view;
     await expect(analysis).toHaveAccessibleName(
       ru ? "Анализ сценариев" : "Scenario analysis",

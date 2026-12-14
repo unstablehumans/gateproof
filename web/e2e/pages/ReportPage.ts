@@ -3,7 +3,7 @@ import { evidenceDetails } from "../components/EvidenceDetails";
 import { reportFilters } from "../components/ReportFilters";
 import { scenarioTable } from "../components/ScenarioTable";
 
-export function reportPage(page: Page) {
+export function reportPage(page: Page, locale: "en" | "ru" = "en") {
   const panel = page.getByRole("region", {
     name: /^(Scenario analysis|Анализ сценариев)$/,
   });
@@ -14,7 +14,7 @@ export function reportPage(page: Page) {
       return url;
     },
     panel,
-    ...reportFilters(panel),
+    ...reportFilters(panel, locale),
     ...scenarioTable(panel),
     ...evidenceDetails(panel),
   };

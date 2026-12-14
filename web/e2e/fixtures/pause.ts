@@ -23,12 +23,14 @@ export async function withPausedRoutes(
   });
   const handlers: [string, Handler][] = [];
   const work: Promise<void>[] = [];
+  let closing = false;
   async function route(
     url: string,
     handle: Handler,
     options?: { times: number },
   ) {
     const tracked: Handler = (route) => {
+      if (closing) return route.fallback();
       const task = handle(route);
       work.push(task);
       return task;
@@ -39,6 +41,9 @@ export async function withPausedRoutes(
   try {
     await use({ pending, release, route });
   } finally {
+    // Stop accepting work first. Removing the route while a callback still
+    // owns a request can prevent its final fulfill or abort.
+    closing = true;
     release();
     try {
       await settle(work);

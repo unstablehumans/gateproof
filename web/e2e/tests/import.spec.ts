@@ -44,7 +44,7 @@ for (const { width, locale, theme } of displays) {
     await expect(page.locator("h1")).toBeFocused();
     await expect(page.locator("main time,main a,[download]")).toHaveCount(0);
     const filters = page.getByRole("combobox");
-    const view = reportPage(page);
+    const view = reportPage(page, locale);
     await view.select({
       Status: "DETECTED",
       Category: "REL",
@@ -72,9 +72,10 @@ for (const { width, locale, theme } of displays) {
       .press("Enter");
     await page.getByRole("button", { name: /theme|тема/ }).press("Enter");
     await expect(details).toBeVisible();
-    await expect(view.filters.Gate).toHaveValue("unit");
+    const gate = reportPage(page, locale === "ru" ? "en" : "ru").filters.Gate;
+    await expect(gate).toHaveValue("unit");
     await local.setJSON(legacy);
-    await expect(view.filters.Gate).toHaveValue("");
+    await expect(gate).toHaveValue("");
     await expect(details).toHaveCount(0);
     await local.close.press("Enter");
     await expect(picker).toBeFocused();

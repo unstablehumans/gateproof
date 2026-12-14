@@ -1,12 +1,16 @@
 import type { Locator } from "@playwright/test";
 
-export function reportFilters(panel: Locator) {
-  const filter = (name: RegExp) => panel.getByRole("combobox", { name });
+export function reportFilters(panel: Locator, locale: "en" | "ru") {
+  const filter = (en: string, ru: string) =>
+    panel.getByRole("combobox", {
+      name: locale === "ru" ? ru : en,
+      exact: true,
+    });
   const filters = {
-    Status: filter(/^(Status|Статус)$/),
-    Category: filter(/^(Category|Категория)$/),
-    Severity: filter(/^(Severity|Серьёзность)$/),
-    Gate: filter(/^(Gate|Проверка)$/),
+    Status: filter("Status", "Статус"),
+    Category: filter("Category", "Категория"),
+    Severity: filter("Severity", "Серьёзность"),
+    Gate: filter("Gate", "Проверка"),
   };
   return {
     filters,
