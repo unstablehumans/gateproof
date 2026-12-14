@@ -234,12 +234,7 @@ func defectCheck(operations []mutation.AddFile) func(fs.FS) error {
 				return fmt.Errorf("app: defect file %q: %w", operation.Path, err)
 			}
 			if string(data) != operation.Content {
-				return fmt.Errorf(
-					"app: defect file %q content %q, want %q",
-					operation.Path,
-					data,
-					operation.Content,
-				)
+				return fmt.Errorf("app: defect file %q content mismatch", operation.Path)
 			}
 		}
 		return nil

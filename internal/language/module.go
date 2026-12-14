@@ -119,6 +119,9 @@ type ValidationIssue struct {
 
 // ValidationResult reports the outcome of mutation validation.
 type ValidationResult struct {
+	// Invalid marks a completed module check that rejects the mutation
+	// independently of defect presence and issue locations.
+	Invalid bool
 	// DefectPresent reports whether the injected defect was verified
 	// present after application.
 	DefectPresent bool

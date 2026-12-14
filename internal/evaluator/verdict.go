@@ -91,11 +91,11 @@ func (v Verdict) String() string {
 
 // ValidationVerdict maps a completed mutation validation to the scenario
 // verdict that replaces gate evaluation: INVALID when the injected
-// defect was not verified present or unrelated toolchain issues were
+// defect was absent, the module rejected the mutation or unrelated issues were
 // found, VerdictUnknown when validation passed and gate evaluation
 // proceeds. A failed validation is never mapped to MISSED.
 func ValidationVerdict(validation language.ValidationResult) Verdict {
-	if !validation.DefectPresent || len(validation.UnrelatedIssues()) > 0 {
+	if validation.Invalid || !validation.DefectPresent || len(validation.UnrelatedIssues()) > 0 {
 		return VerdictInvalid
 	}
 	return VerdictUnknown

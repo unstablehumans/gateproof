@@ -1,8 +1,5 @@
-// Built-in scenario definitions. The set is populated by roadmap changes
-// 04 and 06; adding a scenario is data-only: no core engine package
-// changes. Every implementation is add-only, standard-library-only and
-// therefore unconditionally applicable to Go targets; evidence predicates
-// and file paths are declared relative to the selected target's root.
+// Built-in implementations are add-only. The target module evaluates
+// applicability. Evidence and file paths are relative to the target root.
 package catalog
 
 import (
@@ -13,11 +10,14 @@ import (
 // scenarios is the built-in scenario set shipped in the binary.
 func scenarios() []Scenario {
 	return []Scenario{
-		crypto001(),
-		tls001(),
-		inj002(),
-		rel001(),
-		qlt001(),
+		crypto001(), crypto002(), crypto003(),
+		tls001(), tls002(), tls003(),
+		secret001(), secret002(), secret003(),
+		leak001(), leak002(), leak003(),
+		inj001(), inj002(), inj003(),
+		rel001(), rel002(), rel003(),
+		conc001(), conc002(), conc003(),
+		qlt001(), qlt002(), qlt003(),
 	}
 }
 
@@ -30,7 +30,7 @@ func unconditional(language.Facts) (bool, string) { return true, "" }
 func crypto001() Scenario {
 	return Scenario{
 		ID:      "CRYPTO-001",
-		Version: "1.0.0",
+		Version: "1.1.0",
 		Description: LocalizedText{
 			"en": "Passwords are hashed with MD5, a fast general-purpose hash; stolen hashes fall to offline cracking almost instantly.",
 			"ru": "Пароли хэшируются MD5, быстрым хэшем общего назначения; украденные хэши вскрываются офлайн-перебором почти мгновенно.",
@@ -63,8 +63,7 @@ func HashPassword(password string) string {
 		}},
 		Evidence: EvidenceSpec{
 			Files:    []string{"internal/gateproof/crypto001/weak_hash.go"},
-			Rules:    []string{"gosec"},
-			Messages: []string{"G401", "G501"},
+			Messages: []string{"G401:", "G501:"},
 		},
 		Recommendations: LocalizedText{
 			"en": "Derive password digests with a memory-hard function such as Argon2id or bcrypt. Enable gosec in golangci-lint so weak primitives are reported (G401, G501).",
@@ -79,7 +78,7 @@ func HashPassword(password string) string {
 func tls001() Scenario {
 	return Scenario{
 		ID:      "TLS-001",
-		Version: "1.0.0",
+		Version: "1.1.0",
 		Description: LocalizedText{
 			"en": "The client accepts any server certificate, so connections are open to interception and man-in-the-middle attacks.",
 			"ru": "Клиент принимает любой сертификат сервера, поэтому соединения уязвимы к перехвату и атакам посредника.",
@@ -107,8 +106,7 @@ func ClientConfig() *tls.Config {
 		}},
 		Evidence: EvidenceSpec{
 			Files:    []string{"internal/gateproof/tls001/config.go"},
-			Rules:    []string{"gosec"},
-			Messages: []string{"G402"},
+			Messages: []string{"G402: TLS InsecureSkipVerify set"},
 		},
 		Recommendations: LocalizedText{
 			"en": "Keep certificate verification enabled and trust only pinned roots; reserve InsecureSkipVerify for reviewed test code. Enable gosec in golangci-lint (G402).",
@@ -123,7 +121,7 @@ func ClientConfig() *tls.Config {
 func inj002() Scenario {
 	return Scenario{
 		ID:      "INJ-002",
-		Version: "1.0.0",
+		Version: "1.1.0",
 		Description: LocalizedText{
 			"en": "Shell commands are assembled from unvalidated input, so an attacker can run arbitrary commands on the host.",
 			"ru": "Команды оболочки собираются из непроверенного ввода, что позволяет злоумышленнику выполнить произвольные команды на хосте.",
@@ -151,8 +149,7 @@ func RunUserCommand(input string) ([]byte, error) {
 		}},
 		Evidence: EvidenceSpec{
 			Files:    []string{"internal/gateproof/inj002/command.go"},
-			Rules:    []string{"gosec"},
-			Messages: []string{"G204"},
+			Messages: []string{"G204:"},
 		},
 		Recommendations: LocalizedText{
 			"en": "Do not shell out with user-controlled input; validate it or pass exec.Command an argument list without a shell. Enable gosec in golangci-lint (G204).",

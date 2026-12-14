@@ -117,3 +117,10 @@ func TestVerdictStringNames(t *testing.T) {
 		}
 	}
 }
+
+func TestModuleInvalidatesPresentDefect(t *testing.T) {
+	result := language.ValidationResult{DefectPresent: true, Invalid: true, Issues: []language.ValidationIssue{{InMutationFiles: true}}}
+	if got := evaluator.ValidationVerdict(result); got != evaluator.VerdictInvalid {
+		t.Errorf("verdict %v, want INVALID", got)
+	}
+}

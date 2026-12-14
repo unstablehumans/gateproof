@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/unstablehumans/gateproof/internal/catalog"
+	"github.com/unstablehumans/gateproof/internal/evaluator"
 	"github.com/unstablehumans/gateproof/internal/gates"
 )
 
@@ -386,6 +388,90 @@ func TestGoTestAdapterParsesEventStreams(t *testing.T) {
 				if findings[i] != want {
 					t.Errorf("finding[%d] = %+v, want %+v", i, findings[i], want)
 				}
+			}
+		})
+	}
+}
+
+func TestGoTestRaceAttribution(t *testing.T) {
+	const warning = "WARNING: DATA RACE"
+	trace := loadFixture(t, "gotest-race-trimpath.json")
+	other := `{"Action":"output","Package":"example.com/other","Test":"TestRace","Output":"other.go:5 +0x9\n"}` + "\n"
+	i := strings.LastIndex(trace[:strings.Index(trace, "Previous write")], "\n") + 1
+	interleaved := trace[:i] + other + trace[i:] +
+		`{"Action":"fail","Package":"example.com/other","Test":"TestRace"}` + "\n"
+	passed := strings.ReplaceAll(trace, `"Action":"fail"`, `"Action":"pass"`)
+	panicStream := strings.ReplaceAll(trace, warning, "panic: unrelated")
+	for _, tt := range []struct{ name, stream, file string }{
+		{"trimmed", trace, "race_test.go"},
+		{"absolute", loadFixture(t, "gotest-race.json"), "/tmp/opencode/fixtures/racemod/race_test.go"},
+		{"interleaved", interleaved, "race_test.go"},
+		{"package", strings.ReplaceAll(trace, `"Test":"TestRace",`, ""), "race_test.go"},
+		{"missing second", strings.ReplaceAll(trace, "Previous write", "unrelated"), ""},
+		{"missing first frame", strings.ReplaceAll(trace, "race_test.go:15 +0x8e", "missing"), ""},
+		{"no closing boundary", strings.ReplaceAll(trace, "==================", ""), ""},
+		{"panic", panicStream, ""},
+		{"passing", passed, ""},
+		{"repeated", passed + panicStream, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			findings, err := (gates.GoTestAdapter{}).Parse(gates.Gate{Module: "example.com/mod"}, tt.stream, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var lines []int
+			for _, f := range findings {
+				if f.Rule != "go-test:data-race" {
+					continue
+				}
+				if tt.file == "" || f.File != tt.file || f.Message != warning {
+					t.Fatalf("misattributed %+v", f)
+				}
+				lines = append(lines, f.Line)
+			}
+			if tt.file != "" && (len(lines) != 2 || lines[0] != 15 || lines[1] != 18) {
+				t.Fatalf("direct race lines: %v", lines)
+			}
+		})
+	}
+}
+
+func TestGoTestRaceVerdictRequiresVerifiedAccess(t *testing.T) {
+	c, err := catalog.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := c.ByID("CONC-001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := gates.Gate{Name: "unit", Module: "example.com/mod", Scope: "services/api", Blocking: gates.Criteria{ExitCodes: []int{1}}}
+	spec := s.AnchoredEvidence(gate.Scope)
+	trace := strings.ReplaceAll(loadFixture(t, "gotest-race-trimpath.json"), "race_test.go", s.Evidence.Files[0])
+	quote := eventsOf(
+		`{"Action":"run","Package":"example.com/mod","Test":"TestRace"}`,
+		`{"Action":"output","Package":"example.com/mod","Test":"TestRace","Output":"internal/gateproof/conc001/defect.go:7: no WARNING: DATA RACE was observed\n"}`,
+		`{"Action":"fail","Package":"example.com/mod","Test":"TestRace"}`)
+	passed := strings.ReplaceAll(trace, `"Action":"fail"`, `"Action":"pass"`)
+	for _, tt := range []struct {
+		name, stream string
+		expected     evaluator.Verdict
+	}{
+		{"conflict", trace, evaluator.VerdictBlocked},
+		{"passing then failed", passed + quote, evaluator.VerdictMissed},
+		{"quote", quote, evaluator.VerdictMissed},
+		{"panic", strings.ReplaceAll(trace, "WARNING: DATA RACE", "panic: unrelated"), evaluator.VerdictMissed},
+		{"different addresses", strings.Replace(trace, "Previous write at 0x00c000120180", "Previous write at 0x999", 1), evaluator.VerdictMissed},
+		{"two reads", strings.ReplaceAll(trace, "Previous write", "Previous read"), evaluator.VerdictMissed},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			findings, err := (gates.GoTestAdapter{}).Parse(gate, tt.stream, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			run := evaluator.GateRun{Gate: gate, Result: gates.Result{Gate: "unit", ExitCode: 1, Findings: findings}}
+			if verdict := evaluator.DetermineVerdict(spec, []evaluator.GateRun{run}); verdict != tt.expected {
+				t.Errorf("verdict %v, want %v", verdict, tt.expected)
 			}
 		})
 	}

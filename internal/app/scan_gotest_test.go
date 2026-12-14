@@ -56,7 +56,7 @@ func TestScanRunsGoTestAndVetGates(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	document := "version: 1\ngates:\n" +
+	document := "version: 1\n" + originalSelection + "gates:\n" +
 		fmt.Sprintf("  - {name: unit, executable: %q, args: [test, -json, -vet=all, ./...], "+
 			"adapter: go-test, findings: stdout, timeout: 300s, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}\n", goPath) +
 		fmt.Sprintf("  - {name: vet, executable: %q, args: [vet, ./...], "+

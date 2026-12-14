@@ -104,7 +104,7 @@ func TestScanRunsGolangCILint(t *testing.T) {
 
 	t.Run("gosec blocks security scenarios", func(t *testing.T) {
 		dir := t.TempDir()
-		gate := "version: 1\ngates:\n" +
+		gate := "version: 1\n" + originalSelection + "gates:\n" +
 			"  - {name: lint, executable: " + lintPath + ", args: ['run'], " +
 			"adapter: text, timeout: 300s, findings: stdout, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}\n"
 		for name, content := range map[string]string{
@@ -128,7 +128,7 @@ func TestScanRunsGolangCILint(t *testing.T) {
 
 	t.Run("default linters miss the security scenarios", func(t *testing.T) {
 		dir := t.TempDir()
-		gate := "version: 1\ngates:\n" +
+		gate := "version: 1\n" + originalSelection + "gates:\n" +
 			"  - {name: lint, executable: " + lintPath + ", args: ['run'], " +
 			"adapter: text, timeout: 300s, findings: stdout, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}\n"
 		for name, content := range map[string]string{

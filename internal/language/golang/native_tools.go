@@ -242,9 +242,16 @@ func validateReplacements(w *language.Workspace, moduleDir string, f *modfile.Fi
 
 func parseDiagnostics(w *language.Workspace, moduleDir, output string) ([]language.ValidationIssue, error) {
 	var issues []language.ValidationIssue
+	buildFailed := false
 	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
 		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "# ") || (strings.HasPrefix(line, "FAIL\t") && strings.HasSuffix(line, " [build failed]")) || (strings.HasPrefix(line, "?") && strings.HasSuffix(line, "[no test files]")) {
+		// go test -c can append a standalone FAIL after the package summary.
+		// Check still requires at least one classified compiler diagnostic.
+		if strings.HasPrefix(line, "FAIL\t") && strings.HasSuffix(line, " [build failed]") {
+			buildFailed = true
+			continue
+		}
+		if line == "" || (line == "FAIL" && buildFailed) || strings.HasPrefix(line, "# ") || (strings.HasPrefix(line, "?") && strings.HasSuffix(line, "[no test files]")) {
 			continue
 		}
 		// Toolchain and module fetch progress from the pinned proxy is benign

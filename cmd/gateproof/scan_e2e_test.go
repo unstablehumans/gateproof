@@ -29,7 +29,7 @@ func scanFixtureDir(t *testing.T) string {
 		t.Skipf("the Go toolchain is unavailable: %v", err)
 	}
 	dir := t.TempDir()
-	config := "version: 1\ngates:\n" +
+	config := "version: 1\n" + originalSelection + "gates:\n" +
 		"  - {name: vet, executable: " + goPath + ", args: ['vet', './...'], " +
 		"adapter: text, timeout: 120s, findings: stderr, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}\n"
 	for name, content := range map[string]string{
@@ -161,7 +161,7 @@ func TestScanEndToEnd(t *testing.T) {
 		if err != nil {
 			t.Skipf("the Go toolchain is unavailable: %v", err)
 		}
-		gate := "version: 1\ntargets:\n" +
+		gate := "version: 1\n" + originalSelection + "targets:\n" +
 			"  - id: api\n    language: go\n    path: services/api\n    gates:\n" +
 			"      - {name: vet, executable: " + goPath + ", args: ['vet', './...'], " +
 			"adapter: text, timeout: 120s, findings: stderr, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}\n" +
@@ -265,7 +265,7 @@ func TestScanEndToEnd(t *testing.T) {
 		if err != nil {
 			t.Skipf("the Go toolchain is unavailable: %v", err)
 		}
-		config := "version: 1\nlocale: en\ngates:\n" +
+		config := "version: 1\n" + originalSelection + "locale: en\ngates:\n" +
 			"  - {name: vet, executable: " + goPath + ", args: ['vet', './...'], " +
 			"adapter: text, timeout: 120s, findings: stderr, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}\n"
 		if err := os.WriteFile(explicit, []byte(config), 0o600); err != nil {
@@ -308,7 +308,7 @@ func TestScanCapturesSecretShapedContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, ".gateproof.yaml"),
-		[]byte("version: 1\ngates:\n  - {name: vet, executable: go, args: ['vet', './...'], adapter: text, timeout: 60s, findings: stderr, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}\n"), 0o600); err != nil {
+		[]byte("version: 1\n"+originalSelection+"gates:\n  - {name: vet, executable: go, args: ['vet', './...'], adapter: text, timeout: 60s, findings: stderr, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "config.go"),
@@ -356,7 +356,7 @@ func TestScanFetchesToolchainAndModulesOnce(t *testing.T) {
 		"go.sum": "golang.org/x/mod v0.43.0 h1:MFuq5J6s35W9D3IjkwyWc9vHh0nENOrt5K8Iof4ofmg=\n" +
 			"golang.org/x/mod v0.43.0/go.mod h1:4ec1JnuyBz5+FIVhg86UsA39YG8BpnrZdJYSNHmGzHY=\n",
 		"lib.go": "package fetchfixture\n\nimport \"golang.org/x/mod/modfile\"\n\nvar _ = modfile.Parse\n",
-		".gateproof.yaml": "version: 1\ngates:\n" +
+		".gateproof.yaml": "version: 1\n" + originalSelection + "gates:\n" +
 			"  - {name: noop, executable: /bin/true, args: [], adapter: text, timeout: 60s, findings: stdout, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}\n",
 	}
 	for name, content := range files {
@@ -437,3 +437,6 @@ func dirSnapshot(root string) ([]string, error) {
 	slices.Sort(files)
 	return files, err
 }
+
+// Pin the five change-04 cases for the original verdict and rate regressions.
+const originalSelection = "selection: {profile: custom, include: {ids: [CRYPTO-001, INJ-002, QLT-001, REL-001, TLS-001]}}\n"

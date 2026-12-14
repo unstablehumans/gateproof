@@ -327,9 +327,9 @@ func TestNativeToolsSkipsFetchProgressDiagnostics(t *testing.T) {
 
 func TestNativeToolsDiagnosticsMapToWorkspaceAndMutation(t *testing.T) {
 	w := workspace(t, map[string]string{
-		"services/api/go.mod":           "module example.org/api\n\ngo 1.24\n",
-		"services/api/added.go":         "package api\n",
-		"services/api/existing_test.go": "package api\n",
+		"services/api/go.mod":            "module example.org/api\n\ngo 1.24\n",
+		"services/api/injected/added.go": "package api\n",
+		"services/api/existing_test.go":  "package api\n",
 	})
 	p := golang.NativeTools{Executor: executorFunc(func(_ context.Context, req execution.Request) execution.Outcome {
 		if req.Scope != "services/api" || !slices.Equal(req.Arguments, golang.CheckArgs(false)) {
@@ -337,18 +337,18 @@ func TestNativeToolsDiagnosticsMapToWorkspaceAndMutation(t *testing.T) {
 		}
 		return execution.Outcome{
 			ExitCode: 1,
-			Stdout:   "# example.org/api\n./added.go:3:2: undefined: addedMarker\n",
-			Stderr:   "./existing_test.go:7:1: undefined: existingMarker\nFAIL\texample.org/api [build failed]\n",
+			Stdout:   "# example.org/api\n./injected/added.go:3:2: undefined: addedMarker\n",
+			Stderr:   "./existing_test.go:7:1: undefined: existingMarker\nFAIL\texample.org/api [build failed]\nFAIL\n",
 		}
 	})}
 	module := golang.Module{Tools: p}
 	result, err := module.ValidateMutation(t.Context(), w, language.Target{Path: "services/api"}, language.Mutation{
-		Files: []string{"services/api/added.go"}, DefectCheck: func(fs.FS) error { return nil },
+		Files: []string{"services/api/injected/added.go"}, DefectCheck: func(fs.FS) error { return nil },
 	})
-	if err != nil || !result.DefectPresent || len(result.Issues) != 2 {
+	if err != nil || !result.DefectPresent || !result.Invalid || len(result.Issues) != 2 {
 		t.Fatalf("ValidateMutation() = %#v, %v", result, err)
 	}
-	if result.Issues[0].File != "services/api/added.go" || !result.Issues[0].InMutationFiles ||
+	if result.Issues[0].File != "services/api/injected/added.go" || !result.Issues[0].InMutationFiles ||
 		result.Issues[1].File != "services/api/existing_test.go" || result.Issues[1].InMutationFiles {
 		t.Fatalf("unexpected diagnostic classification: %#v", result.Issues)
 	}
@@ -368,6 +368,7 @@ func TestNativeToolsRejectsUnclassifiedAndIncompleteDiagnostics(t *testing.T) {
 		{name: "mixed unknown failure", out: execution.Outcome{ExitCode: 1, Stderr: "bad.go:1:1: known\n? unrelated failure\n"}},
 		{name: "non-file location", out: execution.Outcome{ExitCode: 1, Stderr: "subdir:1:1: unknown\n"}},
 		{name: "unrelated setup failure", out: execution.Outcome{ExitCode: 1, Stderr: "bad.go:1:1: error\nFAIL\tother [setup failed]\n"}},
+		{name: "bare failure", out: execution.Outcome{ExitCode: 1, Stdout: "FAIL\n"}},
 		{name: "no diagnostics", out: execution.Outcome{ExitCode: 1}},
 		{name: "overflow", out: execution.Outcome{Stdout: "bad.go:1:1: synthetic", Err: execution.ErrOverflow}, want: execution.ErrOverflow},
 		{name: "cancelled", out: execution.Outcome{Err: context.Canceled}, want: context.Canceled},
