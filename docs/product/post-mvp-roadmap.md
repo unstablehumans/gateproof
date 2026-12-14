@@ -28,7 +28,7 @@ Use a separate OpenSpec planning PR and implementation PR for each change.
 - [x] D01. `bootstrap-product-docs` — independent static Docusaurus site, accessible navigation, local search, EN/RU, light and dark themes, and Docs CI for builds, links and translation parity.
 - [x] D02. `integrate-product-docs-workflow` — record the feature documentation workflow below in `AGENTS.md` and `openspec/config.yaml`. Provide a page template and checks for reproducible examples.
 - [x] D03. `write-product-quick-start` — introduction, installation from source and one guided assessment on a trusted synthetic project. Show the baseline, a missed defect, a gate improvement and the result of running again.
-- [ ] D04. `document-assessment-workflows` — local and Git sources, target selection, profiles, scenario filters, parallel execution, progress and cancellation. Include a CLI reference checked against available commands and options.
+- [x] D04. `document-assessment-workflows` — local and Git sources, target selection, profiles, scenario filters, parallel execution, progress and cancellation. Include a CLI reference checked against available commands and options.
 - [ ] D05. `document-configuration-and-gates` — configuration reference, working gate integrations and reusable YAML examples checked by GateProof.
 - [ ] D06. `document-scenario-catalog` — generate scenario facts from the built-in catalog. Explain applicability, the defect, expected evidence and remediation with reviewed examples.
 - [ ] D07. `document-report-interpretation` — annotated reports, verdicts, worked metric examples, incomplete results, filters, findings and saved files. Explain what the results can establish and where uncertainty remains.

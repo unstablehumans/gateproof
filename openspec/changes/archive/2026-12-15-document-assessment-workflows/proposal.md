@@ -21,9 +21,9 @@ when setup, execution or confirmation fails.
 
 ## Impact
 
-**Track D.** See the [post-MVP roadmap](../../../docs/product/post-mvp-roadmap.md#track-d--product-documentation),
-[MVP roadmap](../../../docs/product/implementation-roadmap.md) and
-[product requirements](../../../docs/product/gateproof-mvp-requirements.md)
+**Track D.** See the [post-MVP roadmap](../../../../docs/product/post-mvp-roadmap.md#track-d--product-documentation),
+[MVP roadmap](../../../../docs/product/implementation-roadmap.md) and
+[product requirements](../../../../docs/product/gateproof-mvp-requirements.md)
 §§5–6, 8–10, 13–14, 16–18 and 21–23. D04 follows archived D03
 (`write-product-quick-start`). Track D owns guides, navigation and checks
 in `docs/site/`. CLI, Web, engine and source owners retain their contracts.
