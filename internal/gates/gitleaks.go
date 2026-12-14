@@ -78,5 +78,13 @@ func decodeGitleaksReport(text, channel string) ([]gitleaksLeak, error) {
 		// The document was not a leak list (null, object or scalar).
 		return nil, fmt.Errorf("gitleaks adapter: %s: invalid JSON report: not an array", channel)
 	}
+	if !validDocument(text, nil) {
+		return nil, ErrAdapter
+	}
+	for _, l := range leaks {
+		if strings.TrimSpace(l.RuleID) == "" || strings.TrimSpace(l.File) == "" || l.StartLine < 1 {
+			return nil, ErrAdapter
+		}
+	}
 	return leaks, nil
 }

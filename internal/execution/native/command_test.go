@@ -42,6 +42,12 @@ func TestCommandHelper(t *testing.T) {
 	if len(os.Args) < 4 || os.Args[2] != "--" {
 		return
 	}
+	if os.Args[3] == "fd" {
+		if _, err := os.Stat("/dev/fd/9"); err == nil {
+			os.Exit(23)
+		}
+		os.Exit(0)
+	}
 	if os.Args[3] != "env" {
 		return
 	}

@@ -24,6 +24,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/i18n"
 	"github.com/unstablehumans/gateproof/internal/report"
 	"github.com/unstablehumans/gateproof/internal/source"
+	"github.com/unstablehumans/gateproof/internal/workspace"
 )
 
 // exitError carries a scan exit code through cobra to main. Its message
@@ -139,6 +140,10 @@ func runScan(
 			return err
 		}
 		name = filepath.Base(abs)
+		if err := workspace.CheckTempParent(abs, os.TempDir()); err != nil {
+			scanDiagnostic(stderr, translator, locale, err)
+			return exitError{4}
+		}
 		src = scanSource(path)
 	}
 	scanCtx, cancel := context.WithCancelCause(ctx)
@@ -233,6 +238,8 @@ func scanDiagnostic(w io.Writer, t *i18n.Translator, locale string, err error) {
 	var g *app.GateError
 	var target *engine.TargetError
 	switch {
+	case errors.Is(err, workspace.ErrStorage):
+		_, _ = fmt.Fprintln(w, t.Message(locale, "scan.storage"))
 	case errors.As(err, &d):
 		_, _ = fmt.Fprintln(w, d.Message(t, locale))
 	case errors.As(err, &g):

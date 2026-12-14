@@ -416,6 +416,10 @@ func withModuleMetadata(gateDefs []gates.Gate, target language.Target) []gates.G
 	enriched := slices.Clone(gateDefs)
 	for i := range enriched {
 		enriched[i].Module = module
+		enriched[i].ModuleRoot = target.Path
+		if target.Path == "" {
+			enriched[i].ModuleRoot = "."
+		}
 	}
 	return enriched
 }

@@ -776,3 +776,29 @@ func TestSingleCapture(t *testing.T) {
 		t.Fatal(src.calls, got)
 	}
 }
+
+func TestNestedGateDiagnostic(t *testing.T) {
+	ports, _, _, _, _ := testPorts(t)
+	r := &nestedGateRunner{t}
+	ports.Gates = r
+	ports.Detector = fakeDetector{targets: []language.Target{{ID: "go:.", Language: "go", Path: ".", Metadata: map[string]string{"module": "example.com/mod"}}}}
+	gate := testGate("unit")
+	gate.Scope = "internal"
+	result := engine.Run(t.Context(), engine.Assessment{Gates: []gates.Gate{gate}, Scenarios: []catalog.Scenario{goScenario("QLT-001")}}, ports)
+	if result.State != domain.StateCompleted {
+		t.Fatal(result.State, result.Err)
+	}
+}
+
+type nestedGateRunner struct{ t *testing.T }
+
+func (r *nestedGateRunner) RunGate(_ context.Context, g gates.Gate, _ *language.Workspace) (gates.Result, error) {
+	for _, name := range []string{"defect.go", "example.com/mod/internal/pkg/defect.go"} {
+		data := `{"Action":"output","Package":"example.com/mod/internal/pkg","Output":"` + name + `:9: error\n"}` + "\n" + `{"Action":"fail","Package":"example.com/mod/internal/pkg"}` + "\n"
+		f, err := (gates.GoTestAdapter{}).Parse(g, data, "")
+		if err != nil || len(f) != 1 || f[0].File != "internal/pkg/defect.go" {
+			r.t.Error("incorrect package provenance", f, err)
+		}
+	}
+	return gates.NewResult(g.Name, 0, "", "", time.Second, nil), nil
+}

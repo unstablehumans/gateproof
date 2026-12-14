@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"sync"
 
 	"github.com/unstablehumans/gateproof/internal/domain"
@@ -42,22 +41,8 @@ func New(parent, source string) (*Manager, error) {
 	if err != nil {
 		return nil, fmt.Errorf("workspace: resolve parent: %w", err)
 	}
-	if source != "" {
-		absSource, e := filepath.Abs(source)
-		if e != nil {
-			return nil, fmt.Errorf("workspace: resolve source: %w", e)
-		}
-		resolvedSource, e := filepath.EvalSymlinks(absSource)
-		if e != nil {
-			return nil, fmt.Errorf("workspace: resolve source: %w", e)
-		}
-		resolvedCandidate, e := resolveFuture(absParent)
-		if e != nil {
-			return nil, fmt.Errorf("workspace: resolve parent: %w", e)
-		}
-		if overlaps(resolvedCandidate, resolvedSource) {
-			return nil, errors.New("workspace: parent overlaps source")
-		}
+	if source != "" && checkStorage(source, absParent, true) != nil {
+		return nil, ErrStorage
 	}
 	if err := os.MkdirAll(absParent, 0o700); err != nil {
 		return nil, fmt.Errorf("workspace: create parent: %w", err)
@@ -240,15 +225,6 @@ func (m *Manager) removeParent() error {
 	return nil
 }
 
-func overlaps(a, b string) bool {
-	rel, err := filepath.Rel(a, b)
-	if err == nil && (rel == "." || rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))) {
-		return true
-	}
-	rel, err = filepath.Rel(b, a)
-	return err == nil && (rel == "." || rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
-}
-
 // resolveFuture resolves symlinks in existing ancestors of a not-yet-created path.
 func resolveFuture(path string) (string, error) {
 	missing := []string{}
@@ -256,6 +232,8 @@ func resolveFuture(path string) (string, error) {
 	for {
 		if _, err := os.Lstat(cur); err == nil {
 			break
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return "", err
 		}
 		parent := filepath.Dir(cur)
 		if parent == cur {

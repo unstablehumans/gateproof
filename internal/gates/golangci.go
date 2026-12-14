@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -87,5 +89,43 @@ func decodeGolangCILintReport(text, channel string) (*golangciReport, error) {
 	if report.Issues == nil {
 		return nil, fmt.Errorf("golangci-lint adapter: %s: report has no Issues field", channel)
 	}
+	end := decoder.InputOffset()
+	if !validDocument(text[:end], nil) || !validSummary(text[end:], len(*report.Issues)) {
+		return nil, ErrAdapter
+	}
+	for _, issue := range *report.Issues {
+		if strings.TrimSpace(issue.FromLinter) == "" || strings.TrimSpace(issue.Text) == "" || strings.TrimSpace(issue.Pos.Filename) == "" || issue.Pos.Line < 1 {
+			return nil, ErrAdapter
+		}
+	}
 	return report, nil
+}
+
+var summaryHeader = regexp.MustCompile(`^([0-9]+) issues?[.:]$`)
+var summaryCount = regexp.MustCompile(`^\* [A-Za-z0-9_.-]+: ([0-9]+)$`)
+
+func validSummary(suffix string, total int) bool {
+	if strings.TrimSpace(suffix) == "" {
+		return true
+	}
+	if !strings.HasPrefix(strings.TrimLeft(suffix, " \t\r"), "\n") {
+		return false
+	}
+	lines := strings.Split(strings.TrimSpace(suffix), "\n")
+	header := summaryHeader.FindStringSubmatch(strings.TrimSpace(lines[0]))
+	if header == nil || header[1] != strconv.Itoa(total) {
+		return false
+	}
+	for _, line := range lines[1:] {
+		parts := summaryCount.FindStringSubmatch(strings.TrimSpace(line))
+		if parts == nil {
+			return false
+		}
+		n, err := strconv.Atoi(parts[1])
+		if err != nil || n > total {
+			return false
+		}
+		total -= n
+	}
+	return total == 0
 }

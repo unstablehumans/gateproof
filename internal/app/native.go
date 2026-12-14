@@ -58,6 +58,13 @@ func (a *App) RunNative(ctx context.Context, assessment engine.Assessment, src e
 			buildCache = resolvedBuild
 		}
 	}
+	if sourceRoot != "" {
+		for _, dir := range []string{modCache, buildCache} {
+			if err := workspace.CheckCache(sourceRoot, dir); err != nil {
+				return engine.Result{State: domain.StateFailed, Err: err}
+			}
+		}
+	}
 	tools := golang.NativeTools{Executor: executor, Proxy: options.GoProxy, ModCache: modCache, BuildCache: buildCache}
 	var modules []language.Module
 	for _, id := range a.languages.Supported() {

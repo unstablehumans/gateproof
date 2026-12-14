@@ -202,3 +202,33 @@ func TestAdapterIntegrationGitleaks(t *testing.T) {
 }
 
 var _ = language.Target{}
+
+func TestAdapterIntegrationSARIF(t *testing.T) {
+	application, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := gates.Gate{
+		Name: "lint", Executable: resolveGolangCILint(t),
+		Arguments: []string{"run", "--no-config", "--output.sarif.path", "findings.sarif", "--show-stats=false", "--output.text.path", "none"},
+		Adapter:   "sarif", Findings: gates.FindingsSource{File: "findings.sarif"},
+		OutputBytes: 1 << 20, Timeout: 300 * time.Second,
+		Success: gates.Criteria{ExitCodes: []int{0}}, Blocking: gates.Criteria{ExitCodes: []int{1}},
+	}
+	files := map[string][]byte{
+		"go.mod":    []byte("module example.test/fixture\n\ngo 1.24\n"),
+		"sample.go": []byte("package sample\nfunc Value() int {return 1;return 2}\n"),
+	}
+	for _, destination := range []string{"findings.sarif", "stdout"} {
+		t.Run(destination, func(t *testing.T) {
+			if destination == "stdout" {
+				gate.Arguments[3] = "stdout"
+				gate.Findings = gates.FindingsSource{Stream: "stdout"}
+			}
+			result := runIntegrationGate(t, application, gate, files)
+			if result.Err != nil || !gate.IsBlocking(result) || len(result.Findings) == 0 || result.Findings[0].File != "sample.go" || result.Findings[0].Line != 2 {
+				t.Fatal(result.Err, result.ExitCode, result.Findings)
+			}
+		})
+	}
+}

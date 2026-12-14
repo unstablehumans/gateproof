@@ -461,3 +461,71 @@ test("leaving a pending download for demo cancels access until a new authorized 
   await expect(button).toBeEnabled();
   expect(downloads).toEqual([]);
 });
+
+test("schema 2 preserves a partial blocked verdict and timeout through export", async ({
+  page,
+}, info) => {
+  const source = JSON.parse(
+    readFileSync("../api/examples/report-v2.json", "utf8"),
+  )[0].response;
+  source.incomplete = true;
+  const scenario = source.scenarios[0];
+  scenario.incomplete = true;
+  source.selection.gates.push({ ...source.selection.gates[0], name: "second" });
+  source.baseline.push({ ...source.baseline[0], name: "second" });
+  scenario.gates.push({
+    ...scenario.gates[0],
+    name: "second",
+    verdict: "TIMEOUT",
+    timed_out: true,
+    exit_code: -1,
+    blocking: false,
+    findings: 0,
+  });
+  for (const metrics of [source.metrics, source.categories[0].metrics]) {
+    for (const bad of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
+      metrics.partial = bad;
+      expect(matches("Report", source)).toBe(false);
+    }
+    metrics.partial = 1;
+    expect(matches("Report", source)).toBe(true);
+  }
+  const document: unknown = source;
+  if (!matches("ReportV2", document)) throw Error("Invalid mixed report");
+  const { assessment_id, state, baseline } = document;
+  const root = `/api/v1/assessments/${assessment_id}`;
+  await page.route("/api/v1/session", (route) =>
+    reply(route, "Session", { expires_at }),
+  );
+  await page.route(root, (route) =>
+    reply(route, "Snapshot", {
+      expires_at,
+      assessment_id,
+      baseline,
+      state,
+      completed: 1,
+      total: 1,
+      sequence: 11,
+      logs: [],
+      truncated: false,
+      report: "available",
+    }),
+  );
+  await page.route(`${root}/report`, (route) =>
+    reply(route, "Report", document),
+  );
+  await page.goto(`/#/assessment/${assessment_id}/report`);
+  await expect(
+    page.getByText("Incomplete report", { exact: true }),
+  ).toBeVisible();
+  const matrix = page.getByRole("table", { name: "Scenario × Gate" });
+  await expect(matrix.locator('td[data-label="lint"]')).toContainText(
+    "BLOCKED",
+  );
+  await expect(matrix.locator('td[data-label="second"]')).toContainText(
+    "TIMEOUT",
+  );
+  expect(await saveJSON(page)).toEqual(document);
+  await checkLayout(page);
+  await page.screenshot({ path: info.outputPath("mixed.png"), fullPage: true });
+});

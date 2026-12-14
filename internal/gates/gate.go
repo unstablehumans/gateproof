@@ -36,6 +36,9 @@ type Gate struct {
 	// as runtime metadata so package-relative tool locations resolve
 	// without user configuration. It is never set through configuration.
 	Module string
+	// ModuleRoot is the selected target directory ("." for the repository root).
+	// Empty preserves scope fallback for callers without runtime binding.
+	ModuleRoot string
 	// Pattern is the regular expression of a pattern-adapter gate,
 	// declared per gate through configuration and validated at load: it
 	// must compile and capture the file and message groups. It is

@@ -439,3 +439,32 @@ func dirSnapshot(root string) ([]string, error) {
 
 // Pin the five change-04 cases for the original verdict and rate regressions.
 const originalSelection = "selection: {profile: custom, include: {ids: [CRYPTO-001, INJ-002, QLT-001, REL-001, TLS-001]}}\n"
+
+func TestLocalScanStorage(t *testing.T) {
+	for _, key := range []string{"TMPDIR", "GOCACHE", "GOMODCACHE", "GOPATH"} {
+		t.Run(key, func(t *testing.T) {
+			dir := scanFixtureDir(t)
+			link := filepath.Join(t.TempDir(), "project")
+			if err := os.Symlink(dir, link); err != nil {
+				t.Fatal(err)
+			}
+			dest := link
+			if key != "TMPDIR" {
+				dest = filepath.Join(link, "future", "cache")
+			}
+			if key == "GOPATH" {
+				t.Setenv("GOMODCACHE", "")
+			}
+			t.Setenv(key, dest)
+			before, err := os.Stat(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = executeScan(t, t.Context(), io.Discard, io.Discard, "scan", dir)
+			after, statErr := os.Stat(dir)
+			if err == nil || statErr != nil || !before.ModTime().Equal(after.ModTime()) {
+				t.Fatal("unsafe storage was used", err, statErr)
+			}
+		})
+	}
+}

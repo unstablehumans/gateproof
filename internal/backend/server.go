@@ -15,6 +15,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/source"
 	"io"
 	"maps"
+	"mime"
 	"net/http"
 	"regexp"
 	"slices"
@@ -244,6 +245,21 @@ func Decode(reader io.Reader, v any) bool {
 	d.DisallowUnknownFields()
 	return d.Decode(v) == nil && d.Decode(new(any)) == io.EOF
 }
+func validBody(r *http.Request, route string) bool {
+	switch route {
+	case "POST /api/v1/projects/inspect", "POST /api/v1/config/validate", "POST /api/v1/assessments":
+		values := r.Header.Values("Content-Type")
+		if len(values) == 0 {
+			return true
+		}
+		typ, params, err := mime.ParseMediaType(values[0])
+		charset := params["charset"]
+		return len(values) == 1 && err == nil && typ == "application/json" && (charset == "" || strings.EqualFold(charset, "utf-8"))
+	default:
+		return r.ContentLength == 0 && len(r.TransferEncoding) == 0
+	}
+}
+
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -254,7 +270,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	route := r.Method + " " + r.URL.Path
-	if strings.Contains(r.URL.EscapedPath(), "%") || r.URL.Path == "/api/v1/session" && (r.ContentLength != 0 || !slices.Contains([]string{"POST", "GET", "DELETE"}, r.Method)) {
+	if !validBody(r, route) || strings.Contains(r.URL.EscapedPath(), "%") || r.URL.Path == "/api/v1/session" && !slices.Contains([]string{"POST", "GET", "DELETE"}, r.Method) {
 		bad.send(w)
 		return
 	}

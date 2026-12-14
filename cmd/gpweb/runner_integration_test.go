@@ -35,8 +35,20 @@ func nativeFixture(t *testing.T, body string) (backend.Runner, backend.Job, stri
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	script := filepath.Join(t.TempDir(), "gate")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\n"+body+"\n"), 0700); err != nil {
+	gate, err := os.CreateTemp(t.TempDir(), "gate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := gate.Name()
+	if _, err := gate.WriteString("#!/bin/sh\n" + body + "\n"); err != nil {
+		_ = gate.Close()
+		t.Fatal(err)
+	}
+	if err := gate.Chmod(0500); err != nil {
+		_ = gate.Close()
+		t.Fatal(err)
+	}
+	if err := gate.Close(); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("SYNTHETIC_MARKER", "synthetic-private")
@@ -96,15 +108,56 @@ func TestNativeCancel(t *testing.T) {
 	}
 }
 
+func parentPID(t *testing.T, pid int) int {
+	t.Helper()
+	if pid < 2 {
+		t.Fatal("invalid PID")
+	}
+	out, err := exec.CommandContext(t.Context(), "/bin/ps", "-axo", "pid=,ppid=").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.SplitSeq(string(out), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 2 && fields[0] == strconv.Itoa(pid) {
+			parent, err := strconv.Atoi(fields[1])
+			if err == nil && parent > 1 {
+				return parent
+			}
+			break
+		}
+	}
+	t.Fatal("invalid parent PID")
+	return 0
+}
+
+func testDirectory(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	bin, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(bin, filepath.Join(dir, "self")); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func TestParentLoss(t *testing.T) {
-	if marker := os.Getenv("GP_TEST_PID_FILE"); marker != "" {
-		run, j, dir := nativeFixture(t, `/bin/sleep 120 &
- echo "$$ $! $PPID" > "`+marker+`"
- wait`)
-		if err := os.WriteFile(marker+".root", []byte(dir), 0600); err != nil {
+	if os.Getenv("GP_TEST_PID_FILE") == "1" {
+		dirPath, err := os.Getwd()
+		if err != nil {
 			t.Fatal(err)
 		}
-		_, err := run(t.Context(), j, func(backend.Update) {})
+		marker := strings.ReplaceAll(dirPath, "'", "'\\''")
+		run, j, dir := nativeFixture(t, `/bin/sleep 120 &
+ echo "$$ $! $PPID" > '`+marker+`/pids'
+ wait`)
+		if err := os.WriteFile("pids.root", []byte(dir), 0600); err != nil {
+			t.Fatal(err)
+		}
+		_, err = run(t.Context(), j, func(backend.Update) {})
 		if err == nil {
 			t.Fatal("loss reported success")
 		}
@@ -112,19 +165,25 @@ func TestParentLoss(t *testing.T) {
 	}
 	for _, target := range []string{"runner", "server", "interrupt"} {
 		t.Run(target, func(t *testing.T) {
-			marker := filepath.Join(t.TempDir(), "pids")
-			cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestParentLoss$")
+			dir := testDirectory(t)
+			files, err := os.OpenRoot(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = files.Close() }()
+			cmd := exec.CommandContext(t.Context(), "./self", "-test.run=^TestParentLoss$")
 			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-			cmd.Env = append(os.Environ(), "GP_TEST_PID_FILE="+marker)
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "GP_TEST_PID_FILE=1")
 			if err := cmd.Start(); err != nil {
 				t.Fatal(err)
 			}
 			defer func() { _ = cmd.Process.Kill() }()
 			var gate, child, guard int
 			until := time.Now().Add(25 * time.Second)
-			for gate == 0 || child == 0 {
-				raw, _ := os.ReadFile(marker)
-				if _, err := fmt.Sscan(string(raw), &gate, &child, &guard); err == nil {
+			for {
+				raw, _ := files.ReadFile("pids")
+				if _, err := fmt.Sscan(string(raw), &gate, &child, &guard); err == nil && gate > 1 && child > 1 && guard > 1 {
 					break
 				}
 				if time.Now().After(until) {
@@ -134,16 +193,8 @@ func TestParentLoss(t *testing.T) {
 			}
 			victim := cmd.Process.Pid
 			if target == "runner" {
-				out, err := exec.CommandContext(t.Context(), "ps", "-o", "ppid=", "-p", strconv.Itoa(guard)).Output()
-				if err != nil {
-					t.Fatal(err)
-				}
-				victim, err = strconv.Atoi(strings.TrimSpace(string(out)))
-				if err != nil || victim < 2 {
-					t.Fatal(err)
-				}
-				parent, err := exec.CommandContext(t.Context(), "ps", "-o", "ppid=", "-p", strconv.Itoa(victim)).Output()
-				if err != nil || strings.TrimSpace(string(parent)) != strconv.Itoa(cmd.Process.Pid) {
+				victim = parentPID(t, guard)
+				if parentPID(t, victim) != cmd.Process.Pid {
 					t.Fatal("unexpected hierarchy")
 				}
 			}
@@ -172,7 +223,10 @@ func TestParentLoss(t *testing.T) {
 			if err := cmd.Wait(); (err == nil) != (target == "runner") {
 				t.Fatal(err)
 			}
-			root, _ := os.ReadFile(marker + ".root")
+			root, err := files.ReadFile("pids.root")
+			if err != nil || !filepath.IsAbs(string(root)) {
+				t.Fatal("missing root marker")
+			}
 			for {
 				files, err := os.ReadDir(string(root))
 				if (os.IsNotExist(err) || err == nil && len(files) == 0) && syscall.Kill(gate, 0) == syscall.ESRCH && syscall.Kill(child, 0) == syscall.ESRCH {
@@ -266,7 +320,8 @@ func TestAmbientHandle(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = file.Close() }()
-	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestAmbientHandle$")
+	cmd := exec.CommandContext(t.Context(), "./self", "-test.run=^TestAmbientHandle$")
+	cmd.Dir = testDirectory(t)
 	cmd.ExtraFiles = []*os.File{nil, nil, nil, nil, nil, nil, file}
 	cmd.Env = append(os.Environ(), "GP_FD_TEST=1")
 	if out, err := cmd.CombinedOutput(); err != nil {

@@ -17,6 +17,9 @@ func supervise(ctx context.Context, cmd *exec.Cmd, stdout, stderr io.Writer) (in
 	if err := context.Cause(ctx); err != nil {
 		return -1, err
 	}
+	if privateDescriptors() != nil {
+		return -1, execution.ErrStart
+	}
 	if err := configureGroup(cmd); err != nil {
 		return -1, err
 	}

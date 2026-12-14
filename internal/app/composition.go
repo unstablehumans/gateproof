@@ -55,6 +55,7 @@ func NewWithModules(modules ...language.Module) (*App, error) {
 		gates.GolangCILintAdapter{},
 		gates.GoTestAdapter{},
 		gates.GitleaksAdapter{},
+		gates.SARIFAdapter{},
 		gates.PatternAdapter{},
 	)
 	if err != nil {

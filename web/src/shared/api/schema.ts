@@ -537,6 +537,8 @@ export interface components {
       incomplete?: boolean;
     };
     MetricsV2: {
+      /** @description Positive verdicts with one or more incomplete gate runs. */
+      partial?: number;
       evaluated: number;
       blocked: number;
       detected: number;

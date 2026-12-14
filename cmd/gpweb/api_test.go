@@ -423,3 +423,46 @@ func TestReviewIdentityAndReplay(t *testing.T) {
 		t.Fatal("replay refetched Git")
 	}
 }
+
+func TestRequestBoundaries(t *testing.T) {
+	b, _ := fixture(t, func(ctx context.Context, _ backend.Job, _ func(backend.Update)) (*backend.Result, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	})
+	b.call("POST", "session", nil, 201)
+	a := b.launchInput()
+	data, _ := json.Marshal(a)
+	build := func(path string, data []byte) *http.Request {
+		req := httptest.NewRequest("POST", origin+"/api/v1/"+path, bytes.NewReader(data))
+		req.Header.Set("Origin", origin)
+		req.Header.Set("X-GateProof-Request", "1")
+		req.AddCookie(b.cookie)
+		return req
+	}
+	check := func(req *http.Request, status int) {
+		w := httptest.NewRecorder()
+		b.h.ServeHTTP(w, req)
+		if w.Code != status {
+			t.Errorf("%s status %d want %d", req.URL.Path, w.Code, status)
+		}
+	}
+	for _, values := range [][]string{{"text/plain"}, {"application/json", "application/json"}} {
+		r := build("assessments", data)
+		r.Header["Content-Type"] = values
+		check(r, 400)
+	}
+	r := build("assessments", data)
+	r.Header.Set("Content-Type", "application/json; charset=utf-8")
+	check(r, 202)
+	path := "assessments/" + a["assessment_id"].(string)
+	b.wait(path, "PREPARING")
+	for _, length := range []int64{2, -1} {
+		r := build(path+"/cancel", []byte("{}"))
+		r.ContentLength = length
+		check(r, 400)
+	}
+	if b.call("GET", path, nil, 200)["state"] != "PREPARING" {
+		t.Fatal("malformed request changed job")
+	}
+	b.call("POST", path+"/cancel", nil, 202)
+}
