@@ -28,9 +28,9 @@ None.
 
 ## Impact
 
-- **Track D, D02.** [Documentation in feature PRs](../../../docs/product/post-mvp-roadmap.md#documentation-in-feature-prs)
-  follows archived D01, `bootstrap-product-docs`. The [MVP roadmap](../../../docs/product/implementation-roadmap.md)
-  keeps this track independent. [Requirements](../../../docs/product/gateproof-mvp-requirements.md)
+- **Track D, D02.** [Documentation in feature PRs](../../../../docs/product/post-mvp-roadmap.md#documentation-in-feature-prs)
+  follows archived D01, `bootstrap-product-docs`. The [MVP roadmap](../../../../docs/product/implementation-roadmap.md)
+  keeps this track independent. [Requirements](../../../../docs/product/gateproof-mvp-requirements.md)
   §§18 and 21–23 cover trust, localization, documentation and verification.
 - **Ownership.** Track D owns the site, editorial conventions, existing
   guides and Docs CI. Limit edits to shared agent instructions and OpenSpec
