@@ -2,6 +2,7 @@ import { ClipboardCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Wire } from "../shared/api/validate";
+import { secondsFromNanoseconds } from "../shared/i18n/duration";
 import { Panel } from "../shared/ui/Panel";
 import { TechnicalLabel } from "../shared/ui/Status";
 import type { ReviewedSetup } from "./reviewedSetup";
@@ -70,12 +71,7 @@ export function Review({
   const { settings, revision, source, binding } = review;
   const { catalog_version, selection, gate_names, scenario_ids, limits } =
     settings;
-  // A floating-point division can round away a nanosecond near the v1 limit.
-  const digits = String(limits.timeout_ns).padStart(10, "0");
-  const whole = Number(digits.slice(0, -9)).toLocaleString(i18n.language);
-  const fraction = digits.slice(-9).replace(/0+$/, "");
-  const separator = i18n.language === "ru" ? "," : ".";
-  const seconds = fraction ? `${whole}${separator}${fraction}` : whole;
+  const seconds = secondsFromNanoseconds(limits.timeout_ns, i18n.language);
   return (
     <Panel label={t("reviewTitle")}>
       <div className="flex flex-wrap items-center justify-between gap-2">

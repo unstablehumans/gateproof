@@ -8,4 +8,4 @@ gates:
     timeout: 2m
     success: { exit_codes: [0] }
     blocking: { exit_codes: [1] }
-selection: { profile: custom, include: { ids: [QLT-001] } }
+selection: { profile: custom, include: { ids: [QLT-001, QLT-002] } }

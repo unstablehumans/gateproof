@@ -15,6 +15,7 @@ import { Button } from "../shared/ui/Button";
 import { Panel } from "../shared/ui/Panel";
 import { Status, TechnicalLabel } from "../shared/ui/Status";
 import { Analysis } from "./Analysis";
+import { Context } from "./Context";
 import { Metrics, percentage } from "./Metrics";
 import "./report.css";
 
@@ -32,7 +33,12 @@ function Scope({ report: r }: { report: Report }) {
     [t("revision"), r.project.revision],
     [t("target"), r.target.id],
     [t("targetLanguage"), r.target.language],
-    [t("path"), r.target.path],
+    [
+      t("path"),
+      r.schema_version === 2 && r.target.id && r.target.path === ""
+        ? t("rootPath")
+        : r.target.path,
+    ],
     [t("profile"), r.selection.profile],
     [t("scenarios"), String(r.selection.scenarios)],
     [t("duration"), duration],
@@ -357,6 +363,9 @@ function ReportBody({
   const failed = result.state === "BASELINE_FAILED";
   return (
     <>
+      {report?.schema_version === 2 && report.cleanup_failed && (
+        <p className="col-span-full text-attention">{t("cleanupError")}</p>
+      )}
       {failed && (
         <p className="col-span-full text-attention">{t("baselineStop")}</p>
       )}
@@ -367,6 +376,7 @@ function ReportBody({
       )}
       {report && <Scope report={report} />}
       <Baseline gates={result.baseline} />
+      {report?.schema_version === 2 && <Context report={report} />}
       {report && !failed && <Results report={report} demoLabel={demoLabel} />}
     </>
   );

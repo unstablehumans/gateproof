@@ -1307,3 +1307,78 @@ test("returning from the demo discards its filters and reads the protected repor
   expect(requests).toHaveLength(6);
   expect(requests.slice(3)).toEqual(requests.slice(0, 3));
 });
+
+function currentReport() {
+  const r: unknown = JSON.parse(
+    readFileSync("../api/examples/report-v2.json", "utf8"),
+  )[0].response;
+  if (!matches("ReportV2", r)) throw Error("Invalid example");
+  r.assessment_id = id;
+  return r;
+}
+
+test("schema 2 shows root, effective facts, ordered inventory and independent cleanup warning", async () => {
+  const r = currentReport();
+  r.target.path = "";
+  r.project.name = "<img src='unsafe'>";
+  r.cleanup_failed = true;
+  r.selection.output_bytes = 0;
+  r.selection.timeout = 900000000001;
+  r.selection.exclude.categories = ["REL"];
+  r.selection.inventory.push({
+    id: "UNSTARTED",
+    version: "2",
+    category: "QLT",
+    severity: "low",
+    applicability: "unknown",
+    reason: "not_checked",
+  });
+  await show(r);
+  expect(value("Path")).toBe("Repository root");
+  expect(screen.getByText(r.project.name)).toBeTruthy();
+  expect(document.querySelector("img")).toBeNull();
+  expect(screen.getByText(/Workspace cleanup failed/)).toBeTruthy();
+  expect(screen.getByText(/command_only/)).toBeTruthy();
+  const toggle = screen.getByRole("button", {
+    name: "Effective configuration",
+  });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  const user = userEvent.setup();
+  toggle.focus();
+  await user.keyboard("{Enter}");
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  const context = region("Effective configuration");
+  expect(value("Output (bytes)", context)).toBe("0");
+  expect(value("Assessment timeout", context)).toBe("900.000000001 s");
+  expect(value("Timeout", context)).toBe("60 s");
+  expect(context.getByText("golangci-lint")).toBeTruthy();
+  expect(context.getByText(/REL/)).toBeTruthy();
+  const inventory = context.getByRole("list", {
+    name: "Selected scenarios",
+  }).textContent;
+  expect(inventory).toMatch(/CRYPTO-001.*UNSTARTED.*unknown.*not_checked/);
+  expect(screen.getAllByText(/UNSTARTED/)).toHaveLength(1);
+  await user.click(screen.getByRole("button", { name: /Russian/ }));
+  expect(screen.getByText("Корень репозитория")).toBeTruthy();
+  expect(screen.getByText(/Не удалось очистить/)).toBeTruthy();
+  expect(screen.getByText("golangci-lint")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Параметры запуска" }));
+  expect(screen.queryByText("golangci-lint")).toBeNull();
+});
+
+test("an unresolved schema 2 target is not the repository root", async () => {
+  const r = currentReport();
+  r.target = { id: "", language: "", path: "" };
+  await show(r);
+  expect(value("Path")).toBe("Unavailable");
+  expect(screen.queryByText(/Workspace cleanup failed/)).toBeNull();
+});
+
+test("schema 1 retains its existing target and has no invented settings", async () => {
+  const r = example();
+  await show(r);
+  expect(value("Path")).toBe(r.target.path || "Unavailable");
+  expect(
+    screen.queryByRole("button", { name: "Effective configuration" }),
+  ).toBeNull();
+});

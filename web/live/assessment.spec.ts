@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { checkContrast, checkLayout } from "../e2e/layout";
+import { inspectReport } from "./report";
 
 const button = (page: Page, name: string | RegExp) =>
   page.getByRole("button", { name });
@@ -8,7 +9,7 @@ const yaml = readFileSync("live/vet.yaml", "utf8");
 const privateRef = process.env.GATEPROOF_PRIVATE_REVISION;
 if (!privateRef || !/^[a-f0-9]{40}$/.test(privateRef))
   throw Error("Missing fixture");
-async function screenshots(page: Page) {
+async function screenshots(page: Page, screen: string) {
   for (const lang of ["ru", "en"]) {
     const language = button(
       page,
@@ -29,7 +30,7 @@ async function screenshots(page: Page) {
         await page.screenshot({
           path: test
             .info()
-            .outputPath(`execution-${lang}-${theme}-${width}.png`),
+            .outputPath(`${screen}-${lang}-${theme}-${width}.png`),
           fullPage: true,
         });
       }
@@ -46,6 +47,11 @@ for (const [kind, url, ref] of [
   ],
 ] as const) {
   test(`trusted ${kind}`, async ({ page, baseURL }) => {
+    const origin =
+      kind === "private" ? process.env.GATEPROOF_EXPIRING_ORIGIN : baseURL;
+    if (!origin || !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))
+      throw Error("Missing trusted origin");
+    let replay: (() => void) | undefined;
     let launches = 0,
       streams = 0;
     const errors: string[] = [];
@@ -54,7 +60,7 @@ for (const [kind, url, ref] of [
       if (r.method() === "POST" && r.url().endsWith("/assessments")) launches++;
       if (r.url().includes("/events?")) streams++;
     });
-    await page.goto("/#/assessment");
+    await page.goto(`${origin}/#/assessment`);
     await button(page, "Set up project").press("Enter");
     const git = page.getByLabel("Git URL", { exact: true });
     if (kind === "private") {
@@ -123,7 +129,7 @@ for (const [kind, url, ref] of [
     ).toContainText("without container isolation");
     if (kind !== "cancel") {
       const response = await page.request.get(
-        `/api/v1/assessments/${id}/report`,
+        `${origin}/api/v1/assessments/${id}/report`,
       );
       expect(response.status()).toBe(200);
       const body = await response.text();
@@ -134,7 +140,7 @@ for (const [kind, url, ref] of [
         state: "COMPLETED",
         incomplete: false,
         baseline: [{ name: "vet", successful: true, exit_code: 0 }],
-        metrics: { evaluated: 1, blocked: 1, error: 0, timeout: 0 },
+        metrics: { evaluated: 2, blocked: 1, missed: 1, error: 0, timeout: 0 },
         scenarios: [
           {
             id: "QLT-001",
@@ -144,23 +150,66 @@ for (const [kind, url, ref] of [
               { name: "vet", verdict: "BLOCKED", blocking: true, exit_code: 1 },
             ],
           },
+          {
+            id: "QLT-002",
+            verdict: "MISSED",
+            incomplete: false,
+            gates: [
+              {
+                name: "vet",
+                verdict: "MISSED",
+                successful: true,
+                exit_code: 0,
+              },
+            ],
+          },
         ],
       });
       await expect(
         page.getByRole("link", { name: "Open report" }),
       ).toBeVisible();
+      if (kind === "private") await screenshots(page, "execution");
+      replay = await inspectReport(page, origin, id, body);
     }
-    if (kind === "private") await screenshots(page);
-    expect(
-      (
-        await page.request.delete("/api/v1/session", {
-          headers: { Origin: baseURL ?? "", "X-GateProof-Request": "1" },
-        })
-      ).status(),
-    ).toBe(204);
+    const unexpectedDownloads: string[] = [];
+    page.on("download", (file) =>
+      unexpectedDownloads.push(file.suggestedFilename()),
+    );
+    if (kind === "private") {
+      await screenshots(page, "report");
+      await expect(page.getByText("Session unavailable")).toBeVisible({
+        timeout: 65000,
+      });
+    } else
+      expect(
+        (
+          await page.request.delete(`${origin}/api/v1/session`, {
+            headers: { Origin: origin, "X-GateProof-Request": "1" },
+          })
+        ).status(),
+      ).toBe(204);
+    await expect
+      .poll(async () =>
+        (
+          await page.request.get(`${origin}/api/v1/assessments/${id}/report`)
+        ).status(),
+      )
+      .toBe(401);
+    if (kind === "public") {
+      await button(page, "Download JSON").press("Enter");
+      await expect(page.getByText("Session unavailable")).toBeVisible();
+    }
+    if (kind !== "cancel") {
+      await expect(
+        page.getByRole("button", { name: "Download JSON" }),
+      ).toHaveCount(0);
+      await expect(page.locator("main")).not.toContainText("QLT-001");
+    }
     await page.reload();
     await expect(page.getByText("Session unavailable")).toBeVisible();
     await expect(page.locator("main")).not.toContainText(id);
+    expect(unexpectedDownloads).toEqual([]);
+    replay?.();
     expect(launches).toBe(1);
     expect(errors).toEqual([]);
   });
