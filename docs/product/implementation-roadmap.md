@@ -22,7 +22,7 @@ Scope note (requirements v1.1): container-isolated execution, the entire Develop
 
 - [x] 04. `implement-first-assessment`
 - [x] 05. `expand-quality-gate-adapters`
-- [ ] 06. `complete-scenario-catalog`
+- [x] 06. `complete-scenario-catalog`
 - [ ] 07. `complete-cli-and-reporting`
 
 ## Phase 4 — Web Platform
