@@ -110,7 +110,7 @@ then fix and recheck findings. No separate site or deployment is required.
 Start after 07 and W03. Backend work can proceed alongside the remaining
 Phase 4A changes. Reconcile the Web contracts with the shared report model.
 
-- [ ] 10. `implement-secure-assessment-backend` — versioned API, authorized Git sources, command policy, queue, separate native runner, session isolation and cleanup.
+- [x] 10. `implement-secure-assessment-backend` — versioned API, authorized Git sources, command policy, queue, separate native runner, session isolation and cleanup.
 
 ### Phase 4C — Web Integration
 
