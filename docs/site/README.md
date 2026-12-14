@@ -20,6 +20,15 @@ For a Linux machine missing browser libraries, add `--with-deps` to the
 Playwright install command. Installing system packages may require
 administrator access.
 
+## Add a guide to the menu
+
+Register the article once in the appropriate group in
+[`src/navigation.mjs`](src/navigation.mjs). Use the English route with a
+trailing slash. Add a short, distinct label under the same key in
+[`en.json`](src/messages/en.json) and [`ru.json`](src/messages/ru.json).
+The sidebar and drawer share these groups. Tests compare the destinations
+with the pages published in each language and verify the active link.
+
 ## Read locally
 
 ```sh

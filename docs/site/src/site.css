@@ -44,7 +44,7 @@ main:focus-visible { outline-offset: -3px; }
   align-items: center;
 }
 .docs-nav {
-  width: min(100%, 68rem);
+  width: min(100%, var(--docs-width) - 2rem);
   margin-inline: auto;
   gap: 1rem;
   font-weight: 550;

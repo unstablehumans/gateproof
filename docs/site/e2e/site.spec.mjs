@@ -51,7 +51,7 @@ for (const [lang, words] of Object.entries(labels)) {
         const root = page.locator('html');
         await expect(root).toHaveAttribute('data-has-hydrated', 'true');
         await expect(root).toHaveAttribute('data-theme', theme);
-        await expect(page.locator('nav [aria-current="page"]')).toBeVisible();
+        await expect(page.locator('.docs-home[aria-current="page"]')).toBeVisible();
         const language = page.locator('a[hreflang]');
         const caption = width === 320 ? other.toUpperCase() : other === 'en' ? 'English' : 'Русский';
         await expect(language.getByText(caption, { exact: true })).toBeVisible();
