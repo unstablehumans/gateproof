@@ -20,7 +20,7 @@ W04, Phase 2 and backend acceptance contracts intact.
 
 ### One application and the existing development server
 
-Use the existing `pnpm dev:mock` and [W04 walkthrough](../../../web/README.md#local-mock-api)
+Use the existing `pnpm dev:mock` and [W04 walkthrough](../../../../web/README.md#local-mock-api)
 as the default manual path. Keep synthetic inputs, explicit opt-in,
 same-origin requests, loopback binding, session ownership and expiry.
 Keep the existing client walkthrough to obtain a mock assessment ID until
@@ -31,23 +31,23 @@ introduce a second way to enter protected flows.
 The ordinary Vite `pnpm preview` serves the production build on loopback.
 It remains useful for browser verification and must never serve mock
 responses. Keep normal development, W04 and the production build separate.
-The product [Demo Report](../../../web/src/home/demoReport.ts) is fixed
+The product [Demo Report](../../../../web/src/home/demoReport.ts) is fixed
 public content. Preserve its route, labels, supplied facts, shared views
 and lack of session actions. Never infer metrics, verdicts or evidence.
 
 ### Remove the injection points with the site
 
 - Track A removes the extra tools, alternate assessment element and
-  report transport from [App](../../../web/src/app/App.tsx) and
-  [ReportRoute](../../../web/src/report/ReportRoute.tsx). Use the existing
+  report transport from [App](../../../../web/src/app/App.tsx) and
+  [ReportRoute](../../../../web/src/report/ReportRoute.tsx). Use the existing
   same-origin client with request cancellation. Keep ID validation,
   session and deadline guards, current-route checks, early 401/404
   handling, unmount cleanup and download integrity.
 - Track B removes synthetic sources, alternate setup transport, injected
   file actions and hints, read-only branches and forced form opening
-  from [setup](../../../web/src/setup/Assessment.tsx),
-  [inspection](../../../web/src/setup/useInspection.ts) and
-  [configuration](../../../web/src/setup/useConfiguration.ts).
+  from [setup](../../../../web/src/setup/Assessment.tsx),
+  [inspection](../../../../web/src/setup/useInspection.ts) and
+  [configuration](../../../../web/src/setup/useConfiguration.ts).
   Retain ordinary editing, real local file selection, UTF-8 limits,
   target identity, diagnostic safety, 401 handling at headers and
   stale-operation checks. A file action without a file cannot silently
@@ -69,7 +69,7 @@ inventory, deployment checks and duplicate executions against two builds.
 
 Use the actual product via Playwright. Exercise W04 on port 4174 and
 the built SPA on 4173. For rare states and race timing, extend the
-[existing test-only request interception](../../../web/e2e/report.spec.ts)
+[existing test-only request interception](../../../../web/e2e/report.spec.ts)
 with minimal contract-checked replies. Match the precise API paths.
 Never expose these fixtures to the running application outside tests.
 
@@ -88,13 +88,13 @@ and examine real 320/1280 px screenshots in both languages and themes.
 Remove only obsolete site checks, duplicate runs and inputs specific to
 the selector or deployment. Keep direct, dynamic, worker and copied-asset
 contamination tests for the mock and API examples in the
-[production guard](../../../web/scripts/production.ts).
+[production guard](../../../../web/scripts/production.ts).
 
 ### Retire automation and the repository setting in order
 
 Remove the dedicated entry, fixtures, styles, build scripts, port 4175,
 test discovery, output exclusions and Pages-specific files. Simplify
-[Web CI](../../../.github/workflows/web-ci.yml) to the independent PR
+[Web CI](../../../../.github/workflows/web-ci.yml) to the independent PR
 gate for Web, API and its own workflow. Retain the frozen install, API
 checks, Biome, typecheck, unit and integration tests, production build
 and Chromium suite. Drop the unused workflow call, artifact checks,

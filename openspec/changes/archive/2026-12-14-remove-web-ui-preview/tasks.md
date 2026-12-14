@@ -31,12 +31,12 @@ Use synthetic inputs only.
 - [x] 3.3 Run frozen install, `pnpm api:check`, `pnpm check`, `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm test:e2e`. Inspect the production output and check the package, tests, workflows and current docs for orphaned references or replacement tooling.
 - [x] 3.4 Verify keyboard operation, visible focus, status announcements, axe, contrast and layout in EN/RU, both themes, 320 and 1280 CSS pixels. Open actual Playwright screenshots of the affected flows, fix defects, reinspect and attach representative evidence.
 - [x] 3.5 Obtain independent review from an agent uninvolved in implementation. Review coverage migration, behavior, security boundaries, documentation, build and CI. Fix findings, rerun affected checks and record the follow-up review.
-- [ ] 3.6 Verify strict OpenSpec, whitespace, pinned Gitleaks, clean scope and Web CI. Record any design amendments, remaining limitations and the pending repository operation in the implementation PR.
+- [x] 3.6 Verify strict OpenSpec, whitespace, pinned Gitleaks, clean scope and Web CI. Record any design amendments, remaining limitations and the pending repository operation in the implementation PR.
 
 ## 4. After implementation merge
 
-- [ ] 4.1 Verify the merged revision removed all publication paths. Check for older in-flight deployments and ensure none can republish the site.
-- [ ] 4.2 Disable GitHub Pages for this repository. Verify the authenticated disabled setting and absence of a configured site. Record the result on the PR, reporting any failure without marking the task complete.
+- [x] 4.1 Verify the merged revision removed all publication paths. Check for older in-flight deployments and ensure none can republish the site.
+- [x] 4.2 Disable GitHub Pages for this repository. Verify the authenticated disabled setting and absence of a configured site. Record the result on the PR, reporting any failure without marking the task complete.
 
 Request explicit archive approval after verification. At archive, retire
 the empty capability, verify the remaining canonical specs and mark the

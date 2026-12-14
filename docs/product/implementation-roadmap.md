@@ -95,7 +95,7 @@ alongside W06. Phase 4A requires both W06 and W08.
 #### Frontend review tooling
 
 - [x] W-P. `implement-web-ui-preview` — historical review site introduced between W05a and W05b.
-- [ ] `remove-web-ui-preview` — retire W-P and disable GitHub Pages after the W06 and W07b archives, before W07c.
+- [x] `remove-web-ui-preview` — retire W-P and disable GitHub Pages after the W06 and W07b archives, before W07c.
 
 Use [`pnpm dev:mock`](../../web/README.md#local-mock-api) for manual review.
 The Demo Report remains part of the application. Test changed screens
