@@ -251,3 +251,25 @@ func TestServiceReport(t *testing.T) {
 	b.call("DELETE", "session", nil, 204)
 	b.call("GET", path+"/report", nil, 401)
 }
+
+func TestAmbientHandle(t *testing.T) {
+	if os.Getenv("GP_FD_TEST") == "1" {
+		run, j, _ := nativeFixture(t, `test ! -e /dev/fd/9 || exit 23; exit 1`)
+		r, err := run(t.Context(), j, func(backend.Update) {})
+		if err != nil || r == nil || len(r.Baseline) != 1 || r.Baseline[0].ExitCode != 1 {
+			t.Fatal("host handle reached gate", err)
+		}
+		return
+	}
+	file, err := os.CreateTemp(t.TempDir(), "synthetic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestAmbientHandle$")
+	cmd.ExtraFiles = []*os.File{nil, nil, nil, nil, nil, nil, file}
+	cmd.Env = append(os.Environ(), "GP_FD_TEST=1")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatal(string(out), err)
+	}
+}

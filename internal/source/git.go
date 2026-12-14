@@ -125,7 +125,9 @@ func (g Git) capture(ctx context.Context, access Repository) (domain.Snapshot, e
 	defer cancel()
 	transport := g.transport
 	if transport == nil {
-		resolver := &net.Resolver{PreferGo: true}
+		// Honor platform DNS routing. publicDial validates every answer and
+		// pins the actual connection to an approved numeric address.
+		resolver := &net.Resolver{}
 		transport = &http.Transport{
 			DialContext:            publicDial(resolver.LookupNetIP, (&net.Dialer{}).DialContext),
 			DisableKeepAlives:      true,

@@ -63,6 +63,9 @@ func Child(ctx context.Context, mode string, lease *os.File, in io.Reader, out i
 // ParentContext cancels even on abrupt parent death. The caller retains
 // the lease until every child process has returned.
 func ParentContext() (context.Context, *os.File) {
+	if privateDescriptors() != nil {
+		return nil, nil
+	}
 	privateHandle(3)
 	privateHandle(4)
 	lease := os.NewFile(3, "lease")
@@ -77,6 +80,9 @@ type outcome struct {
 // Guard owns a tool group until shutdown, independently of the runner.
 func Guard() error {
 	ctx, lease := ParentContext()
+	if lease == nil {
+		return execution.ErrDenied
+	}
 	defer func() { _ = lease.Close() }()
 	privateHandle(5)
 	result := os.NewFile(5, "result")

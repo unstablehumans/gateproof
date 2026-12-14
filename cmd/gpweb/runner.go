@@ -66,6 +66,9 @@ func (p publisher) OnProgress(e engine.ProgressEvent) {
 func work() error {
 	signal.Ignore(syscall.SIGPIPE)
 	parent, lease := native.ParentContext()
+	if lease == nil {
+		return execution.ErrDenied
+	}
 	defer func() { _ = lease.Close() }()
 	var req request
 	if err := json.NewDecoder(io.LimitReader(os.Stdin, maxInput)).Decode(&req); err != nil {
