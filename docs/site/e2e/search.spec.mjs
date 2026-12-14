@@ -65,6 +65,43 @@ for (const { path, title, term, empty, unavailable } of locales) {
     await expect(page).toHaveURL(destination.href);
   });
 
+  test(`${title} recovers from a transient segment failure on the next query`, async ({ page }) => {
+    await page.route('**/pagefind/index/*.pf_index', route => route.fulfill({ status: 404 }), { times: 1 });
+    await page.goto(path);
+    const { input, status, hits } = await openSearch(page, title);
+    await input.fill('JSON');
+    await expect(status).toHaveText(unavailable);
+    await expect(input).toBeFocused();
+    await input.fill(term);
+    await expect(hits.first()).toBeVisible();
+  });
+
+  test(`${title} reports an HTML response instead of a segment`, async ({ page }) => {
+    await page.route('**/pagefind/index/*.pf_index', route =>
+      route.fulfill({ status: 200, contentType: 'text/html', body: '<p>File missing</p>' }));
+    await page.goto(path);
+    const { input, status, hits } = await openSearch(page, title);
+    await input.fill('JSON');
+    await expect(status).toHaveText(unavailable);
+    await expect(hits).toHaveCount(0);
+    await expect(input).toBeFocused();
+  });
+
+  test(`${title} never falls back to the other language when its index is missing`, async ({ page }) => {
+    await page.route('**/pagefind/pagefind-entry.json*', async route => {
+      const response = await route.fetch();
+      const entry = await response.json();
+      delete entry.languages[path === '/' ? 'en' : 'ru'];
+      await route.fulfill({ response, json: entry });
+    });
+    await page.goto(path);
+    const { input, status, hits } = await openSearch(page, title);
+    await input.fill('JSON');
+    await expect(status).toHaveText(unavailable);
+    await expect(hits).toHaveCount(0);
+    await expect(input).toBeFocused();
+  });
+
   for (const asset of ['pagefind-entry.json*', 'index/*.pf_index', 'segments.json']) {
     test(`${title} announces missing ${asset} and leaves navigation usable`, async ({ page }) => {
       await page.route(`**/pagefind/${asset}`, route =>

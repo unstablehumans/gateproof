@@ -1,24 +1,46 @@
-// Pagefind 1.6 can return no matches when an index segment fails to load.
-async function checkSegments(locale) {
-  const manifest = await fetch('/pagefind/segments.json');
-  if (!manifest.ok) throw new Error('Missing search manifest');
-  const files = (await manifest.json())[locale];
-  if (!Array.isArray(files) || !files.length) throw new Error('Missing search segments');
+// Pagefind 1.6 can silently skip missing segments or fall back to a different locale.
+async function checkIndex(locale) {
+  const [manifest, entry] = await Promise.all([
+    fetch('/pagefind/segments.json'),
+    fetch('/pagefind/pagefind-entry.json'),
+  ]);
+  if (!manifest.ok || !entry.ok || !(await entry.json()).languages[locale]) {
+    throw new Error('Missing locale index');
+  }
+  const files = Object.entries((await manifest.json())[locale] ?? {});
+  if (!files.length) throw new Error('Missing search segments');
 
-  await Promise.all(files.map(async file => {
-    if (!file.startsWith(`${locale}_`) || !/^\w+\.pf_index$/.test(file)) {
+  await Promise.all(files.map(async ([file, integrity]) => {
+    if (!file.startsWith(`${locale}_`) || !/^\w+\.pf_index$/.test(file) ||
+        !/^sha256-[A-Za-z0-9+/]{43}=$/.test(integrity)) {
       throw new Error('Invalid search segment');
     }
-    const response = await fetch(`/pagefind/index/${file}`, { cache: 'force-cache' });
-    if (!response.ok || !(await response.arrayBuffer()).byteLength) throw new Error('Missing search segment');
+    const response = await fetch(`/pagefind/index/${file}`, { cache: 'force-cache', integrity });
+    if (!response.ok) throw new Error('Missing search segment');
   }));
 }
 
+const checks = new Map();
+
 // A native ES module keeps the server Babel pass from rewriting import() to require().
 export async function findSections(query, locale) {
+  if (!checks.has(locale)) {
+    checks.set(locale, checkIndex(locale).catch(error => {
+      checks.delete(locale);
+      throw error;
+    }));
+  }
+  await checks.get(locale);
   const pagefind = await import(/* webpackIgnore: true */ '/pagefind/pagefind.js');
   const { results } = await pagefind.search(query);
-  if (!results.length) await checkSegments(locale);
   const articles = await Promise.all(results.map(result => result.data()));
-  return articles.flatMap(article => article.sub_results);
+  const sections = articles.flatMap(article => article.sub_results);
+  for (const section of sections) {
+    const target = new URL(section.url, location.href);
+    const language = target.pathname.startsWith('/ru/') ? 'ru' : 'en';
+    if (target.origin !== location.origin || language !== locale) {
+      throw new Error('Unexpected search destination');
+    }
+  }
+  return sections;
 }
