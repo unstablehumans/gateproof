@@ -17,6 +17,15 @@ async function openSearch(page, title) {
   return { trigger, dialog, input, status: dialog.getByRole('status'), hits: dialog.getByRole('link') };
 }
 
+async function expectLocalHits(page, hits, path) {
+  await expect(hits.first()).toBeVisible();
+  for (const link of await hits.all()) {
+    const target = new URL(await link.getAttribute('href'), page.url());
+    expect(target.origin).toBe(new URL(page.url()).origin);
+    expect(target.pathname.startsWith('/ru/')).toBe(path === '/ru/');
+  }
+}
+
 const marker = 'privatequerytoken';
 
 const test = base.extend({
@@ -42,18 +51,18 @@ for (const { path, title, term, empty, unavailable } of locales) {
     await page.setViewportSize({ width: 320, height: 640 });
     await page.goto(path);
     const { dialog, input, status, hits } = await openSearch(page, title);
-    const literal = `<b id="${marker}">${marker}</b>`;
+    const literal = `<${marker}>${marker}</${marker}>`;
     await input.fill(literal);
     await expect(status).toHaveText(empty);
     await expect(input).toHaveValue(literal);
     await expect(input).toBeFocused();
-    await expect(dialog.locator(`#${marker}`)).toHaveCount(0);
+    await expect(dialog.locator(marker)).toHaveCount(0);
     await expect(hits).toHaveCount(0);
     await input.fill(term);
     await expect(hits.first()).toBeVisible();
     await expect(input).toBeFocused();
     const destination = new URL(await hits.first().getAttribute('href'), page.url());
-    expect(destination.pathname).toBe(path);
+    await expectLocalHits(page, hits, path);
     expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     const { violations } = await new AxeBuilder({ page }).include('dialog[open]')
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
@@ -63,6 +72,20 @@ for (const { path, title, term, empty, unavailable } of locales) {
     await page.keyboard.press('Enter');
     await expect(dialog).not.toBeVisible();
     await expect(page).toHaveURL(destination.href);
+  });
+
+  test(`${title} opens the local quick start for QLT-001`, async ({ page }) => {
+    await page.goto(path);
+    const { input, dialog, hits } = await openSearch(page, title);
+    await input.fill('QLT-001');
+    await expectLocalHits(page, hits, path);
+    const guide = dialog.locator(`a[href^="${path}quick-start/"]`).first();
+    await expect(guide).toBeVisible();
+    const destination = new URL(await guide.getAttribute('href'), page.url());
+    await guide.press('Enter');
+    await expect(page).toHaveURL(destination.href);
+    await expect(dialog).not.toBeVisible();
+    await expect(page.locator('article')).toContainText('QLT-001');
   });
 
   test(`${title} recovers from a transient segment failure on the next query`, async ({ page }) => {
@@ -140,13 +163,12 @@ test('JSON finds only the active language before and after a locale change', asy
   for (const { path, title, empty } of locales) {
     if (path === '/ru/') await page.locator('a[hreflang="ru"]:visible').first().click();
     const { input, hits, dialog, trigger, status } = await openSearch(page, title);
-    await input.fill(title.split(' ')[0]); // Search controls must stay out of the article index.
+    // Navigation labels must stay out of the article index.
+    await input.fill(path === '/' ? '"Documentation"' : '"Документация"');
     await expect(status).toHaveText(empty);
     await input.fill('JSON');
-    await expect(hits.first()).toHaveAttribute('href', `${path}#report`);
-    for (const link of await hits.all()) {
-      expect(new URL(await link.getAttribute('href'), page.url()).pathname).toBe(path);
-    }
+    await expectLocalHits(page, hits, path);
+    await expect(dialog.locator(`a[href="${path}#report"]`)).toBeVisible();
     await dialog.getByRole('button').click();
     await expect(trigger).toBeFocused();
   }

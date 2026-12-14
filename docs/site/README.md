@@ -94,6 +94,27 @@ and recovery. Inspect any illustrations at reading size. Include the steps
 tried, observed results, Docs checks and relevant screenshots in the
 feature's implementation PR.
 
+## Verify the first assessment
+
+Run this additional check when reviewing the [quick start](docs/quick-start.md).
+Use a reviewed checkout on a trusted Linux or macOS host with Go 1.26 and
+no access to sensitive systems. The CLI runs Go commands natively.
+Build the binary outside the checkout, then pass its absolute path to
+the verifier. From `docs/site/`, run the following in one shell.
+
+```sh
+lab=$(mktemp -d) || exit 1
+go build -o "$lab/gateproof" ../../cmd/gateproof
+pnpm quick-start "$lab/gateproof"
+```
+
+The check uses a disposable module and the guide's vet configuration.
+It verifies both baselines, the change from `MISSED` to `BLOCKED`, the
+specific finding and an unsuccessful baseline. Inspect the actual output
+alongside the instructions in both languages. Remove the temporary binary
+and its directory after review. Docs CI checks the examples without
+launching an assessment.
+
 ## Search dependency upgrades
 
 Pagefind 1.6.0 can treat a failed index request as an empty result.

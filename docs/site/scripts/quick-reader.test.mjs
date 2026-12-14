@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { fromMarkdown } from 'mdast-util-from-markdown';
+import { toString } from 'mdast-util-to-string';
+
+const pages = [
+  { lang: 'en', root: 'docs', title: 'Quick start', trust: /trusted host/i, native: /natively/ },
+  { lang: 'ru', root: 'i18n/ru/docusaurus-plugin-content-docs/current',
+    title: 'Быстрый старт', trust: /доверенн\S* хост/i, native: /напрямую/ },
+];
+
+function readPage(file) {
+  const source = readFileSync(file, 'utf8').replace(/^---[\s\S]*?\n---\s*/, '');
+  return fromMarkdown(source).children;
+}
+
+for (const { lang, root, title, trust, native } of pages) {
+  test(`${lang}: the index leads to the quick start before the external README and back`, () => {
+    const index = readPage(root + '/index.md');
+    const link = index[1].children.find(node => node.url === './quick-start.md');
+    assert.ok(link, 'Missing quick start link after the introduction');
+    assert.ok(toString(link).startsWith(title));
+    assert.match(toString(index[2]), /README/);
+    const end = readPage(root + '/quick-start.md').at(-1);
+    assert.ok(end.children.some(node => node.url === './index.md' && toString(node).trim()));
+  });
+
+  test(`${lang}: prerequisites precede the commands and both runs use the same scan`, () => {
+    const nodes = readPage(root + '/quick-start.md');
+    const intro = toString(nodes.slice(0, nodes.findIndex(n => n.type === 'code'))).replace(/\s+/g, ' ');
+    for (const term of [trust, native, /macOS/, /Linux/, /Go 1\.26/, /main/]) assert.match(intro, term);
+    const blocks = nodes.filter(n => n.type === 'code');
+    assert.deepEqual(blocks.map(n => n.meta), [
+      'example=quick-build', 'example=quick-project', 'example=quick-vet',
+      'example=quick-validate', 'example=quick-scan', 'example=quick-miss',
+      'example=quick-scan', 'example=quick-block',
+    ]);
+    assert.match(blocks[4].value, /scan --profile custom --include-id QLT-001 --locale en/);
+    assert.equal(blocks[4].value, blocks[6].value);
+    assert.equal(blocks[5].value, 'QLT-001  MISSED');
+    assert.equal(blocks[7].value, 'QLT-001  BLOCKED');
+  });
+
+  test(`${lang}: readers can compare gate scope, match evidence and retry a failed baseline`, () => {
+    const nodes = readPage(root + '/quick-start.md');
+    const compare = nodes.findIndex(n => n.type === 'heading' && toString(n).endsWith('{#compare}'));
+    assert.ok(compare > 0);
+    assert.match(toString(nodes.slice(0, compare)), /Baseline.*exit 0/s);
+    const result = toString(nodes.slice(compare));
+    assert.match(result, /args: \[vet, \.\].*args: \[vet, \.\/\.\.\.\].*QLT-001  BLOCKED/s);
+    assert.match(result, /Evidence.*unreachable\.go:9.*unreachable code/s);
+    assert.match(toString(nodes), /BASELINE_FAILED.*go vet \..*scan/s);
+  });
+}
