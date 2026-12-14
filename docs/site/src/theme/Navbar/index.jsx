@@ -11,7 +11,7 @@ export default function Navbar() {
   const dark = colorMode === 'dark';
   const home = locale === 'ru' ? '/ru/' : '/';
   const other = locale === 'ru' ? 'en' : 'ru';
-  const route = pathname.endsWith("/404") ? home : pathname;
+  const route = pathname.endsWith('/404') ? home : pathname;
   const translated = locale === 'ru' ? route.slice(3) : '/ru' + route;
 
   return (

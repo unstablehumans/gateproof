@@ -1,5 +1,5 @@
 import React from 'react';
-import { useMessages } from "../../messages";
+import { useMessages } from '../../messages';
 
 function focusArticle(event) {
   const main = document.querySelector('main');

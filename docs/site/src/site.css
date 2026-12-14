@@ -120,7 +120,7 @@ main > .container { margin-block: 2.25rem; }
   .docs-nav { gap: .35rem; }
 }
 @media (max-width: 640px) {
-  .docs-home span, .docs-locale [lang] { display: none; }
+  .docs-home span, .docs-locale span[lang] { display: none; }
   .docs-locale b { display: inline; }
   .navbar { padding-inline: .7rem; }
   .docs-home { font-size: 1rem; gap: .4rem; }

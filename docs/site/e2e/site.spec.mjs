@@ -1,3 +1,4 @@
+import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
 for (const [lang, url] of [['en', '/'], ['ru', '/ru/']]) {
@@ -20,7 +21,6 @@ for (const [lang, url] of [['en', '/'], ['ru', '/ru/']]) {
   });
 }
 
-import { AxeBuilder } from '@axe-core/playwright';
 
 const labels = {
   en: { docs: 'Documentation', dark: 'Dark theme', outline: 'On this page', skip: 'Skip to main content' },
@@ -52,6 +52,9 @@ for (const [lang, words] of Object.entries(labels)) {
         await expect(root).toHaveAttribute('data-has-hydrated', 'true');
         await expect(root).toHaveAttribute('data-theme', theme);
         await expect(page.locator('nav [aria-current="page"]')).toBeVisible();
+        const language = page.locator('a[hreflang]');
+        const caption = width === 320 ? other.toUpperCase() : other === 'en' ? 'English' : 'Русский';
+        await expect(language.getByText(caption, { exact: true })).toBeVisible();
         await expect(page.locator('main h1')).toBeVisible();
         expect(await root.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(width);
         const path = info.outputPath(`${lang}-${theme}-${width}.png`);

@@ -65,12 +65,13 @@ for (const { path, title, term, empty, unavailable } of locales) {
     await expect(page).toHaveURL(destination.href);
   });
 
-  for (const asset of ['pagefind-entry.json*', 'index/*.pf_index']) {
+  for (const asset of ['pagefind-entry.json*', 'index/*.pf_index', 'segments.json']) {
     test(`${title} announces missing ${asset} and leaves navigation usable`, async ({ page }) => {
-      await page.route(`**/pagefind/${asset}`, route => route.abort());
+      await page.route(`**/pagefind/${asset}`, route =>
+        asset === 'pagefind-entry.json*' ? route.abort() : route.fulfill({ status: 404 }));
       await page.goto(path);
       const { trigger, dialog, input, status } = await openSearch(page, title);
-      await input.fill(term);
+      await input.fill(asset === 'segments.json' ? marker : term);
       await expect(status).toHaveText(unavailable);
       await expect(status).not.toHaveText(empty);
       await expect(input).toBeFocused();
