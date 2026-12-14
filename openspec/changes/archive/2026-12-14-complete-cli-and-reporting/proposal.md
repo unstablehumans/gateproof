@@ -36,16 +36,16 @@ None.
 
 ## Impact
 
-[Roadmap](../../../docs/product/implementation-roadmap.md) Phase 2, change
+[Roadmap](../../../../docs/product/implementation-roadmap.md) Phase 2, change
 07, `complete-cli-and-reporting`. Changes 01–06 are archived, most recently
 `complete-scenario-catalog` in #64. No Web dependency.
-[MVP v1.1](../../../docs/product/gateproof-mvp-requirements.md) §§2, 4–6,
+[MVP v1.1](../../../../docs/product/gateproof-mvp-requirements.md) §§2, 4–6,
 8–14, 17–18, 20–23, 25 and 27 govern this milestone.
 
 Phase 2 owns the engine, evaluation and shared report contract. Implementation
 will touch `cmd/gateproof`, application composition, configuration resolution,
 engine, evaluator, reporting, locale bundles, tests and minimal source-build
-and usage notes. Preserve the [architecture](../../../docs/developer/architecture.md),
+and usage notes. Preserve the [architecture](../../../../docs/developer/architecture.md),
 YAML v1, provider policies, catalog and adapter contracts.
 
 Phase 4A owns `api/`, the client and mock fixtures. Its provisional report
