@@ -55,6 +55,7 @@ func newValidateCommand(translator *i18n.Translator) *cobra.Command {
 				return exitError{2}
 			}
 			locale = i18n.ResolveLocale(locale, cfg.Locale)
+			setOutputLocale(cmd.OutOrStdout(), locale)
 			_, err = fmt.Fprintln(cmd.OutOrStdout(), translator.Message(locale, "cli.validate.success"))
 			return err
 		},

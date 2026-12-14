@@ -82,3 +82,21 @@ func TestValidateDiagnostics(t *testing.T) {
 	writeConfig(t, "boundary.yaml", header+"#"+strings.Repeat("x", (1<<20)-len(header)-1))
 	requireText(t, runCLI(t, 0, "validate", "--config", "boundary.yaml"), "Configuration is valid")
 }
+
+func TestValidateOutputErrorLocale(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeConfig(t, config.DefaultFile, "version: 1\nlocale: ru\n")
+	for _, test := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"validate"}, "Не удалось записать"},
+		{[]string{"validate", "--locale=en"}, "could not write"},
+	} {
+		var stderr strings.Builder
+		if code := execute(test.args, nil, failedWriter{}, &stderr); code != 4 {
+			t.Fatalf("%q exited %d, want 4", test.args, code)
+		}
+		requireText(t, stderr.String(), test.want)
+	}
+}

@@ -5,12 +5,17 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"github.com/unstablehumans/gateproof/internal/i18n"
 )
 
 func main() {
+	// Keep broken stdout/stderr pipes on the ordinary write-error path.
+	// A caught signal resets on exec, so native gates keep their own policy.
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 	os.Exit(execute(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
@@ -18,6 +23,14 @@ func main() {
 type checkedWriter struct {
 	writer io.Writer
 	err    error
+	locale string
+}
+
+// Commands learn the configured or saved locale only after parsing input.
+func setOutputLocale(w io.Writer, locale string) {
+	if out, ok := w.(*checkedWriter); ok {
+		out.locale = locale
+	}
 }
 
 func (w *checkedWriter) Write(data []byte) (int, error) {
@@ -45,12 +58,13 @@ func execute(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	cli.SetOut(out)
 	cli.SetErr(diag)
 	err = cli.Execute()
+	locale := i18n.ResolveLocale(cli.locale, out.locale)
 	var exit exitError
 	switch {
 	case diag.err != nil:
 		return 4
 	case out.err != nil:
-		_, _ = fmt.Fprintln(diag, translator.Message(cli.locale, "cli.error.output"))
+		_, _ = fmt.Fprintln(diag, translator.Message(locale, "cli.error.output"))
 		return 4
 	case cli.invalidHelpLocale:
 		return usageError(diag, translator, "")
@@ -61,7 +75,7 @@ func execute(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case !cli.started:
 		return usageError(diag, translator, usageLocale(args))
 	default:
-		_, _ = fmt.Fprintln(diag, translator.Message(cli.locale, "cli.error.host"))
+		_, _ = fmt.Fprintln(diag, translator.Message(locale, "cli.error.host"))
 		return 4
 	}
 }
