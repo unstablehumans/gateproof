@@ -198,7 +198,8 @@ func TestPreparationResolvesDependenciesOnceBeforeGates(t *testing.T) {
 					preparations++
 				}
 			}
-			if preparations != 1 || r.firstIndex("toolchain:") > r.firstIndex("prepare-dependencies:") || r.firstIndex("prepare-dependencies:") > r.firstIndex("gate:") {
+			toolchainAt, prepareAt, gateAt := r.firstIndex("toolchain:"), r.firstIndex("prepare-dependencies:"), r.firstIndex("gate:")
+			if preparations != 1 || toolchainAt < 0 || prepareAt < 0 || gateAt < 0 || toolchainAt > prepareAt || prepareAt > gateAt {
 				t.Fatalf("dependency preparation ran %d times; events: %v", preparations, r.events)
 			}
 		})

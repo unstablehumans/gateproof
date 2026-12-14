@@ -443,12 +443,12 @@ func TestScanFetchesToolchainAndModulesOnce(t *testing.T) {
 	}
 }
 
-// TestScanGatesReusePreparedDependencies pins the offline gate behavior end
-// to end: a repository with a non-vendored public dependency and a real
-// `go test` gate completes with a successful baseline and real verdicts, and
-// a second scan fetches nothing because dependencies are resolved once
-// before the gates and gates run against the persistent caller-resolved
-// caches. Scan durations are logged for the implementation record.
+// TestScanGatesReusePreparedDependencies pins the end-to-end gate behavior:
+// a repository with a non-vendored public dependency and real test and vet
+// gates (plus a lint gate when golangci-lint is installed) completes with a
+// successful baseline and real verdicts, and a second scan fetches nothing
+// because dependencies are resolved once before the gates. Scan durations
+// are logged for the implementation record.
 func TestScanGatesReusePreparedDependencies(t *testing.T) {
 	if os.Getenv("GATEPROOF_E2E_NETWORK") != "1" {
 		t.Skip("set GATEPROOF_E2E_NETWORK=1 for the network-dependent end-to-end scan")
@@ -464,14 +464,22 @@ func TestScanGatesReusePreparedDependencies(t *testing.T) {
 	t.Cleanup(func() { _ = execution.RemoveTree(moduleCache) })
 	t.Setenv("GOMODCACHE", moduleCache)
 	t.Setenv("GOCACHE", t.TempDir())
+	// The vet gate always participates; the lint gate joins only when the
+	// tool is installed, so the document lists the runnable gates.
+	gates := []string{
+		"  - {name: test, executable: go, args: ['test', '-json', './...'], adapter: go-test, timeout: 120s, findings: stdout, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}",
+		"  - {name: vet, executable: go, args: ['vet', './...'], adapter: text, timeout: 120s, findings: stderr, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}",
+	}
+	if _, err := exec.LookPath("golangci-lint"); err == nil {
+		gates = append(gates, "  - {name: lint, executable: golangci-lint, args: ['run'], adapter: text, timeout: 120s, findings: stdout, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}")
+	}
 	files := map[string]string{
 		"go.mod": "module gatefixture\n\ngo 1.26.0\n\nrequire golang.org/x/mod v0.43.0\n",
 		"go.sum": "golang.org/x/mod v0.43.0 h1:MFuq5J6s35W9D3IjkwyWc9vHh0nENOrt5K8Iof4ofmg=\n" +
 			"golang.org/x/mod v0.43.0/go.mod h1:4ec1JnuyBz5+FIVhg86UsA39YG8BpnrZdJYSNHmGzHY=\n",
-		"lib.go":      "package gatefixture\n\nimport \"golang.org/x/mod/modfile\"\n\nvar _ = modfile.Parse\n",
-		"lib_test.go": "package gatefixture\n\nimport (\n\t\"testing\"\n\n\t\"golang.org/x/mod/modfile\"\n)\n\nfunc TestParse(t *testing.T) {\n\tif _, err := modfile.Parse(\"go.mod\", []byte(\"module example.org/x\\n\"), nil); err != nil {\n\t\tt.Fatal(err)\n\t}\n}\n",
-		".gateproof.yaml": "version: 1\n" + originalSelection + "gates:\n" +
-			"  - {name: test, executable: go, args: ['test', '-json', './...'], adapter: go-test, timeout: 120s, findings: stdout, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}\n",
+		"lib.go":          "package gatefixture\n\nimport \"golang.org/x/mod/modfile\"\n\nvar _ = modfile.Parse\n",
+		"lib_test.go":     "package gatefixture\n\nimport (\n\t\"testing\"\n\n\t\"golang.org/x/mod/modfile\"\n)\n\nfunc TestParse(t *testing.T) {\n\tif _, err := modfile.Parse(\"go.mod\", []byte(\"module example.org/x\\n\"), nil); err != nil {\n\t\tt.Fatal(err)\n\t}\n}\n",
+		".gateproof.yaml": "version: 1\n" + originalSelection + "gates:\n" + strings.Join(gates, "\n") + "\n",
 	}
 	for name, content := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
@@ -499,8 +507,13 @@ func TestScanGatesReusePreparedDependencies(t *testing.T) {
 	if first.State != domain.StateCompleted {
 		t.Fatalf("first scan state = %v (err: %v), want COMPLETED", first.State, first.Err)
 	}
-	if len(first.Baseline) != 1 || !first.Baseline[0].Successful {
-		t.Fatalf("baseline gate did not succeed: %+v", first.Baseline)
+	if len(first.Baseline) != len(gates) {
+		t.Fatalf("baseline runs = %d, want one per declared gate (%d): %+v", len(first.Baseline), len(gates), first.Baseline)
+	}
+	for _, run := range first.Baseline {
+		if !run.Successful {
+			t.Fatalf("baseline gate %s did not succeed: %+v", run.Name, run)
+		}
 	}
 	if len(first.Scenarios) == 0 {
 		t.Fatal("the first scan produced no scenarios")
