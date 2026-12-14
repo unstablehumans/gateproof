@@ -64,22 +64,28 @@ warning go to stderr. JSON uses schema 2 with a 64 MiB limit. The viewer
 also reads schema 1. See [developer notes](docs/developer/architecture.md#scan-command)
 for selection rules, exit codes and report compatibility.
 
-## Trusted Web API
+## Trusted Web assessment
 
 Use a dedicated macOS or Linux host without sensitive access. Review every
 allowed source, tool and argument. Gates run with the host account's
 permissions. The loopback service trusts the local audience.
 
 ```sh
-go build -o /tmp/gpweb ./cmd/gpweb
-/tmp/gpweb < /path/to/private-policy.json
+(cd web && pnpm install --frozen-lockfile && pnpm build)
+go build -o ./gpweb ./cmd/gpweb
+./gpweb < /path/to/private-policy.json
 ```
 
-Replace the example URL and both tool paths with approved values.
+Follow [Web setup](web/README.md#setup) for the pinned Node and pnpm
+versions. Replace the example URL and tool paths with approved values.
+Set `assets` to the absolute path of this checkout's freshly built
+`web/dist`. Keep that directory under trusted control. Omit the field
+and skip the pnpm step for API-only use.
 
 ```json
 {
   "address": "127.0.0.1:8800",
+  "assets": "/absolute/path/to/gateproof/web/dist",
   "go": "/usr/local/go/bin/go",
   "repositories": [{"url": "https://git.example.test/team/sample.git"}],
   "commands": [{"program":"go","path":"/usr/local/go/bin/go","arguments":["vet","./..."]}],
@@ -88,6 +94,13 @@ Replace the example URL and both tool paths with approved values.
   "session_seconds": 1800
 }
 ```
+
+Open <http://127.0.0.1:8800/> in Chromium. Choose **Set up an assessment**,
+inspect an approved repository and reviewed commit, select a Go target
+and validate the configuration. For the example command use **Use my YAML**
+with [the vet example](web/live/vet.yaml). Review the selection and native
+execution warning before launching. Reloading the execution URL resumes
+the same job while its browser session is valid.
 
 For a pre-approved private repository supply `user` and `password` in
 its entry using a repository-scoped read-only service credential. Keep

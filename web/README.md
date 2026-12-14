@@ -502,3 +502,22 @@ agent who did not implement the change. Fix findings and recheck them.
 
 The Go workflow remains independent. Web dependencies, browser reports and
 generated assets stay out of version control.
+
+## Trusted live verification
+
+After setup, run `pnpm build` and return to the repository root.
+Use a dedicated trusted macOS or Linux environment with Git and Go on
+PATH. Review [the pinned public source](https://github.com/unstablehumans/gateproof/tree/62dbbb25e29088dfcce43f67ab3ce4f762f84b63)
+and [the gate](live/vet.yaml) before opting in to native execution.
+
+```sh
+GATEPROOF_TEST_LIVE=1 go test -race -tags integration -count=1 -timeout 10m -run '^TestLiveWeb$' ./cmd/gpweb
+```
+
+The test serves the production bundle, exercises the normal public HTTPS
+path and creates a disposable private Git repository on a local TLS
+upload-pack server with a synthetic reader. Only the integration build
+contains the fixture transport. The browser uses the actual API and
+supervised runner. Check `test-results/live` for screenshots of [desktop
+execution](docs/live-execution.png) and [mobile execution](docs/live-execution-mobile.png).
+The opt-in test is separate from standalone CI and the mock walkthrough.
