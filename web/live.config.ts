@@ -10,5 +10,13 @@ export default defineConfig({
   workers: 1,
   timeout: 210000,
   expect: { timeout: 20000 },
-  use: { browserName: "chromium", baseURL },
+  use: { baseURL },
+  projects: [
+    { name: "chromium", use: { browserName: "chromium" } },
+    {
+      name: "webkit",
+      testMatch: "**/github.spec.ts",
+      use: { browserName: "webkit" },
+    },
+  ],
 });

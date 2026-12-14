@@ -505,14 +505,35 @@ generated assets stay out of version control.
 
 ## Trusted live verification
 
-After setup, run `pnpm build` and return to the repository root.
+After setup, run `pnpm exec playwright install webkit` and `pnpm build`
+in `web/`, then return to the repository root.
 Use a dedicated trusted macOS or Linux environment with Git and Go on
-PATH. Review [the pinned public source](https://github.com/unstablehumans/gateproof/tree/62dbbb25e29088dfcce43f67ab3ce4f762f84b63)
+PATH. Review both pinned commits for the
+[clone URL](https://github.com/unstablehumans/gateproof/tree/62dbbb25e29088dfcce43f67ab3ce4f762f84b63)
+and [GitHub page URL](https://github.com/unstablehumans/gateproof/tree/cb2134ea0089dccdd88d163ea64542b0c284526b)
 and [the gate](live/vet.yaml) before opting in to native execution.
 
 ```sh
 GATEPROOF_TEST_LIVE=1 go test -race -tags integration -count=1 -timeout 10m -run '^TestLiveWeb$' ./cmd/gpweb
 ```
+
+Chromium and WebKit inspect the approved GitHub page without a ref,
+then verify session revocation. This only inspects the default branch.
+For the pinned page run, select the root Go module and validate the
+repository configuration with no scenario overrides. After policy denial,
+choose [**Load go vet example**](docs/policy-recovery.png). Review the
+replacement and validate again.
+The server still checks the command. Confirm native execution only for
+the reviewed revision. The test reloads the report and checks its JSON.
+
+В Chromium и WebKit проверка ссылки на разрешённый репозиторий GitHub
+без указания ветки только читает проект. Для запуска укажите проверенный
+коммит и выберите корневой модуль Go. Оставьте выбор сценариев из
+конфигурации и нажмите **Проверить конфигурацию**. Если политика сервера
+отклонит файл репозитория, нажмите
+[**Загрузить пример go vet**](docs/policy-recovery-mobile.png). Проверьте
+YAML и повторно нажмите **Проверить конфигурацию**. Пример заменяет
+настройки только для этого запуска. Сервер проверит команду ещё раз.
 
 The test serves the production bundle, exercises the normal public HTTPS
 path and creates a disposable private Git repository on a local TLS

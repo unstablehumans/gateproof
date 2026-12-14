@@ -136,8 +136,27 @@ func (s *Server) approve(defs []gates.Gate, job *Job) ([]string, *failure) {
 
 var sha = regexp.MustCompile("^[0-9a-f]{40}$")
 
+var githubPage = regexp.MustCompile(`^https://github\.com/([a-zA-Z0-9][a-zA-Z0-9-]{0,38})/([a-zA-Z0-9._-]{1,100})$`)
+
+func (s *Server) repositoryIndex(url string) int {
+	find := func(candidate string) int {
+		return slices.IndexFunc(s.o.Repositories, func(a source.Repository) bool { return a.URL == candidate })
+	}
+	if i := find(url); i >= 0 {
+		return i
+	}
+	// Match a literal page spelling only. Never fetch the submitted alias.
+	page := strings.TrimSuffix(url, "/")
+	parts := githubPage.FindStringSubmatch(page)
+	if parts == nil || strings.HasSuffix(parts[1], "-") || strings.Contains(parts[1], "--") ||
+		parts[2] == "." || parts[2] == ".." || strings.HasSuffix(strings.ToLower(parts[2]), ".git") {
+		return -1
+	}
+	return find(page + ".git")
+}
+
 func (s *Server) review(ctx context.Context, input setup, ref string, inspect bool, job *Job) (result object, fail *failure) {
-	i := slices.IndexFunc(s.o.Repositories, func(a source.Repository) bool { return a.URL == input.URL })
+	i := s.repositoryIndex(input.URL)
 	if i < 0 {
 		return nil, denied
 	}

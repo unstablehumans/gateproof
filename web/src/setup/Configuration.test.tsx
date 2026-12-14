@@ -653,12 +653,7 @@ test("switching to repository validation excludes the held draft from the wire",
   click(explicit);
   expect(text().value).toBe("version: sensitive-marker");
 });
-test("a profile override preserves the exact uploaded document and omits the ref and target", async () => {
-  const { replies, calls } = await open();
-  click(explicit);
-  const raw = "version: 1\r\nselection:\r\n  profile: extended\r\n";
-  upload(file(raw));
-  await screen.findByText("Document loaded.");
+async function selectStandard(replies: unknown[]) {
   const text = { en: "Sample", ru: "Пример" };
   await run("Load catalog", replies, {
     catalog_version: "v1",
@@ -680,6 +675,14 @@ test("a profile override preserves the exact uploaded document and omits the ref
   });
   expect(screen.queryByRole("radio", { name: "extended" })).toBeNull();
   fireEvent.click(radio(/^standard$/));
+}
+test("a profile override preserves the exact uploaded document and omits the ref and target", async () => {
+  const { replies, calls } = await open();
+  click(explicit);
+  const raw = "version: 1\r\nselection:\r\n  profile: extended\r\n";
+  upload(file(raw));
+  await screen.findByText("Document loaded.");
+  await selectStandard(replies);
   await run(validate, replies, review);
   expect(calls).toHaveLength(5);
   expect(await calls[4]?.json()).toEqual({
@@ -688,4 +691,56 @@ test("a profile override preserves the exact uploaded document and omits the ref
     config: { source: "explicit", yaml: raw },
     selection: { profile: "standard" },
   });
+});
+
+const vetExample = "Load go vet example";
+const rootGo = { id: "go:.", language: "go", path: "." };
+test("a scenario override prevents offering the two-scenario example", async () => {
+  const { replies } = await open(true, [rootGo]);
+  fireEvent.click(radio(/^go:/));
+  await selectStandard(replies);
+  await run(validate, replies, error(403, "POLICY_DENIED"));
+  expect(screen.getByText(/Server policy/)).toBeTruthy();
+  expect(screen.queryByText(vetExample)).toBeNull();
+  expect(radio(/^standard$/).checked).toBe(true);
+});
+test("explicit go vet example after policy denial preserves drafts and requires another review", async () => {
+  const { calls, replies } = await open(true, [rootGo]);
+  fireEvent.click(radio(/^go:/));
+  click(explicit);
+  edit("draft");
+  click(repository);
+  const denied = () => run(validate, replies, error(403, "POLICY_DENIED"));
+  await denied();
+  expect(calls).toHaveLength(4);
+  const confirm = vi
+    .spyOn(window, "confirm")
+    .mockReturnValueOnce(false)
+    .mockReturnValueOnce(true);
+  click(vetExample);
+  expect(button(repository).getAttribute("aria-pressed")).toBe("true");
+  click(explicit);
+  expect(text().value).toBe("draft");
+  click(repository);
+  await denied();
+  click(vetExample);
+  expect(confirm).toHaveBeenCalledTimes(2);
+  expect(document.activeElement).toBe(text());
+  expect(text().value).toContain("args: [vet, ./...]");
+  expect(text().value).toContain("QLT-001, QLT-002");
+  expect(calls).toHaveLength(5);
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  await denied();
+  expect(screen.queryByText(vetExample)).toBeNull();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(text().value).toContain("go");
+  expect(calls).toHaveLength(6);
+});
+test("policy denial never offers the root go vet example to other targets", async () => {
+  const { replies } = await open(true, [worker, { ...api, path: "." }]);
+  for (const name of [/^worker/, /^api/]) {
+    fireEvent.click(radio(name));
+    await run(validate, replies, error(403, "POLICY_DENIED"));
+    expect(screen.queryByText(vetExample)).toBeNull();
+  }
 });

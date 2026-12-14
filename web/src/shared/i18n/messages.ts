@@ -230,7 +230,7 @@ const en = {
   setupOpen: "Set up project",
   setupTitle: "Git repository",
   setupHint:
-    "Use a public or pre-approved private repository. The server manages read-only access. Leave credentials out of the URL.",
+    "Use a public or private repository approved by the server. For GitHub, you can paste the repository page URL. The server manages read-only access. Leave credentials out of the URL.",
   setupUrl: "Git URL",
   setupInvalid:
     "Enter an HTTPS Git URL without credentials, a query or a fragment.",
@@ -273,6 +273,9 @@ const en = {
   configAmbiguous:
     "Clear the target and validate again to find available targets.",
   configDenied: "Server policy does not allow this configuration.",
+  configVetHint:
+    "For this run only, you can replace the repository settings with an editable example. It tests whether go vet ./... detects unreachable code (QLT-001) and unused parameters (QLT-002). Validate the example before launching.",
+  configVetExample: "Load go vet example",
   configRejected: "Request rejected. Check the supplied data and its size.",
   configStale: "The setup is out of date. Inspect the project again.",
   configError: "Could not validate the configuration. Try again.",
@@ -545,7 +548,7 @@ const ru: typeof en = {
   setupOpen: "Настроить проект",
   setupTitle: "Git-репозиторий",
   setupHint:
-    "Укажите публичный или заранее разрешённый приватный репозиторий. Сервер обеспечивает доступ только для чтения. Не указывайте учётные данные в URL.",
+    "Укажите разрешённый на сервере публичный или приватный репозиторий. Для GitHub можно вставить ссылку на страницу репозитория. Сервер использует доступ только для чтения. Не указывайте учётные данные в URL.",
   setupUrl: "URL Git-репозитория",
   setupInvalid:
     "Введите HTTPS-адрес Git без учётных данных, параметров и фрагмента.",
@@ -587,6 +590,9 @@ const ru: typeof en = {
   configAmbiguous:
     "Снимите выбор и повторите проверку, чтобы найти доступные объекты оценки.",
   configDenied: "Серверная политика запрещает эту конфигурацию.",
+  configVetHint:
+    "Для этого запуска можно заменить настройки репозитория редактируемым примером. Он проверяет, обнаружит ли go vet ./... недостижимый код (QLT-001) и неиспользуемый параметр (QLT-002). Перед запуском проверьте конфигурацию ещё раз.",
+  configVetExample: "Загрузить пример go vet",
   configRejected: "Запрос отклонён. Проверьте данные и их размер.",
   configStale: "Данные устарели. Проверьте проект ещё раз.",
   configError: "Не удалось проверить конфигурацию. Повторите попытку.",

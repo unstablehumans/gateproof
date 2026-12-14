@@ -261,3 +261,54 @@ test("discovery after 422 requires an explicit choice and editing the file resto
   await button(page, explicit).click();
   await expect(yaml(page)).toHaveValue("");
 });
+
+test("policy recovery is explicit, accessible and editable before review", async ({
+  page,
+}, info) => {
+  const inspectURL = "http://127.0.0.1:4174/api/v1/projects/inspect";
+  const inspection = {
+    revision: "a".repeat(40),
+    has_repository_config: true,
+    targets: [{ id: "go:.", language: "go", path: "." }],
+  };
+  expect(matches("Inspection", inspection)).toBe(true);
+  await page.route(inspectURL, (r) => r.fulfill({ json: inspection }));
+  let reviews = 0;
+  await page.route(checkURL, (r) => {
+    reviews++;
+    return r.fulfill({ status: 403, json: { code: "POLICY_DENIED" } });
+  });
+  await open(page);
+  await page.getByRole("radio", { name: /^go:/ }).press("Space");
+  await button(page, validate).press("Enter");
+  const load = button(page, /Load go vet example|Загрузить пример go vet/);
+  await expect(load).toBeVisible();
+  for (const locale of ["en", "ru"]) {
+    if (locale === "ru") await button(page, /Russian/).press("Enter");
+    for (const theme of ["light", "dark"]) {
+      await button(page, /Dark theme|Тёмная тема/).press("Enter");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await expect(page.locator("html")).toHaveAttribute("lang", locale);
+      for (const width of [320, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        await load.focus();
+        await expect(load).toBeFocused();
+        await checkLayout(page);
+        await checkContrast(page);
+        await page.screenshot({
+          path: info.outputPath(`recovery-${locale}-${theme}-${width}.png`),
+          fullPage: true,
+        });
+      }
+    }
+  }
+  await load.press("Enter");
+  await expect(yaml(page)).toBeFocused();
+  await expect(yaml(page)).toHaveValue(readFileSync("live/vet.yaml", "utf8"));
+  expect(reviews).toBe(1);
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await button(page, validate).press("Enter");
+  await expect(page.getByText(/Серверная политика/)).toBeVisible();
+  await expect(load).toHaveCount(0);
+  expect(reviews).toBe(2);
+});

@@ -17,6 +17,7 @@ import (
 	"maps"
 	"mime"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"slices"
 	"strings"
@@ -138,6 +139,14 @@ var (
 
 const cookieName = "gateproof_session"
 
+// ServeHTTP has already matched Host against the configured HTTP origin.
+// Only the dedicated numeric loopback listener may omit Secure.
+func loopbackAuthority(host string) bool {
+	addr, err := netip.ParseAddrPort(host)
+	return err == nil && addr.Addr().String() == "127.0.0.1" &&
+		addr.Port() != 0 && addr.String() == host
+}
+
 func (s *Server) access(w http.ResponseWriter, r *http.Request, route string) *session {
 	cookies := r.CookiesNamed(cookieName)
 	key := ""
@@ -182,6 +191,9 @@ func (s *Server) access(w http.ResponseWriter, r *http.Request, route string) *s
 	}
 	if status != 200 {
 		c := &http.Cookie{Name: cookieName, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, Value: key}
+		if r.TLS == nil {
+			c.Secure = !loopbackAuthority(r.Host)
+		}
 		if status == 204 {
 			c.Value = ""
 			c.MaxAge = -1
