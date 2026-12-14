@@ -37,11 +37,14 @@ type Options struct {
 	Origin, Root     string
 	TTL              time.Duration
 	Workers, Pending int
-	Repositories     []source.Repository
-	Commands         []Command
-	Ports            engine.Ports
-	Capture          func(context.Context, source.Repository, string) (domain.Snapshot, error)
-	Run              Runner
+	// ScenarioConcurrency is the operator's per-assessment limit on
+	// scenarios executing at once; zero runs scenarios sequentially.
+	ScenarioConcurrency int
+	Repositories        []source.Repository
+	Commands            []Command
+	Ports               engine.Ports
+	Capture             func(context.Context, source.Repository, string) (domain.Snapshot, error)
+	Run                 Runner
 }
 type object = map[string]any
 type Server struct {
@@ -292,7 +295,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch route {
 	case "GET /api/v1/capabilities":
-		respond(w, 200, object{"languages": s.o.Ports.Languages.Supported(), "adapters": s.o.Ports.Adapters.Names(), "limits": limits(config.Limits{}.RepositoryCeilings())})
+		respond(w, 200, object{"languages": s.o.Ports.Languages.Supported(), "adapters": s.o.Ports.Adapters.Names(), "limits": limits(config.Limits{}.RepositoryCeilings(), s.o.ScenarioConcurrency)})
 	case "GET /api/v1/config/template":
 		respond(w, 200, object{"yaml": config.Template()})
 	case "GET /api/v1/scenarios":

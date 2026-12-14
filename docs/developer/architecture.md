@@ -22,7 +22,7 @@ Implementation roadmap: `docs/product/implementation-roadmap.md`.
 | `internal/bootstrap` | Pins external development tools installed outside `go.mod` (gitleaks) via `go generate`. |
 | `internal/domain` | Shared kernel: language identifiers, assessment states, severities, categories, versions. Deliberately tiny; scenario types live in catalog, gate types in gates, verdicts in evaluator. |
 | `internal/catalog` | Scenario data model with load-time validation, the embedded catalog loader and deterministic queries. |
-| `internal/engine` | Assessment lifecycle: the state machine with an explicit transition table, the orchestration skeleton over ports, and typed progress events. Performs no process execution and no filesystem access beyond workspace helpers. |
+| `internal/engine` | Assessment lifecycle: the state machine with an explicit transition table, the orchestration skeleton over ports, bounded parallel scenario scheduling and typed progress events. Performs no process execution and no filesystem access beyond workspace helpers. |
 | `internal/evaluator` | Evidence-based judgment as pure logic: evidence matching with baseline subtraction, verdict determination, metrics. |
 | `internal/execution` | Language-neutral command requests, outcomes and failure categories. |
 | `internal/execution/native` | Trusted host execution and process supervision. |
@@ -249,8 +249,11 @@ the project cannot widen its own selection.
 public HTTPS Git URL. Git requires explicit `--trust-remote` and accepts
 `--ref`. Both inputs share one bounded capture, an optional `--config`
 validated before acquisition, optional `--target`, caller `--timeout`
-ceiling and explicit `--locale` and `--format` overrides. The captured
-root supplies the default configuration. The application resolves only
+ceiling and explicit `--locale` and `--format` overrides. `--parallel N`
+bounds how many scenarios execute at once: an integer from 1 through 32,
+defaulting to sequential execution. The limit is a trusted caller
+decision; invalid values are usage errors rejected before capture. The
+captured root supplies the default configuration. The application resolves only
 the bound gates, ahead of the first native probe. The localized warning
 and progress use stderr. Assessment results go to stdout.
 
@@ -373,12 +376,23 @@ is left untouched. Constructing the application and requesting its version
 do not launch tools.
 
 Gate-local failures leave subsequent gates eligible. An unsuccessful
-baseline prevents mutations. On cancellation or assessment expiry the
-engine stops scheduling, records the interrupted run and retains earlier
-results. It attempts all releases, retries owned allocations and publishes
-one terminal state. Cleanup failure yields FAILED unless CANCELLED or
-TIMEOUT takes precedence. The secondary cleanup error remains observable
-through `errors.Is`.
+baseline prevents mutations. Selected scenarios execute under bounded
+parallelism: a dispatcher offers scenarios to at most the configured
+number of workers in selection order, each scenario keeps its own
+isolated workspace with sequential gates, and runs are recorded in
+selection order regardless of completion order. The concurrency limit
+comes from the trusted caller and defaults to sequential execution.
+Progress emission stays serialized, so subscribers see one event at a
+time while scenario start and completion events interleave under
+parallelism. On cancellation or assessment expiry the engine stops
+scheduling new scenarios and interrupts active commands, so every
+interrupted in-flight scenario records its own CANCELLED or TIMEOUT
+verdict while earlier results are retained. A scenario cleanup failure
+halts scheduling while in-flight scenarios finish and keep their
+results. The engine attempts all releases, retries owned allocations and
+publishes one terminal state. Cleanup failure yields FAILED unless
+CANCELLED or TIMEOUT takes precedence. The secondary cleanup error
+remains observable through `errors.Is`.
 
 Run `go test -race -tags integration ./...` on Linux or macOS with the Go
 toolchain on PATH. The native fixtures use a test catalog, recording
@@ -513,8 +527,13 @@ IDs bind the owner, inputs and effective setup. Admission and replay share
 one lock. Time in acquisition and the queue consumes the run budget.
 Up to four captures may run concurrently. Defaults are one runner, two
 pending jobs, 64 sessions, 32 unused reviews and 16 jobs per session.
+The policy also sets `scenario_workers`, the per-assessment scenario
+concurrency: an integer from 1 through 8, defaulting to 1. Capabilities
+and review responses expose the effective value as `scenario_concurrency`.
 Expiry defaults to 1800 seconds, with a one-day ceiling. Active operations
 observe cancellation immediately. A one-second sweep releases idle data.
+Job status reports the ordered set of in-flight scenario IDs as
+`active_scenarios`.
 
 A fresh runner invokes the shared engine. A trusted supervisor owns each
 native command group until shutdown. Parent loss closes a control pipe.

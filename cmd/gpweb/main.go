@@ -56,6 +56,7 @@ type policy struct {
 	Commands            []backend.Command
 	Workers, Pending    int
 	SessionSeconds      int `json:"session_seconds"`
+	ScenarioWorkers     int `json:"scenario_workers"`
 }
 
 func executable(name string) bool {
@@ -66,12 +67,12 @@ func executable(name string) bool {
 	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0
 }
 func readPolicy(input io.Reader) (policy, error) {
-	p := policy{SessionSeconds: 1800, Workers: 1, Pending: 2}
+	p := policy{SessionSeconds: 1800, Workers: 1, Pending: 2, ScenarioWorkers: 1}
 	if !backend.Decode(input, &p) {
 		return policy{}, source.ErrUnsafe
 	}
 	addr, err := netip.ParseAddrPort(p.Address)
-	if err != nil || addr.Addr().String() != "127.0.0.1" || addr.Port() == 0 || addr.String() != p.Address || !executable(p.Go) || p.SessionSeconds < 1 || p.SessionSeconds > 86400 || p.Workers < 1 || p.Workers > 8 || p.Pending < 0 || p.Pending > 16 || len(p.Repositories) == 0 || len(p.Commands) == 0 {
+	if err != nil || addr.Addr().String() != "127.0.0.1" || addr.Port() == 0 || addr.String() != p.Address || !executable(p.Go) || p.SessionSeconds < 1 || p.SessionSeconds > 86400 || p.Workers < 1 || p.Workers > 8 || p.Pending < 0 || p.Pending > 16 || p.ScenarioWorkers < 1 || p.ScenarioWorkers > 8 || len(p.Repositories) == 0 || len(p.Commands) == 0 {
 		return policy{}, source.ErrUnsafe
 	}
 	seen := map[string]bool{}
@@ -166,7 +167,7 @@ func service(p policy, root string, acquire func(context.Context, source.Reposit
 	if err != nil {
 		return nil, nil, err
 	}
-	api := backend.New(backend.Options{Origin: "http://" + p.Address, Root: root, TTL: time.Duration(p.SessionSeconds) * time.Second, Workers: p.Workers, Pending: p.Pending, Repositories: p.Repositories, Commands: p.Commands, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Capture: acquire, Run: runner(root, p.Go)})
+	api := backend.New(backend.Options{Origin: "http://" + p.Address, Root: root, TTL: time.Duration(p.SessionSeconds) * time.Second, Workers: p.Workers, Pending: p.Pending, ScenarioConcurrency: p.ScenarioWorkers, Repositories: p.Repositories, Commands: p.Commands, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Capture: acquire, Run: runner(root, p.Go)})
 	handler, err := application(p, api)
 	if err != nil {
 		api.Close()

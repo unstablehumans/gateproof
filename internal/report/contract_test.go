@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/unstablehumans/gateproof/internal/catalog"
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/engine"
 	"github.com/unstablehumans/gateproof/internal/evaluator"
@@ -108,5 +110,47 @@ func TestInterruptionCausesSurviveProjection(t *testing.T) {
 	r := report.Build(result, "id", time.Second)
 	if r.Err != "cancelled" || !r.CleanupFailed || !r.Baseline[0].TimedOut || r.Baseline[0].Termination != "timeout" {
 		t.Fatalf("lost interruption or cleanup cause: %v %v %v", r.Err, r.CleanupFailed, r.Baseline)
+	}
+}
+
+// TestInventoryVerdictsKeyedByScenarioID asserts that each inventory
+// entry carries the verdict of its own scenario when started runs are not
+// a prefix of the selection, as happens when parallel scheduling is
+// interrupted: unstarted scenarios must stay unstarted.
+func TestInventoryVerdictsKeyedByScenarioID(t *testing.T) {
+	result := testResult()
+	base := result.Scenarios[0].Scenario
+	result.Inventory = nil
+	for _, sc := range []catalog.Scenario{
+		{ID: "CRYPTO-001", Version: base.Version, Category: domain.CategoryCrypto, Severity: domain.SeverityHigh},
+		{ID: "TLS-001", Version: base.Version, Category: domain.CategoryTLS, Severity: domain.SeverityHigh},
+		{ID: "CRYPTO-002", Version: base.Version, Category: domain.CategoryCrypto, Severity: domain.SeverityHigh},
+	} {
+		result.Inventory = append(result.Inventory, engine.Selected{
+			Scenario: sc,
+			Decision: &language.Applicability{Applicable: true},
+		})
+	}
+	first := result.Scenarios[0]
+	first.Scenario = result.Inventory[0].Scenario
+	first.Verdict = evaluator.VerdictDetected
+	third := first
+	third.Scenario = result.Inventory[2].Scenario
+	third.Verdict = evaluator.VerdictMissed
+	// TLS-001 was never scheduled: the interrupted assessment leaves a
+	// hole between the two recorded runs.
+	result.Scenarios = []engine.ScenarioRun{first, third}
+	result.State = domain.StateCancelled
+
+	r := report.Build(result, "id", time.Second)
+
+	if got, want := r.HighCritical.IDs, []string{"CRYPTO-001", "CRYPTO-002"}; !slices.Equal(got, want) {
+		t.Errorf("high/critical escapes = %v, want %v (unstarted TLS-001 must stay unstarted)", got, want)
+	}
+	if r.Metrics.Unstarted != 1 || r.Metrics.Detected != 1 || r.Metrics.Missed != 1 {
+		t.Errorf("metrics = %+v, want one detected, one missed and one unstarted", r.Metrics)
+	}
+	if len(r.Scenarios) != 2 || r.Scenarios[0].ID != "CRYPTO-001" || r.Scenarios[1].ID != "CRYPTO-002" {
+		t.Errorf("scenario rows = %+v, want CRYPTO-001 and CRYPTO-002 in selection order", r.Scenarios)
 	}
 }

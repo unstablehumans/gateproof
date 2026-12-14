@@ -230,7 +230,8 @@
       ],
       "limits": {
         "timeout_ns": 900000000000,
-        "output_bytes": 1048576
+        "output_bytes": 1048576,
+        "scenario_concurrency": 4
       },
       "catalog_version": "sample-1",
       "target_id": "api",
@@ -275,7 +276,8 @@
       "gate_names": [],
       "limits": {
         "timeout_ns": 900000000000,
-        "output_bytes": 1048576
+        "output_bytes": 1048576,
+        "scenario_concurrency": 4
       },
       "catalog_version": "sample-1"
     }

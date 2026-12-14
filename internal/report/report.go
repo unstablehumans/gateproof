@@ -209,13 +209,22 @@ func Build(result engine.Result, assessmentID string, duration time.Duration) Re
 		r.Err = "timeout"
 	}
 	entries := make([]evaluator.Entry, 0, len(result.Inventory))
+	// Runs are keyed by scenario ID: parallel scheduling may leave holes,
+	// so recorded runs are not necessarily a prefix of the selection.
+	runByID := make(map[string]engine.ScenarioRun, len(result.Scenarios))
+	for _, run := range result.Scenarios {
+		runByID[run.Scenario.ID] = run
+	}
+	rowByID := make(map[string]Scenario, len(r.Scenarios))
+	for _, row := range r.Scenarios {
+		rowByID[row.ID] = row
+	}
 	add := func(sc catalog.Scenario, status, reason string) {
 		r.Selection.Inventory = append(r.Selection.Inventory, Item{sc.ID, sc.Version, sc.Category, sc.Severity, status, reason})
 		entry := evaluator.Entry{ID: sc.ID, Category: sc.Category, Severity: sc.Severity, Applicability: status}
-		// Sequential scheduling guarantees recorded runs are a prefix.
-		if i := len(entries); i < len(result.Scenarios) {
-			entry.Verdict = result.Scenarios[i].Verdict
-			entry.Partial = r.Scenarios[i].Incomplete && (entry.Verdict == evaluator.VerdictBlocked || entry.Verdict == evaluator.VerdictDetected || entry.Verdict == evaluator.VerdictMissed)
+		if run, ok := runByID[sc.ID]; ok {
+			entry.Verdict = run.Verdict
+			entry.Partial = rowByID[sc.ID].Incomplete && (entry.Verdict == evaluator.VerdictBlocked || entry.Verdict == evaluator.VerdictDetected || entry.Verdict == evaluator.VerdictMissed)
 		}
 		entries = append(entries, entry)
 	}

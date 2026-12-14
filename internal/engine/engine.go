@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/unstablehumans/gateproof/internal/catalog"
@@ -74,15 +75,20 @@ type Ports struct {
 	Authorize func([]gates.Gate) error
 	// ConfigureExecution applies the resolved locale and limits before any tool probe.
 	ConfigureExecution func(locale string, timeout time.Duration, outputBytes int64)
-	Languages          *language.Registry
-	Catalog            *catalog.Catalog
-	Adapters           *gates.Registry
-	Source             SourceProvider
-	Workspaces         WorkspaceManager
-	Gates              GateRunner
-	Detector           Detector
-	Applicability      ApplicabilityEvaluator
-	Mutator            Mutator
+	// ScenarioConcurrency is the maximum number of scenarios the engine
+	// executes at once. It is a trusted host input; the captured project
+	// cannot set it. Values below one run scenarios sequentially, which
+	// is also the zero value's behavior.
+	ScenarioConcurrency int
+	Languages           *language.Registry
+	Catalog             *catalog.Catalog
+	Adapters            *gates.Registry
+	Source              SourceProvider
+	Workspaces          WorkspaceManager
+	Gates               GateRunner
+	Detector            Detector
+	Applicability       ApplicabilityEvaluator
+	Mutator             Mutator
 	// Progress receives typed progress events. The zero value discards
 	// events.
 	Progress Publisher
@@ -145,6 +151,20 @@ type Result struct {
 	Err error
 }
 
+// progressEmitter serializes delivery of progress events so subscribers
+// are never invoked concurrently while scenarios run in parallel.
+// Subscribers keep their single-stream, non-blocking contract.
+type progressEmitter struct {
+	mu       sync.Mutex
+	delegate Publisher
+}
+
+func (e *progressEmitter) Emit(event ProgressEvent) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.delegate.Emit(event)
+}
+
 // Run orchestrates the assessment: prepare the source and workspace,
 // detect and select the target, run every configured gate on the
 // unmodified baseline, then run each scenario on its own isolated
@@ -155,6 +175,7 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 	started := time.Now()
 	result := Result{}
 	machine := NewStateMachine()
+	progress := &progressEmitter{delegate: ports.Progress}
 
 	var baselineWorkspace *language.Workspace
 	// Publish the terminal transition only after all resource owners have
@@ -191,7 +212,7 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 		case err != nil:
 			state = domain.StateFailed
 		}
-		if transitionErr := transitionTo(machine, ports, state); transitionErr != nil {
+		if transitionErr := transitionTo(machine, progress, state); transitionErr != nil {
 			err = errors.Join(err, transitionErr)
 		}
 		result.State = machine.State()
@@ -200,7 +221,7 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 	}
 	fail := func(err error) Result { return finish(domain.StateFailed, err) }
 
-	if err := transitionTo(machine, ports, domain.StatePreparing); err != nil {
+	if err := transitionTo(machine, progress, domain.StatePreparing); err != nil {
 		return fail(err)
 	}
 	if ctx.Err() != nil {
@@ -264,14 +285,14 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 	// as runtime metadata so package-relative tool locations resolve.
 	assessment.Gates = withModuleMetadata(assessment.Gates, target)
 
-	if err := transitionTo(machine, ports, domain.StateBaseline); err != nil {
+	if err := transitionTo(machine, progress, domain.StateBaseline); err != nil {
 		return fail(err)
 	}
 	if ctx.Err() != nil {
 		return fail(ctx.Err())
 	}
 
-	result.Baseline, err = runGates(ctx, ports, assessment.Gates, baselineWorkspace, nil, "")
+	result.Baseline, err = runGates(ctx, ports, progress, assessment.Gates, baselineWorkspace, nil, "")
 	if err != nil {
 		return fail(err)
 	}
@@ -285,49 +306,146 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 		return finish(domain.StateBaselineFailed, nil)
 	}
 
-	if err := transitionTo(machine, ports, domain.StateRunning); err != nil {
+	if err := transitionTo(machine, progress, domain.StateRunning); err != nil {
 		return fail(err)
 	}
 	baselineByGate := gateRunIndex(result.Baseline)
-	for i, scenario := range assessment.Scenarios {
-		if ctx.Err() != nil {
-			return fail(ctx.Err())
-		}
-
-		ports.Progress.Emit(ProgressEvent{
-			Kind:       ProgressScenarioStarted,
-			ScenarioID: scenario.ID,
-		})
-		run := runScenario(ctx, ports, assessment, result.Inventory[i], target, snapshot.CopyFiles(), baselineByGate)
-		// Cancellation or deadline during the scenario's gates interrupts
-		// the scenario: its verdict becomes CANCELLED or TIMEOUT and the
-		// partial results are preserved.
-		if cause := contextCause(ctx); cause != nil {
-			run.Verdict = contextVerdict(cause)
-		}
-		result.Scenarios = append(result.Scenarios, run)
-		ports.Progress.Emit(ProgressEvent{
-			Kind:       ProgressScenarioCompleted,
-			ScenarioID: scenario.ID,
-			Verdict:    run.Verdict,
-		})
-		if errors.Is(run.Err, execution.ErrCleanup) || ctx.Err() != nil {
-			return fail(run.Err)
-		}
+	runs, fatal := scheduleScenarios(ctx, ports, progress, assessment, result.Inventory, target, snapshot, baselineByGate)
+	result.Scenarios = runs
+	if fatal != nil {
+		return fail(fatal)
 	}
 
-	if err := transitionTo(machine, ports, domain.StateFinalizing); err != nil {
+	if err := transitionTo(machine, progress, domain.StateFinalizing); err != nil {
 		return fail(err)
 	}
 	return finish(domain.StateCompleted, nil)
 }
 
+// scheduleScenarios executes the selected scenarios on bounded parallel
+// workers. Scenarios are offered in selection order; runs are recorded in
+// selection order regardless of completion order. Scenarios that were
+// never started produce no run. A scenario cleanup failure halts
+// scheduling of new work while in-flight scenarios finish and keep their
+// results; cancellation and the assessment deadline stop scheduling and
+// interrupt active commands, so each interrupted scenario keeps its own
+// CANCELLED or TIMEOUT verdict.
+func scheduleScenarios(
+	ctx context.Context,
+	ports Ports,
+	progress *progressEmitter,
+	assessment Assessment,
+	inventory []Selected,
+	target language.Target,
+	snapshot domain.Snapshot,
+	baselineByGate map[string]evaluator.GateRun,
+) ([]ScenarioRun, error) {
+	limit := ports.ScenarioConcurrency
+	if limit < 1 {
+		limit = 1
+	}
+	if limit > len(inventory) {
+		limit = len(inventory)
+	}
+	if limit == 0 {
+		return nil, nil
+	}
+
+	runs := make([]ScenarioRun, len(inventory))
+	started := make([]bool, len(inventory))
+	var mu sync.Mutex
+	var fatal error
+	// haltCtx dies on assessment interruption or a scenario cleanup
+	// failure; in-flight scenarios keep running on the parent context and
+	// finish with their own results.
+	haltCtx, halt := context.WithCancel(ctx)
+	defer halt()
+	stopScheduling := func(err error) {
+		halt()
+		mu.Lock()
+		fatal = errors.Join(fatal, err)
+		mu.Unlock()
+	}
+
+	indices := make(chan int)
+	go func() {
+		defer close(indices)
+		for i := range inventory {
+			select {
+			case indices <- i:
+			case <-haltCtx.Done():
+				return
+			}
+		}
+	}()
+
+	var wg sync.WaitGroup
+	for range limit {
+		wg.Go(func() {
+			for i := range indices {
+				// A scenario received while scheduling is being halted is
+				// never started: no start event, no run.
+				if haltCtx.Err() != nil {
+					return
+				}
+				scenario := inventory[i].Scenario
+				progress.Emit(ProgressEvent{
+					Kind:       ProgressScenarioStarted,
+					ScenarioID: scenario.ID,
+				})
+				run := runScenario(ctx, ports, progress, assessment, inventory[i], target, snapshot.CopyFiles(), baselineByGate)
+				// Cancellation or deadline during the scenario's gates
+				// interrupts the scenario: its verdict becomes CANCELLED or
+				// TIMEOUT and the partial results are preserved.
+				if cause := contextCause(ctx); cause != nil {
+					run.Verdict = contextVerdict(cause)
+				}
+				mu.Lock()
+				runs[i] = run
+				started[i] = true
+				mu.Unlock()
+				progress.Emit(ProgressEvent{
+					Kind:       ProgressScenarioCompleted,
+					ScenarioID: scenario.ID,
+					Verdict:    run.Verdict,
+				})
+				if errors.Is(run.Err, execution.ErrCleanup) {
+					stopScheduling(run.Err)
+				}
+			}
+		})
+	}
+	wg.Wait()
+
+	mu.Lock()
+	err := fatal
+	mu.Unlock()
+	if err != nil {
+		return recordStarted(runs, started), err
+	}
+	if ctx.Err() != nil {
+		return recordStarted(runs, started), ctx.Err()
+	}
+	return recordStarted(runs, started), nil
+}
+
+// recordStarted returns the runs of started scenarios in selection order.
+func recordStarted(runs []ScenarioRun, started []bool) []ScenarioRun {
+	recorded := make([]ScenarioRun, 0, len(runs))
+	for i, run := range runs {
+		if started[i] {
+			recorded = append(recorded, run)
+		}
+	}
+	return recorded
+}
+
 // transitionTo moves the state machine and emits a state-change event.
-func transitionTo(machine *StateMachine, ports Ports, next domain.AssessmentState) error {
+func transitionTo(machine *StateMachine, progress *progressEmitter, next domain.AssessmentState) error {
 	if err := machine.TransitionTo(next); err != nil {
 		return err
 	}
-	ports.Progress.Emit(ProgressEvent{Kind: ProgressStateChanged, State: next})
+	progress.Emit(ProgressEvent{Kind: ProgressStateChanged, State: next})
 	return nil
 }
 
@@ -335,6 +453,7 @@ func transitionTo(machine *StateMachine, ports Ports, next domain.AssessmentStat
 func runScenario(
 	ctx context.Context,
 	ports Ports,
+	progress *progressEmitter,
 	assessment Assessment,
 	entry Selected,
 	target language.Target,
@@ -385,7 +504,7 @@ func runScenario(
 		return run
 	}
 
-	run.GateRuns, run.Err = runGates(ctx, ports, assessment.Gates, scenarioWorkspace, baselineByGate, scenario.ID)
+	run.GateRuns, run.Err = runGates(ctx, ports, progress, assessment.Gates, scenarioWorkspace, baselineByGate, scenario.ID)
 	spec := scenario.AnchoredEvidence(target.Path)
 	for i := range run.GateRuns {
 		run.GateRuns[i].Evaluate(spec)
@@ -433,6 +552,7 @@ func withModuleMetadata(gateDefs []gates.Gate, target language.Target) []gates.G
 func runGates(
 	ctx context.Context,
 	ports Ports,
+	progress *progressEmitter,
 	gateDefs []gates.Gate,
 	base *language.Workspace,
 	baselineByGate map[string]evaluator.GateRun,
@@ -474,7 +594,7 @@ func runGates(
 			gateRun.Baseline = baseline.Result
 		}
 		runs = append(runs, gateRun)
-		ports.Progress.Emit(ProgressEvent{
+		progress.Emit(ProgressEvent{
 			Kind:       ProgressGateCompleted,
 			Outcome:    &GateOutcome{Executable: gate.Executable, Version: result.Version, Successful: gate.IsSuccessful(result), Blocking: gate.IsBlocking(result), ExitCode: result.ExitCode, Findings: len(result.Findings), Duration: result.Duration, TimedOut: result.TimedOut, Termination: result.TerminationReason, Failed: result.Err != nil},
 			ScenarioID: scenarioID,

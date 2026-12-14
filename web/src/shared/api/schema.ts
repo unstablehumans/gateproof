@@ -197,6 +197,8 @@ export interface components {
       /** @description Effective timeout in nanoseconds within Web policy limits. */
       timeout_ns: number;
       output_bytes: number;
+      /** @description Effective scenario concurrency within the operator policy; scenarios beyond it run sequentially. */
+      scenario_concurrency: number;
     };
     Capabilities: {
       languages: string[];
@@ -428,7 +430,8 @@ export interface components {
       baseline: components["schemas"]["GateRun"][];
       completed: number;
       total: number;
-      current_scenario?: string;
+      /** @description Scenario IDs currently in flight, in selection order. */
+      active_scenarios?: string[];
       current_gate?: string;
       logs: components["schemas"]["Log"][];
       truncated: boolean;

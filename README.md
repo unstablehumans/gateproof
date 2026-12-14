@@ -65,7 +65,9 @@ to the current directory and starts with an unmodified baseline. Use
 `--config FILE` to supply a separate configuration or `--target ID`
 to select a module. Any profile or filter flag replaces the YAML selection.
 The default profile is `standard`. Add `--min-prevention-rate 80` in CI to
-require at least 80% prevention and complete results.
+require at least 80% prevention and complete results. `--parallel N`
+bounds how many scenarios execute at once: an integer from 1 through 32,
+defaulting to sequential execution.
 
 For a **trusted** public Git repository, substitute a reviewed HTTPS URL
 and ref in this example. The report records the resolved commit.

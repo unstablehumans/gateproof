@@ -22,6 +22,7 @@ function wideReport(base: Wire["Report"]) {
     limits: {
       timeout_ns: base.selection.timeout,
       output_bytes: base.selection.output_bytes,
+      scenario_concurrency: 4,
     },
     gate_names: ["vet", "unit"],
     catalog_version: base.catalog_version,

@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -53,6 +54,7 @@ type scanFlags struct {
 	format                               string
 	timeout                              time.Duration
 	minimum, ref, profile                string
+	parallel                             string
 	trusted                              bool
 	includeIDs, excludeIDs               []string
 	includeCategories, excludeCategories []string
@@ -85,6 +87,7 @@ func newScanCommand(translator *i18n.Translator) *cobra.Command {
 	f.DurationVar(&flags.timeout, "timeout", 0, "assessment time ceiling (caller limit)")
 	f.StringVar(&flags.minimum, "min-prevention-rate", "", "minimum prevention percent")
 	f.StringVar(&flags.ref, "ref", "", "Git ref")
+	f.StringVar(&flags.parallel, "parallel", "", "maximum scenarios executing at once (1-32, default 1)")
 	f.BoolVar(&flags.trusted, "trust-remote", false, "acknowledge a trusted remote workload")
 	f.StringVar(&flags.profile, "profile", "", "selection profile")
 	f.StringArrayVar(&flags.includeIDs, "include-id", nil, "include scenario")
@@ -109,6 +112,16 @@ func runScan(
 	}
 	locale := i18n.ResolveLocale(flags.locale, "")
 	invalid := func() error { return exitError{usageError(stderr, translator, locale)} }
+	// The scenario concurrency limit is a trusted caller decision: an
+	// integer between 1 and 32, defaulting to sequential execution.
+	parallel := 1
+	if flags.parallel != "" {
+		n, parseErr := strconv.Atoi(flags.parallel)
+		if parseErr != nil || n < 1 || n > 32 {
+			return invalid()
+		}
+		parallel = n
+	}
 	if !slices.Contains(translator.Locales(), locale) || flags.timeout < 0 || !slices.Contains([]string{"", "terminal", "json", "html"}, flags.format) || flags.minimum != "" && !report.ValidMinimum(flags.minimum) {
 		return invalid()
 	}
@@ -163,16 +176,17 @@ func runScan(
 	}
 	started := time.Now()
 	result := application.Scan(scanCtx, app.ScanOptions{
-		ConfigFile: flags.configFile,
-		Target:     flags.target,
-		Locale:     flags.locale,
-		Timeout:    flags.timeout,
-		Parent:     parent,
-		Source:     src,
-		Selection:  selection,
-		Format:     flags.format,
-		OnLocale:   printer.resolve,
-		Warn:       warnOnce(stderr),
+		ConfigFile:           flags.configFile,
+		Target:               flags.target,
+		Locale:               flags.locale,
+		Timeout:              flags.timeout,
+		Parent:               parent,
+		Source:               src,
+		Selection:            selection,
+		Format:               flags.format,
+		ScenarioConcurrency:  parallel,
+		OnLocale:             printer.resolve,
+		Warn:                 warnOnce(stderr),
 	}, progress)
 
 	format := flags.format

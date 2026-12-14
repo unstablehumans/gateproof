@@ -33,13 +33,16 @@ type run struct {
 	job         *Job
 	baseline    []report.GateRun
 	total, done int
-	current     string
-	logs        []object
-	truncated   bool
-	doc         json.RawMessage
-	events      []event
-	sequence    uint64
-	changed     chan struct{}
+	// selection is the reviewed scenario ID order; active holds the
+	// scenarios currently in flight by their start event.
+	selection []string
+	active    []string
+	logs      []object
+	truncated bool
+	doc       json.RawMessage
+	events    []event
+	sequence  uint64
+	changed   chan struct{}
 }
 
 // All run state is protected by Server.mu. Snapshots must not alias mutable slices.
@@ -52,10 +55,32 @@ func (j *run) snapshot() object {
 		}
 	}
 	data := object{"assessment_id": j.id, "state": j.state, "sequence": j.sequence, "total": j.total, "completed": j.done, "expires_at": j.expires, "report": status, "logs": append([]object{}, j.logs...), "truncated": j.truncated, "baseline": append([]report.GateRun{}, j.baseline...)}
-	if j.current != "" {
-		data["current_scenario"] = j.current
+	if len(j.active) > 0 {
+		data["active_scenarios"] = j.orderedActive()
 	}
 	return data
+}
+
+// orderedActive returns the in-flight scenario IDs in selection order.
+func (j *run) orderedActive() []string {
+	active := append([]string{}, j.active...)
+	if len(j.selection) > 0 {
+		rank := make(map[string]int, len(j.selection))
+		for i, id := range j.selection {
+			rank[id] = i
+		}
+		slices.SortStableFunc(active, func(a, b string) int {
+			ra, rb := len(j.selection), len(j.selection)
+			if r, ok := rank[a]; ok {
+				ra = r
+			}
+			if r, ok := rank[b]; ok {
+				rb = r
+			}
+			return ra - rb
+		})
+	}
+	return active
 }
 func (j *run) emit(kind string, payload object) {
 	j.sequence++
@@ -81,6 +106,9 @@ func (j *run) transition(state domain.AssessmentState) {
 		return
 	}
 	j.state = state
+	if state.IsTerminal() {
+		j.active = nil
+	}
 	j.log("info", state.String())
 	j.emit("state_changed", object{"state": state})
 }
@@ -102,10 +130,10 @@ func (j *run) progress(u Update) {
 		j.emit("gate_completed", payload)
 	case u.Verdict != "":
 		j.done++
-		j.current = ""
+		j.active = slices.DeleteFunc(j.active, func(id string) bool { return id == u.Scenario })
 		j.emit("scenario_completed", object{"scenario_id": u.Scenario, "verdict": u.Verdict})
 	case u.Scenario != "":
-		j.current = u.Scenario
+		j.active = append(j.active, u.Scenario)
 		j.emit("scenario_started", object{"scenario_id": u.Scenario})
 	}
 }
@@ -131,7 +159,8 @@ func (s *Server) admit(v *session, in launch, job Job, review object) (int, obje
 	}
 	delete(v.reviews, in.ID)
 	ctx, stop := context.WithDeadline(v.ctx, job.Deadline)
-	j := &run{id: in.ID, request: key, job: &job, ctx: ctx, stop: stop, expires: v.expires, total: len(review["scenario_ids"].([]string)), changed: make(chan struct{})}
+	ids, _ := review["scenario_ids"].([]string)
+	j := &run{id: in.ID, request: key, job: &job, ctx: ctx, stop: stop, expires: v.expires, total: len(ids), selection: ids, changed: make(chan struct{})}
 	v.runs[in.ID] = j
 	j.transition(domain.StateQueued)
 	snapshot := j.snapshot()
@@ -199,7 +228,7 @@ func (s *Server) execute(j *run, job Job) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	j.stop()
-	j.current = ""
+	j.active = nil
 	if doc != nil {
 		j.doc = doc
 		j.baseline = result.Baseline

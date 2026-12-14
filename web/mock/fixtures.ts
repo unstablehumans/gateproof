@@ -104,6 +104,9 @@ export function review(
       ? {
           timeout_ns: Math.min(10500000000, ceiling.timeout_ns),
           output_bytes: Math.min(4096, ceiling.output_bytes),
+          // Scenario concurrency is a host policy decision: the reviewed
+          // configuration cannot change it.
+          scenario_concurrency: ceiling.scenario_concurrency,
         }
       : ceiling,
     catalog_version: catalog.catalog_version,

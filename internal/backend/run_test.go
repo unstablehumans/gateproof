@@ -2,6 +2,7 @@ package backend
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -47,5 +48,32 @@ func TestSpentDeadline(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestActiveScenariosInSelectionOrder asserts that the status reports the
+// set of scenarios currently in flight in selection order, tracks
+// completions, and clears the set on a terminal state.
+func TestActiveScenariosInSelectionOrder(t *testing.T) {
+	j := &run{id: "deca0001", total: 3, selection: []string{"S-1", "S-2", "S-3"}, changed: make(chan struct{})}
+
+	// Scenario starts arrive out of selection order.
+	j.progress(Update{Scenario: "S-2"})
+	j.progress(Update{Scenario: "S-1"})
+	j.progress(Update{Scenario: "S-3"})
+	j.progress(Update{Scenario: "S-2", Verdict: "MISSED"})
+
+	data := j.snapshot()
+	active, ok := data["active_scenarios"].([]string)
+	if !ok || !slices.Equal(active, []string{"S-1", "S-3"}) {
+		t.Errorf("active scenarios = %v, want [S-1 S-3] in selection order", data["active_scenarios"])
+	}
+	if data["completed"] != 1 {
+		t.Errorf("completed = %v, want 1", data["completed"])
+	}
+
+	j.transition(domain.StateCancelled)
+	if _, present := j.snapshot()["active_scenarios"]; present {
+		t.Error("a terminal snapshot must not report active scenarios")
 	}
 }

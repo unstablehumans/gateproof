@@ -110,7 +110,7 @@
     "Limits": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["timeout_ns", "output_bytes"],
+      "required": ["timeout_ns", "output_bytes", "scenario_concurrency"],
       "properties": {
         "timeout_ns": {
           "type": "integer",
@@ -122,6 +122,12 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991
+        },
+        "scenario_concurrency": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "description": "Effective scenario concurrency within the operator policy; scenarios beyond it run sequentially."
         }
       }
     },
@@ -619,7 +625,13 @@
           "minimum": 0,
           "maximum": 9007199254740991
         },
-        "current_scenario": { "type": "string", "minLength": 1 },
+        "active_scenarios": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Scenario IDs currently in flight, in selection order.",
+          "items": { "type": "string", "minLength": 1 }
+        },
         "current_gate": { "type": "string", "minLength": 1 },
         "logs": {
           "type": "array",
@@ -652,7 +664,7 @@
               "contains": { "properties": { "successful": { "const": false } } }
             }
           },
-          "not": { "required": ["current_scenario"] }
+          "not": { "required": ["active_scenarios"] }
         }
       },
       "else": {
