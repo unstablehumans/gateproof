@@ -210,6 +210,61 @@ func TestNativeToolsDownloadCancelled(t *testing.T) {
 	}
 }
 
+func TestNativeToolsDownloadRejectsEscapingReplacements(t *testing.T) {
+	for _, tc := range []struct {
+		name, manifest string
+		want           error
+	}{
+		{"absolute replacement", "replace example.org/lib => /etc\n", language.ErrEscapesWorkspace},
+		{"escaping replacement", "replace example.org/lib => ../outside\n", language.ErrEscapesWorkspace},
+		{"missing manifest", "\x00missing", errors.New("golang: cannot read selected module manifest")},
+		{"invalid manifest", "this is not a module\n", errors.New("golang: invalid selected module manifest")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{}
+			if tc.manifest != "\x00missing" {
+				files["go.mod"] = "module example.org/p\n\ngo 1.24\n" + tc.manifest
+			}
+			w := workspace(t, files)
+			called := false
+			p := golang.NativeTools{Executor: executorFunc(func(context.Context, execution.Request) execution.Outcome {
+				called = true
+				return execution.Outcome{}
+			})}
+			err := p.Download(t.Context(), w, language.Target{})
+			if err == nil || err.Error() != tc.want.Error() || called {
+				t.Fatalf("Download() = %v (go invoked: %t), want %v before invoking go", err, called, tc.want)
+			}
+		})
+	}
+}
+
+func TestNativeToolsDownloadVendorModeFollowsTheGoDirective(t *testing.T) {
+	for _, tc := range []struct {
+		name, directive string
+		calls           int
+	}{
+		{"go 1.14 and later use vendor mode", "go 1.14", 0},
+		{"go 1.13 ignores the vendor directory", "go 1.13", 1},
+		{"no go directive ignores the vendor directory", "", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := workspace(t, map[string]string{
+				"go.mod":             "module example.org/p\n\n" + tc.directive + "\nrequire example.org/lib v1.0.0\n",
+				"vendor/modules.txt": "# example.org/lib v1.0.0\n",
+			})
+			calls := 0
+			p := golang.NativeTools{Executor: executorFunc(func(context.Context, execution.Request) execution.Outcome {
+				calls++
+				return execution.Outcome{}
+			})}
+			if err := p.Download(t.Context(), w, language.Target{}); err != nil || calls != tc.calls {
+				t.Fatalf("Download() = %v with %d go invocations, want %d", err, calls, tc.calls)
+			}
+		})
+	}
+}
+
 func TestNativeToolsGateEnvironment(t *testing.T) {
 	offline := map[string]string{"GOPROXY": "off", "GOTOOLCHAIN": "auto", "GOENV": "off", "GOWORK": "off"}
 	for _, tc := range []struct {

@@ -144,6 +144,21 @@ func vendorDirectory(w *language.Workspace, moduleDir string) (bool, error) {
 	return err == nil, nil
 }
 
+// gateVendorMode reports whether gate commands use the selected module's
+// vendor directory: the directory exists and the manifest's go directive is
+// at least 1.14, the version from which the go command defaults to vendor
+// mode. Older directives leave gates in module mode, which needs downloads.
+func gateVendorMode(w *language.Workspace, moduleDir string, f *modfile.File) (bool, error) {
+	vendored, err := vendorDirectory(w, moduleDir)
+	if err != nil || !vendored {
+		return false, err
+	}
+	if f.Go == nil || !version.IsValid("go"+f.Go.Version) {
+		return false, nil
+	}
+	return version.Compare("go"+f.Go.Version, "go1.14") >= 0, nil
+}
+
 // Download resolves the selected module's dependencies into the host
 // module cache before any gate runs. It downloads only: nothing is built
 // and no project test runs. A vendored module needs no download.
@@ -154,7 +169,22 @@ func (n NativeTools) Download(ctx context.Context, w *language.Workspace, target
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	vendored, err := vendorDirectory(w, target.Path)
+	moduleDir := target.Path
+	modName := path.Join(moduleDir, "go.mod")
+	data, err := w.ReadFile(modName)
+	if err != nil {
+		return fmt.Errorf("golang: cannot read selected module manifest")
+	}
+	parsed, err := modfile.Parse(modName, data, nil)
+	if err != nil {
+		return fmt.Errorf("golang: invalid selected module manifest")
+	}
+	// Gate commands receive the manifest as written, so reject escaping
+	// local replacements before the go command dereferences them.
+	if err := validateReplacements(w, moduleDir, parsed); err != nil {
+		return err
+	}
+	vendored, err := gateVendorMode(w, moduleDir, parsed)
 	if err != nil {
 		return err
 	}
