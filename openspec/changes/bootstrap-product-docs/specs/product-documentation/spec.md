@@ -1,0 +1,116 @@
+# Spec Delta
+
+## Purpose
+
+Help GateProof users find the right instructions in English or Russian
+through a searchable static site that can be verified independently.
+
+## ADDED Requirements
+
+### Requirement: Independent single edition
+
+The documentation SHALL provide one static edition tracking `main` with
+all runtime assets on the same origin. It SHALL build from a checkout
+using only the declared Docs prerequisites. CLI and Web builds and tests
+SHALL remain independent of the Docs toolchain and output.
+
+#### Scenario: Verify a candidate
+- **WHEN** a contributor builds a PR checkout and serves only the output at the origin root
+- **THEN** both languages open and reload without a backend, credentials, third-party requests or telemetry
+- **AND** the site shows only the candidate content with no release selector or versioned copies
+
+#### Scenario: Build products separately
+- **WHEN** contributors build and test the CLI or Web with their own prerequisites before and after a Docs build
+- **THEN** neither product requires a Docs step or changes to its files or checks
+
+### Requirement: Task-oriented entry
+
+The entry page SHALL explain what GateProof helps readers evaluate,
+group available instructions by user task and identify the next action
+and expected outcome. It SHALL distinguish running commands from reading
+an existing report and label the language of linked external guidance.
+
+#### Scenario: Choose a run path
+- **WHEN** a reader wants to assess a project
+- **THEN** they can identify the CLI and Web paths and reach the relevant current instructions
+- **AND** before the run links they learn that commands run natively and require a reviewed project and a trusted host without sensitive access
+
+#### Scenario: Inspect existing results
+- **WHEN** a reader already has a saved JSON report
+- **THEN** they can identify `gateproof report` for CLI and local file opening for Web and reach instructions for both without starting an assessment
+- **AND** navigation offers no unfinished destinations
+
+### Requirement: Linked English and Russian pages
+
+Each published article SHALL have separate English and Russian sources,
+reciprocal links, corresponding routes and a correct document language.
+Navigation, accessible names and search feedback SHALL use the active
+language. Commands, identifiers, statuses and data contracts SHALL keep
+their canonical spelling.
+
+#### Scenario: Switch while reading
+- **WHEN** a reader follows the language control from an English article to Russian and back
+- **THEN** each destination shows the same topic in the selected language and survives reload
+- **AND** technical values retain their spelling
+
+### Requirement: Accessible navigation and themes
+
+Readers SHALL be able to identify the current page, skip navigation,
+follow section links, search and change language and theme by keyboard.
+Controls SHALL have accessible names and visible focus without traps.
+Light and dark themes SHALL provide at least 4.5:1 text contrast and
+3:1 contrast for focus and essential control cues against adjacent colors.
+
+#### Scenario: Navigate a narrow page
+- **WHEN** a reader uses either language and theme at widths from 320 CSS pixels
+- **THEN** the article, outline and controls remain usable without clipping, overlap or page-level horizontal scrolling
+- **AND** following or reloading a section link leaves its heading visible
+
+#### Scenario: Operate without a pointer
+- **WHEN** a keyboard user activates the skip link, opens and dismisses navigation or search, and switches theme
+- **THEN** the skip link moves focus to main content and dismissing an overlay restores focus to its trigger
+- **AND** changing theme preserves the page, language and focus on the theme control and exposes the selected state
+
+### Requirement: Local search
+
+Search SHALL find article content in the active language using only site
+assets. It SHALL keep queries local and treat them as text. Readers SHALL
+be able to recover from a failed or empty search. Both states SHALL be
+announced to assistive technology without taking focus from the input.
+
+#### Scenario: Find a topic
+- **WHEN** a reader searches for an English term in English or a Cyrillic term in Russian
+- **THEN** only matching articles in the active language appear and a keyboard selection opens the correct destination
+- **AND** repeating the shared term `JSON` after a language change yields results only in the new language
+
+#### Scenario: No match
+- **WHEN** a query has no matches
+- **THEN** the reader receives localized feedback and can edit the query and find a result without reloading
+
+#### Scenario: Missing index
+- **WHEN** the search index cannot be loaded
+- **THEN** localized feedback distinguishes unavailable search from no matches and the reader can still navigate to an article
+
+### Requirement: Independent Docs verification
+
+A separate Docs check SHALL verify changes to site inputs and its own
+workflow on pull requests and pushes to `main`. It SHALL require a frozen
+dependency install, bilingual source parity, a production build, valid
+internal links and assets, valid linked README sections and browser
+checks of the built site. Failure at any stage SHALL fail the check.
+
+#### Scenario: Valid change
+- **WHEN** the sources, links, dependencies and browser behavior pass verification
+- **THEN** the check succeeds without installing the Go or Web projects, running assessments or deploying a site
+
+#### Scenario: Hidden translation gap
+- **WHEN** either locale has a missing, extra, duplicate or mismatched page or a missing or empty required translation
+- **THEN** verification identifies the offending locale and page or key and fails even if fallback would render a page
+
+#### Scenario: Broken destination
+- **WHEN** a page links to an absent local route, file, fragment or README section, or two pages claim the same route
+- **THEN** verification fails with a diagnostic identifying the offending source and destination or conflicting routes
+
+#### Scenario: Dependency drift
+- **WHEN** a direct dependency declaration conflicts with the lockfile
+- **THEN** verification fails without rewriting the lockfile
