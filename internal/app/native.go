@@ -22,6 +22,8 @@ import (
 // selects the pinned proxy and the caller-resolved host caches. They are
 // trusted caller input, never repository configuration.
 type NativeOptions struct {
+	authorize      func([]gates.Gate) ([]native.Command, error)
+	onLocale       func(string)
 	Parent, GoPath string
 	GoProxy        string
 	GoModCache     string
@@ -89,7 +91,19 @@ func (a *App) RunNative(ctx context.Context, assessment engine.Assessment, src e
 	}
 	ports := run.EnginePorts(src, manager, runner, progress)
 	ports.Adapters = options.Adapters
+	if options.authorize != nil {
+		ports.Authorize = func(bound []gates.Gate) error {
+			commands, err := options.authorize(bound)
+			if err == nil {
+				executor.Policy.Commands = append(executor.Policy.Commands, commands...)
+			}
+			return err
+		}
+	}
 	ports.ConfigureExecution = func(locale string, timeout time.Duration, output int64) {
+		if options.onLocale != nil {
+			options.onLocale(locale)
+		}
 		executor.Locale, executor.Timeout, executor.OutputBytes = locale, timeout, output
 	}
 	if assessment.Project == nil {

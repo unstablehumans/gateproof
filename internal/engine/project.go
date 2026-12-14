@@ -20,6 +20,8 @@ import (
 // is an explicit caller choice and cannot be supplied by repository YAML.
 type Project struct {
 	ConfigFile string
+	Selection  *config.Selection
+	Format     string
 	Locale     string
 	Limits     config.Limits
 }
@@ -36,7 +38,14 @@ func (a *Assessment) capture(ctx context.Context, p Ports, started time.Time) (d
 		if err != nil {
 			return err
 		}
-		a.Scenarios, err = c.Resolve(p.Languages, p.Catalog)
+		a.Scenarios, err = c.Validate(p.Languages, p.Catalog, p.Adapters)
+		if err == nil && a.Project.Selection != nil {
+			c.Selection = *a.Project.Selection
+			a.Scenarios, err = c.Validate(p.Languages, p.Catalog, p.Adapters)
+		}
+		if a.Project.Format != "" {
+			c.Format = a.Project.Format
+		}
 		if err != nil {
 			return err
 		}
@@ -184,11 +193,20 @@ func (a *Assessment) prepare(ctx context.Context, p Ports, w *language.Workspace
 	}
 	t, err := selectTarget(a.TargetID, candidates)
 	if err != nil {
-		return language.Target{}, err
+		ids := make([]string, len(candidates))
+		for i, candidate := range candidates {
+			ids[i] = candidate.ID
+		}
+		return language.Target{}, &TargetError{IDs: ids, Err: err}
 	}
 	a.Gates, err = bindGates(c, t, w, p.Adapters)
 	if err != nil {
-		return language.Target{}, err
+		return t, err
+	}
+	if p.Authorize != nil {
+		if err := p.Authorize(a.Gates); err != nil {
+			return t, err
+		}
 	}
 	if len(a.Scenarios) == 0 {
 		return language.Target{}, errors.New("engine: no scenarios selected")
@@ -199,7 +217,7 @@ func (a *Assessment) prepare(ctx context.Context, p Ports, w *language.Workspace
 	}
 	tools, err := module.PrepareToolchain(ctx, w, t)
 	if err != nil {
-		return language.Target{}, fmt.Errorf("engine: prepare toolchain: %w", err)
+		return t, fmt.Errorf("engine: prepare toolchain: %w", err)
 	}
 	facts := map[string]string{}
 	maps.Copy(facts, t.Metadata)
@@ -207,3 +225,12 @@ func (a *Assessment) prepare(ctx context.Context, p Ports, w *language.Workspace
 	t.Metadata = facts
 	return t, nil
 }
+
+// TargetError exposes only the eligible identifiers to interfaces.
+type TargetError struct {
+	IDs []string
+	Err error
+}
+
+func (e *TargetError) Error() string { return e.Err.Error() }
+func (e *TargetError) Unwrap() error { return e.Err }

@@ -6,8 +6,13 @@ package report
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
+	"runtime"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/unstablehumans/gateproof/internal/catalog"
@@ -20,29 +25,38 @@ import (
 )
 
 // SchemaVersion is the version of the report schema.
-const SchemaVersion = 1
+const SchemaVersion = 2
 
 // Report is the outcome of one assessment: identity, facts, per-scenario
 // results and metrics. It is locale-independent data; renderers apply the
 // locale.
 type Report struct {
-	SchemaVersion  int                    `json:"schema_version"`
-	AssessmentID   string                 `json:"assessment_id"`
-	EngineVersion  string                 `json:"engine_version"`
-	CatalogVersion string                 `json:"catalog_version"`
-	State          domain.AssessmentState `json:"state"`
-	Err            string                 `json:"error,omitempty"`
-	Duration       time.Duration          `json:"duration"`
-	Project        Project                `json:"project"`
-	Target         Target                 `json:"target"`
-	Selection      Selection              `json:"selection"`
-	Baseline       []GateRun              `json:"baseline"`
-	Scenarios      []Scenario             `json:"scenarios"`
-	Metrics        Metrics                `json:"metrics"`
+	Environment    Environment                 `json:"environment"`
+	Limitations    []string                    `json:"limitations"`
+	Categories     []evaluator.CategorySummary `json:"categories"`
+	HighCritical   evaluator.Escapes           `json:"high_critical"`
+	Incomplete     bool                        `json:"incomplete"`
+	CleanupFailed  bool                        `json:"cleanup_failed,omitempty"`
+	Threshold      *Threshold                  `json:"threshold,omitempty"`
+	SchemaVersion  int                         `json:"schema_version"`
+	AssessmentID   string                      `json:"assessment_id"`
+	EngineVersion  string                      `json:"engine_version"`
+	CatalogVersion string                      `json:"catalog_version"`
+	State          domain.AssessmentState      `json:"state"`
+	Err            string                      `json:"error,omitempty"`
+	Duration       time.Duration               `json:"duration"`
+	Project        Project                     `json:"project"`
+	Target         Target                      `json:"target"`
+	Selection      Selection                   `json:"selection"`
+	Baseline       []GateRun                   `json:"baseline"`
+	Scenarios      []Scenario                  `json:"scenarios"`
+	Metrics        Metrics                     `json:"metrics"`
 }
 
 // Project identifies the assessed revision.
 type Project struct {
+	Kind     string `json:"kind"`
+	Name     string `json:"name"`
 	Revision string `json:"revision"`
 }
 
@@ -57,6 +71,10 @@ type Target struct {
 // Selection summarizes the effective settings. Gate arguments are excluded
 // by construction.
 type Selection struct {
+	Include     Filter        `json:"include"`
+	Exclude     Filter        `json:"exclude"`
+	Inventory   []Item        `json:"inventory"`
+	Gates       []Definition  `json:"gates"`
 	Profile     string        `json:"profile"`
 	Locale      string        `json:"locale"`
 	Format      string        `json:"format"`
@@ -68,22 +86,24 @@ type Selection struct {
 // GateRun summarizes one gate run. Err carries a content-free failure
 // category, never captured output.
 type GateRun struct {
-	Name        string        `json:"name"`
-	Executable  string        `json:"executable"`
-	ExitCode    int           `json:"exit_code"`
-	Duration    time.Duration `json:"duration"`
-	Version     string        `json:"version,omitempty"`
-	TimedOut    bool          `json:"timed_out,omitempty"`
-	Termination string        `json:"termination,omitempty"`
-	Successful  bool          `json:"successful"`
-	Blocking    bool          `json:"blocking"`
-	Findings    int           `json:"findings"`
-	Err         string        `json:"error,omitempty"`
+	Verdict     evaluator.Verdict `json:"verdict,omitempty"`
+	Name        string            `json:"name"`
+	Executable  string            `json:"executable"`
+	ExitCode    int               `json:"exit_code"`
+	Duration    time.Duration     `json:"duration"`
+	Version     string            `json:"version,omitempty"`
+	TimedOut    bool              `json:"timed_out,omitempty"`
+	Termination string            `json:"termination,omitempty"`
+	Successful  bool              `json:"successful"`
+	Blocking    bool              `json:"blocking"`
+	Findings    int               `json:"findings"`
+	Err         string            `json:"error,omitempty"`
 }
 
 // Scenario summarizes one scenario run with its localized texts, verdict,
 // validation outcome, gate runs and the evidence that matched.
 type Scenario struct {
+	Incomplete      bool                  `json:"incomplete"`
 	ID              string                `json:"id"`
 	Version         string                `json:"version"`
 	Category        domain.Category       `json:"category"`
@@ -95,7 +115,7 @@ type Scenario struct {
 	Reason          string                `json:"reason,omitempty"`
 	Validation      *Validation           `json:"validation,omitempty"`
 	Gates           []GateRun             `json:"gates"`
-	Evidence        []gates.Finding       `json:"evidence"`
+	Evidence        []Finding             `json:"evidence"`
 	Err             string                `json:"error,omitempty"`
 }
 
@@ -112,14 +132,48 @@ type ValidationIssue struct {
 	InMutationFiles bool   `json:"in_mutation_files"`
 }
 
-// Metrics embeds the evaluator's counts and carries the computed rates.
-type Metrics struct {
-	evaluator.Metrics
-	Detection  evaluator.Rate `json:"detection_rate"`
-	Prevention evaluator.Rate `json:"prevention_rate"`
-	Miss       evaluator.Rate `json:"miss_rate"`
-	Escape     evaluator.Rate `json:"escape_rate"`
-	Coverage   evaluator.Rate `json:"coverage_rate"`
+type Metrics = evaluator.Summary
+
+type Threshold struct {
+	Minimum   json.Number `json:"minimum_percent"`
+	Confirmed bool        `json:"confirmed"`
+	Reason    string      `json:"reason"`
+}
+
+type Finding struct {
+	gates.Finding
+	GateName string `json:"gate_name,omitempty"`
+}
+
+type Environment struct {
+	Mode string `json:"mode"`
+	OS   string `json:"os"`
+	Arch string `json:"arch"`
+}
+
+type Filter struct {
+	IDs        []string          `json:"ids"`
+	Categories []domain.Category `json:"categories"`
+}
+
+type Item struct {
+	ID            string          `json:"id"`
+	Version       string          `json:"version"`
+	Category      domain.Category `json:"category"`
+	Severity      domain.Severity `json:"severity"`
+	Applicability string          `json:"applicability"`
+	Reason        string          `json:"reason,omitempty"`
+}
+
+type Definition struct {
+	Name       string        `json:"name"`
+	Executable string        `json:"executable"`
+	Scope      string        `json:"scope"`
+	Adapter    string        `json:"adapter"`
+	Findings   string        `json:"findings"`
+	Timeout    time.Duration `json:"timeout"`
+	Success    []int         `json:"success"`
+	Blocking   []int         `json:"blocking"`
 }
 
 // NewAssessmentID returns a fresh UUID v4 assessment identifier.
@@ -133,64 +187,93 @@ func NewAssessmentID() (string, error) {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
 }
 
-// Build derives the report from an engine result. The caller supplies the
-// assessment identity and the measured wall-clock duration. Applicable
-// counts the started scenarios that received a verdict other than
-// NOT_APPLICABLE; interrupted runs therefore undercount coverage, which the
-// report makes visible through its state and completeness fields.
+// Build projects engine facts without exposing command inputs or raw diagnostics.
 func Build(result engine.Result, assessmentID string, duration time.Duration) Report {
-	verdicts := make([]evaluator.Verdict, len(result.Scenarios))
-	notApplicable := 0
-	for i, run := range result.Scenarios {
-		verdicts[i] = run.Verdict
-		if run.Verdict == evaluator.VerdictNotApplicable {
-			notApplicable++
+	r := Report{
+		SchemaVersion: SchemaVersion, AssessmentID: assessmentID, EngineVersion: domain.EngineVersion, CatalogVersion: domain.CatalogVersion,
+		State: result.State, Err: errorCategory(result.Err), Duration: duration,
+		CleanupFailed: errors.Is(result.Err, execution.ErrCleanup),
+		Environment:   Environment{Mode: "native", OS: runtime.GOOS, Arch: runtime.GOARCH},
+		Limitations:   []string{"command_only", "catalog_only"},
+		Project:       Project{Revision: result.Revision},
+		Target:        Target{ID: result.Target.ID, Language: result.Target.Language, Path: result.Target.Path, Metadata: publicFacts(result.Target.Metadata)},
+		Baseline:      gateRuns(result.Baseline), Scenarios: scenarios(result),
+		Selection: selection(result.Settings, result.EffectiveGates),
+	}
+	entries := make([]evaluator.Entry, 0, len(result.Inventory))
+	add := func(sc catalog.Scenario, status, reason string) {
+		r.Selection.Inventory = append(r.Selection.Inventory, Item{sc.ID, sc.Version, sc.Category, sc.Severity, status, reason})
+		entry := evaluator.Entry{ID: sc.ID, Category: sc.Category, Severity: sc.Severity, Applicability: status}
+		// Sequential scheduling guarantees recorded runs are a prefix.
+		if i := len(entries); i < len(result.Scenarios) {
+			entry.Verdict = result.Scenarios[i].Verdict
+		}
+		entries = append(entries, entry)
+	}
+	for _, selected := range result.Inventory {
+		switch {
+		case selected.Decision == nil:
+			add(selected.Scenario, "unknown", "")
+		case selected.Decision.Applicable:
+			add(selected.Scenario, "yes", "")
+		default:
+			add(selected.Scenario, "no", selected.Decision.Reason)
 		}
 	}
-	metrics := evaluator.ComputeMetrics(verdicts, len(result.Scenarios)-notApplicable)
-
-	return Report{
-		SchemaVersion:  SchemaVersion,
-		AssessmentID:   assessmentID,
-		EngineVersion:  domain.EngineVersion,
-		CatalogVersion: domain.CatalogVersion,
-		State:          result.State,
-		Err:            errorCategory(result.Err),
-		Duration:       duration,
-		Project:        Project{Revision: result.Revision},
-		Target: Target{
-			ID:       result.Target.ID,
-			Language: result.Target.Language,
-			Path:     result.Target.Path,
-			Metadata: result.Target.Metadata,
-		},
-		Selection: selection(result.Settings, len(result.Scenarios)),
-		Baseline:  gateRuns(result.Baseline),
-		Scenarios: scenarios(result),
-		Metrics: Metrics{
-			Metrics:    metrics,
-			Detection:  metrics.DetectionRate(),
-			Prevention: metrics.PreventionRate(),
-			Miss:       metrics.MissRate(),
-			Escape:     metrics.EscapeRate(),
-			Coverage:   metrics.ScenarioCoverage(),
-		},
+	// Older callers may provide just the completed rows.
+	if result.Inventory == nil {
+		for _, run := range result.Scenarios {
+			status := "yes"
+			if run.Verdict == evaluator.VerdictNotApplicable {
+				status = "no"
+			}
+			add(run.Scenario, status, run.Reason)
+		}
 	}
+	r.Selection.Scenarios = len(entries)
+	r.Metrics, r.Categories, r.HighCritical = evaluator.Summarize(entries)
+	r.Incomplete = result.State != domain.StateCompleted || r.Metrics.Unknown > 0 || r.Metrics.Unstarted > 0 || slices.ContainsFunc(r.Scenarios, func(s Scenario) bool { return s.Incomplete })
+	return r
 }
 
-// selection summarizes the effective settings without gate arguments.
-func selection(settings *config.Config, scenarioCount int) Selection {
-	if settings == nil {
-		return Selection{Scenarios: scenarioCount}
+func publicFacts(facts map[string]string) map[string]string {
+	var out map[string]string
+	for _, k := range []string{"module", "go", "version", "toolchain"} {
+		if v := facts[k]; v != "" && domain.ValidPath(v) {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[k] = v
+		}
 	}
-	return Selection{
-		Profile:     settings.Selection.Profile,
-		Locale:      settings.Locale,
-		Format:      settings.Format,
-		Timeout:     settings.Limits.Timeout,
-		OutputBytes: settings.Limits.OutputBytes,
-		Scenarios:   scenarioCount,
+	return out
+}
+
+func program(name string) string {
+	if name == "" {
+		return ""
 	}
+	return path.Base(strings.ReplaceAll(name, "\\", "/"))
+}
+
+func selection(settings *config.Config, defs []gates.Gate) Selection {
+	var c config.Config
+	if settings != nil {
+		c = *settings
+	}
+	filter := func(f config.Filter) Filter {
+		return Filter{IDs: append([]string{}, f.IDs...), Categories: append([]domain.Category{}, f.Categories...)}
+	}
+	sel := Selection{Profile: c.Selection.Profile, Locale: c.Locale, Format: c.Format, Timeout: c.Limits.Timeout, OutputBytes: c.Limits.OutputBytes,
+		Include: filter(c.Selection.Include), Exclude: filter(c.Selection.Exclude), Inventory: []Item{}, Gates: []Definition{}}
+	for _, g := range defs {
+		kind := g.Findings.Stream
+		if g.Findings.File != "" {
+			kind = "file"
+		}
+		sel.Gates = append(sel.Gates, Definition{g.Name, program(g.Executable), g.Scope, g.Adapter, kind, g.Timeout, g.Success.ExitCodes, g.Blocking.ExitCodes})
+	}
+	return sel
 }
 
 // gateRuns summarizes baseline runs.
@@ -202,17 +285,24 @@ func gateRuns(runs []evaluator.GateRun) []GateRun {
 	return out
 }
 
-// scenarios summarizes scenario runs, re-deriving the evidence that matched
-// the anchored specification per gate run.
 func scenarios(result engine.Result) []Scenario {
-	spec := func(scenario catalog.Scenario) catalog.EvidenceSpec {
-		return scenario.AnchoredEvidence(result.Target.Path)
-	}
 	out := make([]Scenario, len(result.Scenarios))
 	for i, run := range result.Scenarios {
-		evidence := []gates.Finding{}
+		evidence := []Finding{}
+		runs := make([]GateRun, 0, len(run.GateRuns))
 		for _, gateRun := range run.GateRuns {
-			evidence = append(evidence, evaluator.Evidence(spec(run.Scenario), gateRun.Baseline, gateRun.Result)...)
+			if gateRun.Verdict == evaluator.VerdictUnknown {
+				gateRun.Evaluate(run.Scenario.AnchoredEvidence(result.Target.Path))
+			}
+			runs = append(runs, summarize(gateRun))
+			for _, match := range gateRun.Matches {
+				match.Source = program(gateRun.Gate.Executable)
+				match.Message = "matched"
+				if !domain.ValidPath(match.File) {
+					match.File = ""
+				}
+				evidence = append(evidence, Finding{match, gateRun.Gate.Name})
+			}
 		}
 		var validation *Validation
 		if run.Validation != nil {
@@ -221,8 +311,8 @@ func scenarios(result engine.Result) []Scenario {
 				issues = make([]ValidationIssue, len(run.Validation.Issues))
 				for j, issue := range run.Validation.Issues {
 					issues[j] = ValidationIssue{
-						File:            issue.File,
-						Message:         issue.Message,
+						File:            relative(issue.File),
+						Message:         "validation",
 						InMutationFiles: issue.InMutationFiles,
 					}
 				}
@@ -240,7 +330,8 @@ func scenarios(result engine.Result) []Scenario {
 			Verdict:         run.Verdict,
 			Reason:          run.Reason,
 			Validation:      validation,
-			Gates:           gateRuns(run.GateRuns),
+			Gates:           runs,
+			Incomplete:      evaluator.Incomplete(run.Verdict, run.GateRuns, len(result.EffectiveGates)),
 			Evidence:        evidence,
 			Err:             errorCategory(run.Err),
 		}
@@ -253,8 +344,8 @@ func scenarios(result engine.Result) []Scenario {
 func summarize(run evaluator.GateRun) GateRun {
 	result := run.Result
 	out := GateRun{
-		Name:        run.Gate.Name,
-		Executable:  run.Gate.Executable,
+		Name:       run.Gate.Name,
+		Executable: program(run.Gate.Executable), Verdict: run.Verdict,
 		ExitCode:    result.ExitCode,
 		Duration:    result.Duration,
 		Version:     result.Version,
@@ -263,6 +354,13 @@ func summarize(run evaluator.GateRun) GateRun {
 		Successful:  run.Gate.IsSuccessful(result),
 		Blocking:    run.Gate.IsBlocking(result),
 		Findings:    len(result.Findings),
+	}
+	if run.Verdict == evaluator.VerdictTimeout {
+		out.TimedOut = true
+		out.Termination = "timeout"
+	}
+	if run.Verdict == evaluator.VerdictCancelled {
+		out.Termination = "cancelled"
 	}
 	if result.Err != nil {
 		if out.Termination == "" {
@@ -288,4 +386,11 @@ func errorCategory(err error) string {
 	default:
 		return "error"
 	}
+}
+
+func relative(file string) string {
+	if domain.ValidPath(file) {
+		return file
+	}
+	return ""
 }

@@ -21,6 +21,9 @@ func newRate(numerator, denominator int) Rate {
 // counted distinctly and never silently dropped, and they never increase
 // an effectiveness metric.
 type Metrics struct {
+	Selected  int `json:"selected"`
+	Unknown   int `json:"unknown_applicability"`
+	Unstarted int `json:"unstarted"`
 	// Evaluated is the number of evaluated scenarios: BLOCKED + DETECTED
 	// + MISSED.
 	Evaluated int `json:"evaluated"`
@@ -104,6 +107,9 @@ func (m Metrics) EscapeRate() Rate {
 // applicable scenarios and none evaluated it is 0%; it is N/A only when
 // no scenario is applicable.
 func (m Metrics) ScenarioCoverage() Rate {
+	if m.Unknown > 0 {
+		return Rate{}
+	}
 	return newRate(m.Evaluated, m.Applicable)
 }
 

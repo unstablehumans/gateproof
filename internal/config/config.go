@@ -318,3 +318,37 @@ func (p *parser) required(f field) string {
 	}
 	return v
 }
+
+// Validate checks the document independently of the project and host tools.
+func (c Config) Validate(reg *language.Registry, cat *catalog.Catalog, adapters *gates.Registry) ([]catalog.Scenario, error) {
+	if !slices.Contains([]string{"standard", "extended", "custom"}, c.Selection.Profile) || c.Selection.Profile == "custom" && c.Selection.Include.empty() {
+		return nil, &Diagnostic{Field: "selection.profile", Reason: "value"}
+	}
+	if c.Locale != "en" && c.Locale != "ru" {
+		return nil, &Diagnostic{Field: "locale", Reason: "value"}
+	}
+	check := func(prefix string, defs []gates.Gate) error {
+		for i, g := range defs {
+			if adapters != nil {
+				if _, err := adapters.Get(g.Adapter); err == nil {
+					continue
+				}
+			}
+			return &Diagnostic{Field: fmt.Sprintf("%sgates[%d].adapter", prefix, i), Reason: "value", cause: gates.ErrUnknownAdapter}
+		}
+		return nil
+	}
+	if err := check("", c.Gates); err != nil {
+		return nil, err
+	}
+	for i, t := range c.Targets {
+		if err := check(fmt.Sprintf("targets[%d].", i), t.Gates); err != nil {
+			return nil, err
+		}
+	}
+	selected, err := c.Resolve(reg, cat)
+	if err == nil && len(selected) == 0 {
+		return nil, &Diagnostic{Field: "selection", Reason: "value"}
+	}
+	return selected, err
+}

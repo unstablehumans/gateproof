@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strconv"
 	"testing"
 	"time"
 
@@ -67,7 +68,10 @@ func TestScanExitCodes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			result, built := scanFixture(tt.state, tt.err, tt.blocked, tt.missed, tt.notApplicable, tt.incomplete)
-			if got := scanExitCode(result, built, tt.threshold); got != tt.want {
+			if tt.threshold != nil {
+				built.SetThreshold(strconv.FormatFloat(*tt.threshold*100, 'f', -1, 64))
+			}
+			if got := scanExitCode(result, built); got != tt.want {
 				t.Errorf("scanExitCode = %d, want %d", got, tt.want)
 			}
 		})
@@ -100,7 +104,8 @@ func TestThresholdConfirmation(t *testing.T) {
 				result.Scenarios[len(result.Scenarios)-1].Verdict = tt.flip
 				built = report.Build(result, "id", time.Second)
 			}
-			if got := thresholdConfirmed(built, tt.min); got != tt.want {
+			built.SetThreshold(strconv.FormatFloat(tt.min*100, 'f', -1, 64))
+			if got := built.Threshold.Confirmed; got != tt.want {
 				t.Errorf("thresholdConfirmed = %v, want %v", got, tt.want)
 			}
 		})

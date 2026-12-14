@@ -308,3 +308,38 @@ func TestExplicitFileUsesCallerCeilings(t *testing.T) {
 		t.Fatalf("settings = %+v, error = %v, want limits %+v", got.Settings, got.Err, want)
 	}
 }
+
+func TestInvalidStaticSettingsBeforeCapture(t *testing.T) {
+	for _, doc := range []string{strings.Replace(document, "ru", "zz", 1), strings.Replace(document, "text", "unknown", 1), document + "selection: {exclude: {ids: [SECRET-001]}}\n"} {
+		p, _, _ := projectPorts(t, doc)
+		src := new(countingSource)
+		p.Source = src
+		file := filepath.Join(t.TempDir(), "config")
+		if err := os.WriteFile(file, []byte(doc), 0600); err != nil {
+			t.Fatal(err)
+		}
+		got := engine.Run(t.Context(), engine.Assessment{Project: &engine.Project{ConfigFile: file}}, p)
+		var d *config.Diagnostic
+		if !errors.As(got.Err, &d) || src.calls != 0 {
+			t.Errorf("validation too late: %v, captures=%d", got.Err, src.calls)
+		}
+	}
+}
+
+type cancellingCheck struct{ cancel context.CancelFunc }
+
+func (c cancellingCheck) Applicable(context.Context, catalog.Scenario, language.Target, *language.Workspace) (language.Applicability, error) {
+	c.cancel()
+	return language.Applicability{}, context.Canceled
+}
+
+func TestApplicabilityInterruptBeforeBaseline(t *testing.T) {
+	p, r, _ := projectPorts(t, document)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	p.Applicability = cancellingCheck{cancel}
+	got := engine.Run(ctx, engine.Assessment{Project: &engine.Project{}}, p)
+	if got.State != domain.StateCancelled || r.firstIndex("gate:") != -1 || len(got.Scenarios) != 0 {
+		t.Errorf("gate ran before applicability: %v", r.events)
+	}
+}

@@ -29,6 +29,9 @@ type Git struct {
 	transport    http.RoundTripper // controlled transport for offline tests
 }
 
+// Validate checks the clone URL without resolving or contacting the host.
+func (g Git) Validate() error { _, err := g.endpoint(); return err }
+
 func (g Git) endpoint() (string, error) {
 	u, err := url.Parse(g.URL)
 	if err != nil ||

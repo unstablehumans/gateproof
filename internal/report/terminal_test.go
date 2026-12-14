@@ -28,6 +28,7 @@ func terminalTranslator(t *testing.T) *i18n.Translator {
 func TestTerminalRendersInBothLocales(t *testing.T) {
 	translator := terminalTranslator(t)
 	r := report.Build(testResult(), "assessment-1", time.Minute)
+	r.Environment.OS, r.Environment.Arch = "linux", "amd64"
 
 	for _, tc := range []struct {
 		locale string

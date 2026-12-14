@@ -3,8 +3,10 @@
 package app_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/unstablehumans/gateproof/internal/app"
@@ -79,5 +81,41 @@ func TestScanRunsNativelyAndCleansUp(t *testing.T) {
 	}
 	if len(entries) != 0 {
 		t.Fatalf("parent still holds %d entries after the run", len(entries))
+	}
+}
+
+type capturedProject struct{ calls int }
+
+func (s *capturedProject) Capture(context.Context) (domain.Snapshot, error) {
+	s.calls++
+	return domain.Snapshot{Revision: "pinned", Files: map[string][]byte{
+		"go.mod":        []byte("module demo\n\ngo 1.24\n"),
+		"nested/go.mod": []byte("module nested\n\ngo 1.24\n"),
+		".gateproof.yaml": []byte(`version: 1
+locale: ru
+targets:
+  - id: main
+    path: .
+    language: go
+    gates:
+      - {name: main-check, executable: go, args: [version], adapter: text, timeout: 10s, findings: stdout, success: {exit_codes: [1]}, blocking: {exit_codes: [0]}}
+  - id: unused
+    path: nested
+    language: go
+    gates:
+      - {name: missing, executable: absent-tool-07, adapter: text, timeout: 10s, findings: stdout, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}
+`)}}, nil
+}
+
+func TestScanBindsOnlyCapturedTarget(t *testing.T) {
+	a, err := app.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := new(capturedProject)
+	var warning string
+	got := a.Scan(t.Context(), app.ScanOptions{Path: t.TempDir(), Target: "main", Parent: t.TempDir(), Source: src, Warn: func(s string) error { warning += s; return nil }}, engine.Publisher{})
+	if got.State != domain.StateBaselineFailed || src.calls != 1 || got.Revision != "pinned" || len(got.Baseline) != 1 || got.Baseline[0].Gate.Name != "main-check" || !strings.Contains(warning, "прокси") {
+		t.Fatalf("state=%s calls=%d warning=%q error=%v", got.State, src.calls, warning, got.Err)
 	}
 }

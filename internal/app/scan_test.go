@@ -12,6 +12,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/engine"
 	"github.com/unstablehumans/gateproof/internal/gates"
+	"github.com/unstablehumans/gateproof/internal/source"
 )
 
 func toolOnPath(t *testing.T) string {
@@ -150,7 +151,7 @@ func TestScanReportsMissingDefaultConfig(t *testing.T) {
 		t.Fatalf("New failed: %v", err)
 	}
 
-	result := application.Scan(t.Context(), app.ScanOptions{Path: t.TempDir(), Parent: t.TempDir()}, engine.Publisher{})
+	result := application.Scan(t.Context(), app.ScanOptions{Source: source.Local{Dir: t.TempDir(), Policy: source.Policy{Include: func(string) bool { return true }}}, Parent: t.TempDir()}, engine.Publisher{})
 	if result.State != domain.StateFailed {
 		t.Fatalf("state = %v, want FAILED", result.State)
 	}

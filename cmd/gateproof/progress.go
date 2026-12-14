@@ -31,7 +31,7 @@ func (p progressPrinter) OnProgress(event engine.ProgressEvent) {
 	case engine.ProgressScenarioCompleted:
 		line = p.message("progress.scenario.completed", event.ScenarioID, event.Verdict)
 	case engine.ProgressGateCompleted:
-		line = p.message("progress.gate.completed", event.Gate)
+		line = p.message("progress.gate.completed", i18n.SingleLine(event.Gate))
 	}
 	if line == "" {
 		return
@@ -46,4 +46,27 @@ func (p progressPrinter) message(key string, args ...any) string {
 		message = fmt.Sprintf(message, args...)
 	}
 	return message
+}
+
+// Hold early state transitions until the captured document selects a locale.
+type pendingProgress struct {
+	printer progressPrinter
+	ready   bool
+	pending []engine.ProgressEvent
+}
+
+func (p *pendingProgress) OnProgress(e engine.ProgressEvent) {
+	if !p.ready {
+		p.pending = append(p.pending, e)
+		return
+	}
+	p.printer.OnProgress(e)
+}
+func (p *pendingProgress) resolve(locale string) {
+	p.ready = true
+	p.printer.locale = locale
+	for _, e := range p.pending {
+		p.printer.OnProgress(e)
+	}
+	p.pending = nil
 }

@@ -142,6 +142,10 @@ func TestScanRejectsInvalidInvocations(t *testing.T) {
 // error on stderr and exit 4.
 func TestScanExplainsPreparationFailure(t *testing.T) {
 	dir := t.TempDir()
+	// Executables are resolved only after a target has been bound.
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module demo\n\ngo 1.24\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, ".gateproof.yaml"),
 		[]byte("version: 1\ngates:\n  - {name: lint, executable: absent-tool, args: ['run'], adapter: text, timeout: 60s, findings: stdout, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}\n"), 0o600); err != nil {
 		t.Fatal(err)
