@@ -36,8 +36,8 @@
 
 ## 7. Documentation
 
-- [ ] 7.1 Update `docs/developer/architecture.md`: the language module guide lists dependency preparation; "Assessment preparation" states the order toolchain, dependencies, applicability, baseline; "Native gate inputs" and "Trusted native execution" describe the composition-supplied gate environment and offline gates; "Go toolchain checks" covers the download step. Verify each statement matches the implementation and no section still describes gates as using only scratch caches.
-- [ ] 7.2 Update the README trust notes: gates run offline against the caller's Go module and build caches, the first assessment of a project needs network access for dependency resolution, and gates that download tools during their run, such as `go run pkg@version`, are unsupported. Verify the notes match the implemented behavior.
+- [x] 7.1 Update `docs/developer/architecture.md`: the language module guide lists dependency preparation; "Assessment preparation" states the order toolchain, dependencies, applicability, baseline; "Native gate inputs" and "Trusted native execution" describe the composition-supplied gate environment and offline gates; "Go toolchain checks" covers the download step. Verify each statement matches the implementation and no section still describes gates as using only scratch caches.
+- [x] 7.2 Update the README trust notes: gates run offline against the caller's Go module and build caches, the first assessment of a project needs network access for dependency resolution, and gates that download tools during their run, such as `go run pkg@version`, are unsupported. Verify the notes match the implemented behavior.
 
 ## 8. Final verification
 
