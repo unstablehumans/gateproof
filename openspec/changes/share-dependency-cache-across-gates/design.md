@@ -206,6 +206,13 @@ as today: gates are never put offline without a cache to read.
   unless the tool module is already in the host module cache. Accepted
   as the breaking change listed in the proposal; supported gate tools are
   natively installed ([MVP §20]).
+- Consequence found in review: `GOWORK=off` also disables Go workspace
+  mode for gates. A repository whose gates rely on a `go.work` file, for
+  example a root `go test ./...` without a root `go.mod`, is not
+  supported. The README says so; workspace support, which needs
+  preparation of every module in the workspace, is a follow-up change.
+  Kept by owner decision, because removing only this variable would leave
+  workspace-wide gates short of modules on a cold cache.
 
 ### D7: Host-shared persistent caches for gates, including the build cache
 
@@ -238,9 +245,15 @@ both cases; it is harmless in vendor mode.
   `engine: prepare dependencies: …`. No baseline, mutation or verdict
   exists. Cancellation and deadline map to CANCELLED and TIMEOUT through
   the existing `finish` logic.
-- A gate that needs an unavailable dependency is an incomplete gate run
-  under the existing rules: `TerminationReason` `execution`, BASELINE_FAILED
-  during the baseline, existing gate-failure evaluation in a scenario.
+- A gate that needs an unavailable dependency fails the way any failing
+  gate does: the go command exits nonzero without downloading, and the
+  gate's declared criteria classify the exit. During the baseline that
+  ends the assessment in BASELINE_FAILED, with the gate's compiler
+  diagnostics as findings and no mutation; in a scenario it follows the
+  existing gate-failure evaluation, and such diagnostics never match the
+  injected defect, so they contribute no detection. The delta scenarios
+  that describe this case as an incomplete run are corrected by a
+  follow-up planning PR (owner decision).
 - Preparation belongs to the PREPARING state; no progress event is added,
   because a new event would change the Web event contract owned by another
   track. The native execution warning already discloses dependency fetches
@@ -285,7 +298,7 @@ locking covers it when it comes.
 
 - [Gates that download during their own run stop working] → they fail as explicit incomplete runs with the go command's own error in the gate output; listed as breaking in the proposal; an opt-out could later be added in the composition without touching the ordering.
 - [Project code executed by gates can write to host caches] → Security Boundaries above; per-assessment caches remain the fallback.
-- [A gate needs a module outside the prepared set] → explicit incomplete gate run naming the missing module; coverage for `go test`, `go vet` and `golangci-lint` is verified by the end-to-end test.
+- [A gate needs a module outside the prepared set] → the gate fails with the go command's own diagnostics (for example `missing go.sum entry` or `module lookup disabled by GOPROXY=off`) and performs no download; a failing baseline ends the assessment before any mutation, and the diagnostics never count as detection. Coverage for `go test`, `go vet` and `golangci-lint` comes from the network-gated end-to-end test and from the network-free integration tests that CI runs.
 - [A cold first run shows no sub-progress in interfaces] → PREPARING state and the existing warning; a progress event can follow through the Web contracts.
 - [Gate durations differ from cold-cache runs] → durations are recorded per run and are not an evaluation input.
 - [Host cache growth from assessed projects] → the same as building those projects on the host; the go command trims its build cache and `go clean` stays available; Web per-job caches are removed with the job.
