@@ -439,6 +439,7 @@ func runGates(
 		if ctx.Err() != nil {
 			break
 		}
+		var releaseErr error
 		result := gates.Result{Gate: gate.Name}
 		gateWorkspace, snapshotErr := snapshotWorkspace(ctx, ports, base)
 		if ctx.Err() != nil {
@@ -459,9 +460,9 @@ func runGates(
 			if runErr != nil {
 				result.Err = errors.Join(result.Err, runErr)
 			}
-			if err := releaseWorkspace(ctx, ports, gateWorkspace); err != nil {
-				result.Err = errors.Join(result.Err, err)
-			}
+			// Workspace cleanup has its own deadline. Keep it out of the
+			// command outcome used for evaluation and gate reporting.
+			releaseErr = releaseWorkspace(ctx, ports, gateWorkspace)
 		}
 
 		gateRun := evaluator.GateRun{Gate: gate, Result: result}
@@ -474,8 +475,8 @@ func runGates(
 			ScenarioID: scenarioID,
 			Gate:       gate.Name,
 		})
-		if errors.Is(result.Err, execution.ErrCleanup) {
-			return runs, result.Err
+		if releaseErr != nil || errors.Is(result.Err, execution.ErrCleanup) {
+			return runs, errors.Join(result.Err, releaseErr)
 		}
 	}
 	return runs, nil

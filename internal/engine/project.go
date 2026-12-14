@@ -39,15 +39,11 @@ func (a *Assessment) capture(ctx context.Context, p Ports, started time.Time) (d
 			return err
 		}
 		a.Scenarios, err = c.Validate(p.Languages, p.Catalog, p.Adapters)
-		if err == nil && a.Project.Selection != nil {
-			c.Selection = *a.Project.Selection
-			a.Scenarios, err = c.Validate(p.Languages, p.Catalog, p.Adapters)
+		if err != nil {
+			return err
 		}
 		if a.Project.Format != "" {
 			c.Format = a.Project.Format
-		}
-		if err != nil {
-			return err
 		}
 		ceilings := a.Project.Limits
 		if a.Project.ConfigFile == "" {
@@ -55,6 +51,15 @@ func (a *Assessment) capture(ctx context.Context, p Ports, started time.Time) (d
 		}
 		effective := c.Effective(ceilings, a.Project.Locale)
 		settings = &effective
+		if a.Project.Selection != nil {
+			// Keep the validated locale for diagnostics if the override fails.
+			c.Selection = *a.Project.Selection
+			a.Scenarios, err = c.Validate(p.Languages, p.Catalog, p.Adapters)
+			if err != nil {
+				return err
+			}
+			effective.Selection = c.Selection
+		}
 		return nil
 	}
 	if a.Project != nil && a.Project.ConfigFile != "" {

@@ -192,7 +192,12 @@ func runScan(
 		return err
 	}
 	built := report.Build(result, assessmentID, time.Since(started))
-	built.Project.Name = name
+	if result.Settings == nil {
+		// Capture can fail before the project configuration is available.
+		built.Selection.Locale = flags.locale
+		built.Selection.Format = flags.format
+	}
+	built.Project.Name = report.BaseName(name)
 	built.Project.Kind = kind
 	if flags.minimum != "" {
 		built.SetThreshold(flags.minimum)
@@ -233,6 +238,10 @@ func scanDiagnostic(w io.Writer, t *i18n.Translator, locale string, err error) {
 	case errors.As(err, &g):
 		_, _ = fmt.Fprintln(w, t.Message(locale, "scan.gate"), i18n.SingleLine(g.Name), i18n.SingleLine(g.Program))
 	case errors.As(err, &target):
+		if len(target.IDs) == 0 {
+			_, _ = fmt.Fprintln(w, t.Message(locale, "scan.no_targets"))
+			return
+		}
 		_, _ = fmt.Fprintln(w, t.Message(locale, "scan.target"), i18n.SingleLine(strings.Join(target.IDs, ", ")))
 	default:
 		_, _ = fmt.Fprintln(w, t.Message(locale, "scan.failed"))

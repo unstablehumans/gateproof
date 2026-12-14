@@ -115,3 +115,14 @@ func replayFile(t *testing.T, data []byte) string {
 	}
 	return filepath.Join(dir.Name(), "saved.json")
 }
+
+func TestReplayLegacyLocaleFallback(t *testing.T) {
+	data, err := os.ReadFile("../../internal/report/testdata/saved/v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := strings.Replace(string(data), `"locale": "ru"`, `"locale": "de"`, 1)
+	file := replayFile(t, []byte(input))
+	requireText(t, runCLI(t, 0, "report", file), "Assessment", "Old description", "DETECTED")
+	requireText(t, runCLI(t, 0, "report", file, "--locale=en"), "Assessment", "Old description", "DETECTED")
+}

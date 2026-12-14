@@ -258,7 +258,8 @@ func publicFacts(facts map[string]string) map[string]string {
 	return out
 }
 
-func program(name string) string {
+// BaseName strips both Unix and Windows directory prefixes from public labels.
+func BaseName(name string) string {
 	if name == "" {
 		return ""
 	}
@@ -280,7 +281,7 @@ func selection(settings *config.Config, defs []gates.Gate) Selection {
 		if g.Findings.File != "" {
 			kind = "file"
 		}
-		sel.Gates = append(sel.Gates, Definition{g.Name, program(g.Executable), g.Scope, g.Adapter, kind, g.Timeout, g.Success.ExitCodes, g.Blocking.ExitCodes})
+		sel.Gates = append(sel.Gates, Definition{g.Name, BaseName(g.Executable), g.Scope, g.Adapter, kind, g.Timeout, g.Success.ExitCodes, g.Blocking.ExitCodes})
 	}
 	return sel
 }
@@ -305,8 +306,9 @@ func scenarios(result engine.Result) []Scenario {
 			}
 			runs = append(runs, summarize(gateRun))
 			for _, match := range gateRun.Matches {
-				match.Source = program(gateRun.Gate.Executable)
+				match.Source = BaseName(gateRun.Gate.Executable)
 				match.Message = "matched"
+				match.Line = max(0, match.Line)
 				if !domain.ValidPath(match.File) {
 					match.File = ""
 				}
@@ -344,6 +346,14 @@ func scenarios(result engine.Result) []Scenario {
 			Evidence:        evidence,
 			Err:             errorCategory(run.Err),
 		}
+		if run.Err != nil {
+			switch run.Verdict {
+			case evaluator.VerdictCancelled:
+				out[i].Err = "cancelled"
+			case evaluator.VerdictTimeout:
+				out[i].Err = "timeout"
+			}
+		}
 	}
 	return out
 }
@@ -354,7 +364,7 @@ func summarize(run evaluator.GateRun) GateRun {
 	result := run.Result
 	out := GateRun{
 		Name:       run.Gate.Name,
-		Executable: program(run.Gate.Executable), Verdict: run.Verdict,
+		Executable: BaseName(run.Gate.Executable), Verdict: run.Verdict,
 		ExitCode:    result.ExitCode,
 		Duration:    result.Duration,
 		Version:     result.Version,
@@ -386,12 +396,12 @@ func errorCategory(err error) string {
 	switch {
 	case err == nil:
 		return ""
+	case errors.Is(err, execution.ErrCleanup):
+		return "cleanup"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timeout"
 	case errors.Is(err, context.Canceled):
 		return "cancelled"
-	case errors.Is(err, execution.ErrCleanup):
-		return "cleanup"
 	default:
 		return "error"
 	}

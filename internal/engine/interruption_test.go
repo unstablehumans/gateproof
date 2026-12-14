@@ -15,6 +15,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/gates"
 	"github.com/unstablehumans/gateproof/internal/language"
+	"github.com/unstablehumans/gateproof/internal/report"
 )
 
 type observe func(engine.ProgressEvent)
@@ -67,9 +68,10 @@ func TestStopSchedulingOnInterruption(t *testing.T) {
 
 type failingRelease struct {
 	*fakeWorkspaceManager
-	failAt   int
-	closed   bool
-	closeErr error
+	failAt     int
+	releaseErr error
+	closed     bool
+	closeErr   error
 }
 
 func (m *failingRelease) Release(ctx context.Context, w *language.Workspace) error {
@@ -77,6 +79,9 @@ func (m *failingRelease) Release(ctx context.Context, w *language.Workspace) err
 		return err
 	}
 	if len(m.released) == m.failAt {
+		if m.releaseErr != nil {
+			return m.releaseErr
+		}
 		return fs.ErrPermission
 	}
 	return nil
@@ -164,5 +169,48 @@ func TestCloseDeadlineIsCleanupFailure(t *testing.T) {
 	got := engine.Run(t.Context(), interruptibleAssessment(), p)
 	if got.State != domain.StateFailed || !errors.Is(got.Err, execution.ErrCleanup) || !errors.Is(got.Err, context.DeadlineExceeded) {
 		t.Fatalf("state=%v err=%v", got.State, got.Err)
+	}
+	r := report.Build(got, "close", 0)
+	if !r.CleanupFailed || r.Err != "cleanup" {
+		t.Fatalf("cleanup_failed=%v error=%q", r.CleanupFailed, r.Err)
+	}
+}
+
+func TestGateResultIndependentOfReleaseDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		cause       error
+		state       domain.AssessmentState
+		verdict     evaluator.Verdict
+		termination string
+	}{
+		{"cancelled", context.Canceled, domain.StateCancelled, evaluator.VerdictCancelled, "cancelled"},
+		{"gate timeout", execution.ErrTimeout, domain.StateFailed, evaluator.VerdictTimeout, "timeout"},
+		{"completed", nil, domain.StateFailed, evaluator.VerdictMissed, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _, runner, _, m := testPorts(t)
+			ctx, cancel := context.WithCancelCause(t.Context())
+			defer cancel(nil)
+			p.Workspaces = &failingRelease{fakeWorkspaceManager: m, failAt: 4, releaseErr: context.DeadlineExceeded}
+			if tc.cause == context.Canceled {
+				p.Gates = &cancellingRunner{cancelOnCall: 4, cancel: cancel, cause: tc.cause}
+			} else if tc.cause != nil {
+				runner.results["one"] = gates.Result{Err: tc.cause}
+			}
+			got := engine.Run(ctx, interruptibleAssessment(), p)
+			if got.State != tc.state || !errors.Is(got.Err, execution.ErrCleanup) || !errors.Is(got.Err, context.DeadlineExceeded) || tc.cause != nil && !errors.Is(got.Err, tc.cause) {
+				t.Fatalf("state=%v err=%v", got.State, got.Err)
+			}
+			r := report.Build(got, "release", 0)
+			row := r.Scenarios[0]
+			gate := row.Gates[0]
+			if !r.CleanupFailed || gate.Verdict != tc.verdict || gate.TimedOut != (tc.verdict == evaluator.VerdictTimeout) || gate.Termination != tc.termination || gate.Err != tc.termination {
+				t.Fatalf("cleanup_failed=%v gate=%+v", r.CleanupFailed, gate)
+			}
+			if tc.state == domain.StateCancelled && (r.Err != "cancelled" || row.Err != "cancelled") {
+				t.Fatalf("assessment error=%q scenario error=%q", r.Err, row.Err)
+			}
+		})
 	}
 }

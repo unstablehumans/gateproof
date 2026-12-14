@@ -112,6 +112,7 @@ func TestReadFileRejectsInvalidInput(t *testing.T) {
 		{"unknown escape", `"scenario_ids":[]`, `"scenario_ids":["unknown"]`},
 		{"blocked escape", `"scenario_ids":[]`, `"scenario_ids":["CRYPTO-001"]`},
 		{"missed gate with evidence", `"verdict":"BLOCKED","name"`, `"verdict":"MISSED","name"`},
+		{"unsupported locale", `"locale":"ru"`, `"locale":"de"`},
 		{"negative", `"blocked":1`, `"blocked":-1`},
 		{"rate", `"value":1`, `"value":1.1`},
 		{"unavailable", `"value":1,"available":true`, `"value":1,"available":false`},
@@ -374,5 +375,44 @@ func TestSavedJSONUsesTypedValues(t *testing.T) {
 		if !strings.Contains(buf.String(), part) {
 			t.Errorf("missing typed field %s", part)
 		}
+	}
+}
+
+func TestReadFileUnknownEvidenceLine(t *testing.T) {
+	result := testResult()
+	finding := &result.Scenarios[0].GateRuns[0].Result.Findings[0]
+	finding.Line = -1
+	var data strings.Builder
+	if err := report.WriteJSON(&data, report.Build(result, "test", 0)); err != nil {
+		t.Fatal(err)
+	}
+	r, err := report.ReadFile(savedFile(t, data.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := r.Scenarios[0].Evidence
+	if len(got) != 1 || got[0].Line != 0 || got[0].GateName != "lint" || finding.Line != -1 {
+		t.Fatalf("evidence = %+v, original line = %d", got, finding.Line)
+	}
+}
+
+func TestReadFileRejectsContradictoryThreshold(t *testing.T) {
+	data, err := os.ReadFile("testdata/saved/v2-completed.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, from, to string }{
+		{"confirmed reason only", `"confirmed": true`, `"confirmed": false`},
+		{"confirmed flag only", `"reason": "confirmed"`, `"reason": "below"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := strings.Replace(string(data), tc.from, tc.to, 1)
+			if input == string(data) || !json.Valid([]byte(input)) {
+				t.Fatal("stale test case")
+			}
+			if _, err := report.ReadFile(savedFile(t, input)); err == nil {
+				t.Fatal("accepted contradictory threshold")
+			}
+		})
 	}
 }

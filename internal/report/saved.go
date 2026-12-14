@@ -391,10 +391,14 @@ func sanitizeLegacy(r *Report) {
 	sanitizeRuns := func(runs []GateRun) {
 		for i := range runs {
 			g := &runs[i]
-			g.Executable = program(g.Executable)
+			g.Executable = BaseName(g.Executable)
 			g.Err = safeError(g.Err, true)
 			g.Termination = safeError(g.Termination, true)
 		}
+	}
+	// Schema 1 allowed arbitrary configured locales with English fallback.
+	if r.Selection.Locale != "" && r.Selection.Locale != "ru" {
+		r.Selection.Locale = "en"
 	}
 	r.Err = safeError(r.Err, false)
 	r.Target.Metadata = publicFacts(r.Target.Metadata)
@@ -434,7 +438,7 @@ func validReport(r Report) bool {
 		}
 		defs = map[string]string{}
 		for _, g := range sel.Gates {
-			if g.Name == "" || defs[g.Name] != "" || g.Executable == "" || program(g.Executable) != g.Executable || relative(g.Scope) != g.Scope ||
+			if g.Name == "" || defs[g.Name] != "" || g.Executable == "" || BaseName(g.Executable) != g.Executable || relative(g.Scope) != g.Scope ||
 				g.Timeout <= 0 || g.Adapter == "" || !slices.Contains([]string{"stdout", "stderr", "both", "file"}, g.Findings) || !validCodes(g.Success) || !validCodes(g.Blocking) {
 				return false
 			}
@@ -486,7 +490,7 @@ func validReport(r Report) bool {
 
 func validSelection(r Report) bool {
 	sel := r.Selection
-	if !slices.Contains([]string{"", "local", "git"}, r.Project.Kind) || program(r.Project.Name) != r.Project.Name ||
+	if !slices.Contains([]string{"", "local", "git"}, r.Project.Kind) || BaseName(r.Project.Name) != r.Project.Name ||
 		r.Environment.Mode != "native" || r.Environment.OS == "" || r.Environment.Arch == "" ||
 		sel.Scenarios != len(sel.Inventory) || len(r.Scenarios) > sel.Scenarios || r.Metrics.Selected != sel.Scenarios ||
 		r.HighCritical.Evaluated < 0 || !validRate(r.HighCritical.Rate) {
@@ -495,7 +499,8 @@ func validSelection(r Report) bool {
 	if len(r.Limitations) != 2 || !slices.Contains(r.Limitations, "command_only") || !slices.Contains(r.Limitations, "catalog_only") {
 		return false
 	}
-	if t := r.Threshold; t != nil && (!ValidMinimum(t.Minimum.String()) || !slices.Contains([]string{"state", "no_results", "incomplete", "below", "confirmed"}, t.Reason)) {
+	if t := r.Threshold; t != nil && (t.Confirmed != (t.Reason == "confirmed") ||
+		!ValidMinimum(t.Minimum.String()) || !slices.Contains([]string{"state", "no_results", "incomplete", "below", "confirmed"}, t.Reason)) {
 		return false
 	}
 	ids := map[string]bool{}
