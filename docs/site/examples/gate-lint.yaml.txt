@@ -1,0 +1,14 @@
+version: 1
+selection:
+  profile: custom
+  include: {ids: [QLT-001]}
+gates:
+  - name: lint
+    executable: golangci-lint
+    args: [run, --no-config, --output.json.path, stdout,
+           --output.text.path, none]
+    adapter: golangci-lint
+    findings: stdout
+    timeout: 5m
+    success: {exit_codes: [0]}
+    blocking: {exit_codes: [1]}

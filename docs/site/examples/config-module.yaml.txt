@@ -1,0 +1,18 @@
+version: 1
+targets:
+  - id: hello
+    language: go
+    path: .
+    gates:
+      - name: vet
+        executable: go
+        args: [vet, ./...]
+        adapter: text
+        findings: stderr
+        timeout: 2m
+        success: {exit_codes: [0]}
+        blocking: {exit_codes: [1]}
+selection:
+  profile: custom
+  include:
+    ids: [QLT-001]
