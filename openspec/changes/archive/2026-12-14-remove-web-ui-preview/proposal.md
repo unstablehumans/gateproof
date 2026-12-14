@@ -36,11 +36,11 @@ None.
 
 ## Impact
 
-- [Phase 4A](../../../docs/product/implementation-roadmap.md), shared tooling
+- [Phase 4A](../../../../docs/product/implementation-roadmap.md), shared tooling
   change after W06 (#55) and W07b (#56) archives. The maintainer placed it
   before W07c. W07c waits for this archive. W08 still requires archived
   W05c and W07c.
-- [MVP v1.1](../../../docs/product/gateproof-mvp-requirements.md) §§10–13,
+- [MVP v1.1](../../../../docs/product/gateproof-mvp-requirements.md) §§10–13,
   16–19, 21, 23 and 25 remain unchanged. The local mock cannot establish
   backend acceptance for Phase 4C.
 - The coordinator owns integration, Web CI, GitHub Pages settings and
