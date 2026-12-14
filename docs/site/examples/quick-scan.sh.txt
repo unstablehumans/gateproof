@@ -1,0 +1,1 @@
+"$lab/gateproof" scan --profile custom --include-id QLT-001 --locale en

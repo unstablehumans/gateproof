@@ -1,4 +1,5 @@
 import React from 'react';
+import useIsBrowser from '@docusaurus/useIsBrowser';
 import { useColorMode } from '@docusaurus/theme-common';
 import { useLocation } from '@docusaurus/router';
 import { useMessages } from '../../messages';
@@ -6,7 +7,8 @@ import Search from '../../components/Search';
 
 export default function Navbar() {
   const { locale, text } = useMessages();
-  const { pathname } = useLocation();
+  const browser = useIsBrowser();
+  const { pathname, hash } = useLocation();
   const { colorMode, setColorMode } = useColorMode();
   const dark = colorMode === 'dark';
   const home = locale === 'ru' ? '/ru/' : '/';
@@ -22,7 +24,7 @@ export default function Navbar() {
           GateProof <span>{text.docs}</span>
         </a>
         <Search />
-        <a href={translated} hrefLang={other} className="docs-locale" title={text.switchLanguage}>
+        <a href={translated + (browser ? hash : '')} hrefLang={other} className="docs-locale" title={text.switchLanguage}>
           <span lang={other}>{other === 'ru' ? 'Русский' : 'English'}</span>
           <b lang={other}>{other.toUpperCase()}</b>
           <span className="sr-only">{text.switchLanguage}</span>

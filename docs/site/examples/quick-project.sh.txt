@@ -1,0 +1,3 @@
+mkdir "$lab/hello" && cd "$lab/hello" || exit 1
+go mod init example.com/hello
+printf 'package hello\n' > hello.go

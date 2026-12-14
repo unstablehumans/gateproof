@@ -1,0 +1,3 @@
+lab=$(mktemp -d) || exit 1
+go build -o "$lab/gateproof" ./cmd/gateproof
+"$lab/gateproof" version

@@ -8,7 +8,10 @@ description: Run a GateProof assessment on a Go project or open a saved JSON rep
 GateProof adds known defects to a copy of your Go project so you can see
 which defects your quality gates catch and which they miss.
 
-The links below open the English README on the `main` branch.
+[Quick start](./quick-start.md) — Try a local assessment and see how a
+small change helps `go vet` catch a defect.
+
+The CLI and Web links below open the English README on the `main` branch.
 
 ## Run an assessment {#assess}
 
