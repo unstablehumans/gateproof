@@ -1,0 +1,10 @@
+{
+  "open": "Search",
+  "title": "Search documentation",
+  "close": "Close search",
+  "hint": "Try “assessment” or “JSON”",
+  "loading": "Searching…",
+  "empty": "No results. Try another word.",
+  "unavailable": "Search is unavailable. Use the page outline or reload and try again.",
+  "results": "Matches"
+}

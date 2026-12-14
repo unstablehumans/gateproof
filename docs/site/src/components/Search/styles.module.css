@@ -1,0 +1,106 @@
+.trigger,
+.close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55rem;
+  height: 2.5rem;
+  min-width: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: .5rem;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.trigger:hover,
+.close:hover,
+.hit:hover,
+.hit:focus-visible {
+  background: var(--ifm-hover-overlay);
+}
+
+@media (min-width: 997px) {
+  .trigger {
+    padding: 0 .875rem;
+    border: 1px solid var(--ifm-color-emphasis-400);
+    font-size: .925rem;
+  }
+}
+
+@media (max-width: 996px) {
+  .trigger span { display: none; }
+}
+
+.dialog {
+  width: min(36rem, 100% - 2rem);
+  max-height: 80dvh;
+  margin: 10dvh auto auto;
+  padding: 1.25rem;
+  border: 0;
+  border-radius: 1rem;
+  box-shadow: 0 1rem 5rem #0004;
+  background: var(--ifm-background-surface-color);
+  color: var(--ifm-font-color-base);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+.dialog::backdrop {
+  background: rgb(10 20 30 / 55%);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-bottom: .875rem;
+}
+
+.field {
+  width: 100%;
+  padding: .625rem .75rem;
+  background: var(--ifm-background-color);
+  color: inherit;
+  font: inherit;
+  border: 1px solid var(--ifm-color-emphasis-600);
+  border-radius: .5rem;
+}
+
+.trigger:focus-visible,
+.dialog :focus-visible {
+  outline: 3px solid var(--ifm-color-primary);
+  outline-offset: 2px;
+}
+
+.status,
+.hit span {
+  font-size: .9rem;
+  font-weight: 400;
+}
+
+.status {
+  margin-top: .875rem;
+}
+
+.hit {
+  display: block;
+  padding: .75rem;
+  margin-top: .5rem;
+  border-radius: .5rem;
+}
+
+.hit strong,
+.hit span {
+  display: block;
+}
+
+.hit span {
+  margin-top: .25rem;
+  color: var(--ifm-font-color-base);
+}

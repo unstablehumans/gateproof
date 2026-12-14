@@ -1,0 +1,47 @@
+name: Docs CI
+
+on:
+  pull_request:
+    paths: &docs-paths
+      - "docs/site/**"
+      - ".github/workflows/docs-ci.yml"
+      - "README.md"
+  push:
+    branches: [main]
+    paths: *docs-paths
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DO_NOT_TRACK: "1"
+    defaults:
+      run:
+        working-directory: docs/site
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: docs/site/.node-version
+          package-manager-cache: false
+      - name: Install pinned pnpm
+        run: npm install --global --ignore-scripts "$(node -p "require('./package.json').packageManager")"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm links
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm test:e2e
+      - name: Save screenshots for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: docs-screenshots
+          path: docs/site/test-results/**/*.png
+          retention-days: 14
