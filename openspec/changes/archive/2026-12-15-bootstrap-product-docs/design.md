@@ -3,7 +3,7 @@
 ## Context
 
 The CLI and Web application already have independent build paths. The
-[README](../../../README.md) explains how to build, run and read reports.
+[README](../../../../README.md) explains how to build, run and read reports.
 D01 gives users a way to find those instructions while Track D develops
 the full guides. The site must remain useful without a running GateProof
 instance or a hosted search service.

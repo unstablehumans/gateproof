@@ -31,11 +31,11 @@ None.
 
 ## Impact
 
-- **Track D, D01.** [Product Documentation](../../../docs/product/post-mvp-roadmap.md#track-d--product-documentation)
-  follows [MVP change 12](../../../docs/product/implementation-roadmap.md#phase-4c--web-integration)
+- **Track D, D01.** [Product Documentation](../../../../docs/product/post-mvp-roadmap.md#track-d--product-documentation)
+  follows [MVP change 12](../../../../docs/product/implementation-roadmap.md#phase-4c--web-integration)
   and the acceptance fixes. Both `implement-web-reporting` and
   `resolve-mvp-acceptance-gaps` are archived. Distribution is independent.
-- **Requirements.** [MVP v1.3](../../../docs/product/gateproof-mvp-requirements.md)
+- **Requirements.** [MVP v1.3](../../../../docs/product/gateproof-mvp-requirements.md)
   §§1–3, 14, 16, 18 and 21–23 define the audience, supported tasks,
   trusted execution, localization, documentation and quality expectations.
 - **Ownership.** Track D owns `docs/site/`, its dependencies, navigation and
