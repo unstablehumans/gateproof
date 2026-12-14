@@ -19,9 +19,9 @@
 
 ## 4. Engine preparation step
 
-- [ ] 4.1 Write failing engine tests with a recording language module and a recording gate runner: dependency preparation is requested exactly once, after toolchain preparation and before the first baseline gate, with five scenarios and a concurrency limit of three, and no scenario triggers preparation. Verify the test fails before task 4.3.
-- [ ] 4.2 Write failing engine tests for failure and interruption: a module whose preparation fails ends the assessment in FAILED with an error that wraps the preparation error, with zero gate runner calls, no baseline result and no scenario run; cancellation during preparation ends in CANCELLED. Verify the tests fail before task 4.3.
-- [ ] 4.3 Implement the preparation call in `Assessment.prepare` directly after `PrepareToolchain`, wrapping its error as `engine: prepare dependencies: …`. Verify the engine, project and state suites pass unchanged and the new tests pass under `go test -race ./internal/engine/...`.
+- [x] 4.1 Write failing engine tests with a recording language module and a recording gate runner: dependency preparation is requested exactly once, after toolchain preparation and before the first baseline gate, with five scenarios and a concurrency limit of three, and no scenario triggers preparation. Verify the test fails before task 4.3.
+- [x] 4.2 Write failing engine tests for failure and interruption: a module whose preparation fails ends the assessment in FAILED with an error that wraps the preparation error, with zero gate runner calls, no baseline result and no scenario run; cancellation during preparation ends in CANCELLED. Verify the tests fail before task 4.3.
+- [x] 4.3 Implement the preparation call in `Assessment.prepare` directly after `PrepareToolchain`, wrapping its error as `engine: prepare dependencies: …`. Verify the engine, project and state suites pass unchanged and the new tests pass under `go test -race ./internal/engine/...`.
 
 ## 5. Composition wiring
 

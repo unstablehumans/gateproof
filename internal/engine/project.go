@@ -227,6 +227,11 @@ func (a *Assessment) prepare(ctx context.Context, p Ports, w *language.Workspace
 	if err != nil {
 		return t, fmt.Errorf("engine: prepare toolchain: %w", err)
 	}
+	// Dependencies are resolved once here, before any gate or scenario, so
+	// baseline and scenario gates run against the same prepared caches.
+	if err = module.PrepareDependencies(ctx, w, t); err != nil {
+		return t, fmt.Errorf("engine: prepare dependencies: %w", err)
+	}
 	facts := map[string]string{}
 	maps.Copy(facts, t.Metadata)
 	maps.Copy(facts, tools.Metadata)
