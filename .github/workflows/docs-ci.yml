@@ -5,6 +5,13 @@ on:
     paths: &docs-paths
       - "docs/developer/product-page-template.md"
       - "docs/site/**"
+      - "cmd/gateproof/scenarios.go"
+      - "internal/catalog/*.go"
+      - "internal/domain/category.go"
+      - "internal/domain/language.go"
+      - "internal/domain/severity.go"
+      - "internal/domain/version.go"
+      - "internal/i18n/locales/*.yaml"
       - ".github/workflows/docs-ci.yml"
       - "README.md"
   push:

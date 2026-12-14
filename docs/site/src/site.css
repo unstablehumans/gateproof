@@ -160,3 +160,14 @@ main > .container { margin-block: 2.25rem; }
 }
 .markdown .theme-code-block button,
 .markdown .theme-code-block:hover button { opacity: 1; }
+
+.docs-doc-id-catalog .markdown h3 {
+  color: var(--ifm-color-primary);
+  border-top: 1px solid var(--divider);
+  padding-top: 1.3rem;
+  margin: 2rem 0 .6rem;
+  font-size: 1.3rem;
+}
+.docs-doc-id-catalog .markdown h3 + p { color: var(--muted); font-size: .92rem; }
+.docs-doc-id-catalog .markdown p { margin-bottom: .85rem; }
+.docs-doc-id-catalog .markdown code { overflow-wrap: anywhere; }

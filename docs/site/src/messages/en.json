@@ -15,5 +15,6 @@
   "gateRecipes": "Connect a gate",
   "referenceGroup": "Reference",
   "cli": "CLI commands",
-  "configuration": "Configuration"
+  "configuration": "Configuration",
+  "catalog": "Scenario catalog"
 }
