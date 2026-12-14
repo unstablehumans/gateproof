@@ -90,7 +90,7 @@ Start W07c after both W07b and `remove-web-ui-preview` are archived.
 Start W08 only after both W05c and W07c are archived. W08 can run
 alongside W06. Phase 4A requires both W06 and W08.
 
-- [ ] W08. `implement-web-assessment-execution` — native execution warning, launch, baseline, progress, masked logs, cancellation, reconnect, refresh, session expiry and transition to Report.
+- [x] W08. `implement-web-assessment-execution` — native execution warning, launch, baseline, progress, masked logs, cancellation, reconnect, refresh, session expiry and transition to Report.
 
 #### Frontend review tooling
 

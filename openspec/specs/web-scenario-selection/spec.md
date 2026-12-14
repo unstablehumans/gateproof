@@ -86,8 +86,9 @@ The UI SHALL show the current validated settings for the pinned revision
 and active configuration source. It SHALL distinguish discovery and
 incomplete setup from a review for one explicitly chosen, confirmed target.
 It SHALL use the service's effective values without calculating selection,
-applicability or policy. It SHALL keep prospective assessment IDs private
-and SHALL NOT launch or access an assessment.
+applicability or policy. Review alone SHALL NOT launch or access an assessment.
+The UI SHALL keep the prospective ID private until a separate,
+acknowledged launch of that confirmed review.
 
 #### Scenario: Review a confirmed target
 - **WHEN** validation confirms the user's unique supported target with the same ID, language and path

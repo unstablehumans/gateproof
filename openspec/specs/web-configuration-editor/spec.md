@@ -62,13 +62,13 @@ cancellation or failed replacement and SHALL NOT execute or interpret YAML.
 
 ### Requirement: Validate the current configuration
 
-Only an explicit validation action SHALL send the inspected URL, resolved
-revision, active configuration and chosen target ID if present through
-the session-bound Web API. The UI SHALL omit the requested ref and omit
-selection unless the user explicitly overrides it. It SHALL accept only
-a current valid response, prevent duplicate submissions and distinguish
-validation from launch. It SHALL NOT create or access a run, start
-commands or determine policy or results.
+Only explicit validation SHALL send a draft for review. It SHALL send
+the inspected URL, resolved revision, active configuration and chosen
+target ID if present through the session-bound Web API, omitting the ref
+and any selection unless explicitly overridden. Validation SHALL accept
+only a current valid response, prevent duplicates and remain separate
+from launch. Validation SHALL NOT create or access a run, start commands
+or determine policy or results.
 
 #### Scenario: Validate the default
 - **WHEN** a user validates a repository source after inspecting a branch and choosing a target

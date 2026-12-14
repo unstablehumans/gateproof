@@ -2,11 +2,11 @@
 
 ## Context
 
-[W07c](../../../web/src/setup/reviewedSetup.ts) retains an exact
-launch binding for one confirmed target. [W03](../../../api/README.md)
+[W07c](../../../../web/src/setup/reviewedSetup.ts) retains an exact
+launch binding for one confirmed target. [W03](../../../../api/README.md)
 already defines reviewed launch, protected REST operations and SSE replay.
-[W04](../../../web/mock/run.ts) advances independently of subscriptions.
-[Report](../../../web/src/report/ReportRoute.tsx) already checks access
+[W04](../../../../web/mock/run.ts) advances independently of subscriptions.
+[Report](../../../../web/src/report/ReportRoute.tsx) already checks access
 and serves both complete and partial documents.
 
 ## Goals / Non-Goals
@@ -51,7 +51,7 @@ YAML in navigation state and avoids double submission under StrictMode.
 
 ### D2. Separate refusal from uncertain delivery
 
-Use the [typed client](../../../web/src/shared/api/client.ts) with
+Use the [typed client](../../../../web/src/shared/api/client.ts) with
 the existing same-origin, no-store mutation and response checks. Keep
 retry data only while necessary. Give each error safe localized guidance.
 
@@ -92,7 +92,7 @@ messages. Render plain text only. Avoid raw output, error bodies, tool
 arguments, invented verdicts or client-side masking heuristics.
 
 For an active snapshot open one native EventSource using
-[`streamUrl` and `decodeEvent`](../../../web/src/shared/api/events.ts).
+[`streamUrl` and `decodeEvent`](../../../../web/src/shared/api/events.ts).
 Close it explicitly on error to prevent independent browser reconnects.
 Use SSE as ordered notifications for status reads. A gate completion
 event lacks both the full baseline record and the next gate, so replaying
@@ -171,12 +171,12 @@ each line. Preserve focus during updates and give it a predictable target
 when an action disappears. Test long identifiers and summaries in both
 themes from 320 CSS pixels.
 
-Exercise the [loopback cases](../../../web/README.md#repeatable-cases)
+Exercise the [loopback cases](../../../../web/README.md#repeatable-cases)
 with synthetic inputs. Use deterministic clocks, held responses and
 schema-checked fixtures for exact races, invalid streams, stalled bodies
 and expiry. Verify native browser delivery and reload against W04 as
 well as the production build without mock code. Follow the
-[Web verification procedure](../../../web/README.md#verification).
+[Web verification procedure](../../../../web/README.md#verification).
 
 ## Risks / Trade-offs
 
