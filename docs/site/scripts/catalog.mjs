@@ -71,8 +71,15 @@ function code(value) {
   return '`' + value + '`';
 }
 
-export function render(lang, version, rows, ids) {
-  const text = JSON.parse(read('scripts/catalog-' + lang + '.json'));
+export function render(lang, version, rows, ids, text = JSON.parse(read('scripts/catalog-' + lang + '.json'))) {
+  function checkLabel(value, key) {
+    assert(typeof value === 'string' && /^[\p{L}\p{N}][\p{L}\p{N} .-]*$/u.test(value),
+      'Check plain text label ' + key + ' in catalog-' + lang + '.json');
+  }
+  for (const key of ['version', 'count', 'entryVersion', 'standard', 'optional', 'defect',
+    'requires', 'evidence', 'fix', 'rule', 'contains']) {
+    checkLabel(text[key], key);
+  }
   const sorted = [...rows].sort((a, b) => Buffer.compare(Buffer.from(a.id), Buffer.from(b.id)));
   assert.deepEqual(sorted.map(row => row.id), ids, 'Check catalog inventory against source');
   const lines = [text.version + ' ' + code(version) + ' · ' + text.count + ' ' + rows.length];
@@ -81,7 +88,7 @@ export function render(lang, version, rows, ids) {
     assert(/^[A-Z]+-\d+$/.test(row.id) && row.id.split('-')[0] === row.category);
     if (category !== row.category) {
       category = row.category;
-      assert(text.categories[category], 'Missing catalog category label for ' + category);
+      checkLabel(text.categories?.[category], category);
       lines.push('## ' + category + ' · ' + text.categories[category] + ' {#cat-' + category.toLowerCase() + '}');
     }
     lines.push('### ' + row.id + ' {#' + row.id.toLowerCase() + '}');

@@ -49,3 +49,17 @@ test('published catalog matches source inputs and generated facts', () => {
   assert.throws(() => verify({...state, hash: 'changed'}), /catalog/);
   assert.throws(() => verify(state, text => text.replace('QLT-001 {#qlt-001}', 'Changed {#qlt-001}')), /catalog/);
 });
+
+test('render refuses missing, empty and unsafe field and category translations', () => {
+  for (const lang of ['en', 'ru']) {
+    const labels = JSON.parse(readFileSync('scripts/catalog-' + lang + '.json', 'utf8'));
+    for (const bad of [undefined, ' ', 'one\ntwo', '{1+2}', '<Component />', 42]) {
+      for (const key of Object.keys(labels)) {
+        const changed = { ...labels, [key]: bad };
+        assert.throws(() => render(lang, '1.0.0', [row], [row.id], changed), /label/);
+      }
+      const changed = { ...labels, categories: { QLT: bad } };
+      assert.throws(() => render(lang, '1.0.0', [row], [row.id], changed), /label/);
+    }
+  }
+});

@@ -15,17 +15,22 @@ Check the scenario version before comparing results across runs.
   the ID under its category and expand **Conditions**.
 
 **Severity** describes the defect's impact. **CWE** identifies the type
-of weakness when available. The implementation names the supported
-language. GateProof checks applicability against the selected module
+of weakness when available. The first label below each ID gives the
+supported language. GateProof checks applicability against the selected module
 during the assessment.
 
 The `standard` profile skips optional scenarios. Use `extended` for the
 full catalog or `custom` to include specific categories or IDs.
 
-**Evidence** describes what a gate must report. GateProof ignores findings
+**Expected evidence** describes what a gate must report. GateProof ignores findings
 already present in that gate's baseline. When an entry lists files and
 rules or messages, a new finding must match a listed file and either an
 exact rule ID or a message containing the listed text.
+
+Catalog paths start at the module root. Report paths start at the
+repository root. For a module in `services/api`, look for
+`services/api/internal/gateproof/qlt001/unreachable.go` in the report for
+`QLT-001`.
 
 ## Check a finding {#examples}
 

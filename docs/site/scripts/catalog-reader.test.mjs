@@ -31,7 +31,7 @@ for (const [lang, { dir, load, conditions }] of Object.entries(pages)) {
     assert.equal(meta.slug, '/catalog');
     assert.equal(meta.toc_max_heading_level, 2);
     includesAll(intro, ['gateproof scenarios list', 'gateproof scenarios show', load, conditions,
-      'CWE', 'standard', 'extended', 'custom']);
+      'services/api/internal/gateproof/qlt001/unreachable.go', 'CWE', 'standard', 'extended', 'custom']);
     includesAll(guide, ['(./assessment.md#selection)', '(./gates.md)', '(./index.md)']);
   });
 
