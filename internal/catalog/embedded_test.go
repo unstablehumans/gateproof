@@ -23,16 +23,22 @@ func TestEmbeddedReturnsValidCatalog(t *testing.T) {
 	}
 }
 
-// TestEmbeddedCatalogShipsTheFirstScenarios verifies the built-in set:
-// the five change-04 scenarios are present in identifier order, the set
-// validates at load time and profile queries stay deterministic.
-func TestEmbeddedCatalogShipsTheFirstScenarios(t *testing.T) {
+func TestEmbeddedCatalogInventory(t *testing.T) {
 	built, err := catalog.Embedded()
 	if err != nil {
 		t.Fatalf("Embedded failed: %v", err)
 	}
 
-	want := []string{"CRYPTO-001", "INJ-002", "QLT-001", "REL-001", "TLS-001"}
+	var want []string
+	for _, category := range []string{"CONC", "CRYPTO", "INJ", "LEAK", "QLT", "REL", "SECRET", "TLS"} {
+		for _, suffix := range []string{"-001", "-002", "-003"} {
+			want = append(want, category+suffix)
+		}
+	}
+	extended, err := built.ByProfile(catalog.ProfileExtended)
+	if err != nil || !slices.Equal(scenarioIDs(extended), want) {
+		t.Fatalf("extended profile = %v, %v", scenarioIDs(extended), err)
+	}
 	got := []string{}
 	for _, scenario := range built.All() {
 		got = append(got, scenario.ID)
@@ -52,8 +58,8 @@ func TestEmbeddedCatalogShipsTheFirstScenarios(t *testing.T) {
 	if !slices.Equal(scenarioIDs(standard), scenarioIDs(again)) {
 		t.Error("profile queries are not deterministic")
 	}
-	if len(standard) != len(want) {
-		t.Errorf("standard profile = %d scenarios, want %d", len(standard), len(want))
+	if len(standard) != 20 {
+		t.Errorf("standard profile = %d scenarios, want %d", len(standard), 20)
 	}
 }
 

@@ -6,4 +6,4 @@ package domain
 const EngineVersion = "0.1.0-dev"
 
 // CatalogVersion is the version of the embedded scenario catalog as a whole.
-const CatalogVersion = "0.1.0-dev"
+const CatalogVersion = "0.1.0-dev.6"

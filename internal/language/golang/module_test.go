@@ -10,6 +10,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/unstablehumans/gateproof/internal/evaluator"
 	"github.com/unstablehumans/gateproof/internal/language"
 	"github.com/unstablehumans/gateproof/internal/language/contract"
 	"github.com/unstablehumans/gateproof/internal/language/golang"
@@ -155,9 +156,9 @@ func TestGoFacts(t *testing.T) {
 }
 
 func TestGoMutation(t *testing.T) {
-	w := workspace(t, map[string]string{"go.mod": manifest, "file.go": "package test", "added.go": "package test"})
-	m := golang.Module{Tools: tools{issues: []language.ValidationIssue{{File: "added.go"}, {File: "file.go", InMutationFiles: true}, {Message: "unknown"}}}}
-	mut := language.Mutation{Files: []string{"added.go"}, DefectCheck: func(fs.FS) error { return nil }}
+	w := workspace(t, map[string]string{"go.mod": manifest, "file.go": "package test", "injected/added.go": "package test"})
+	m := golang.Module{Tools: tools{issues: []language.ValidationIssue{{File: "injected/added.go"}, {File: "file.go", InMutationFiles: true}, {Message: "unknown"}}}}
+	mut := language.Mutation{Files: []string{"injected/added.go"}, DefectCheck: func(fs.FS) error { return nil }}
 	target := language.Target{Language: "go"}
 	r, err := m.ValidateMutation(t.Context(), w, target, mut)
 	if err != nil || !r.DefectPresent || len(r.UnrelatedIssues()) != 2 || !r.Issues[0].InMutationFiles {
@@ -170,5 +171,83 @@ func TestGoMutation(t *testing.T) {
 	m.Tools = tools{err: context.Canceled}
 	if _, err = m.ValidateMutation(t.Context(), w, target, mut); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
+	}
+}
+
+func TestGoScenarioValidation(t *testing.T) {
+	const base = "svc/internal/sample/"
+	const source = base + "sample.go"
+	for _, tt := range []struct {
+		name, extra string
+		diagnostics []language.ValidationIssue
+		invalid     bool
+	}{
+		{"isolated auxiliary test", "", nil, false},
+		{"added file diagnostic", "", []language.ValidationIssue{{File: source}}, true},
+		{"sibling source", base + "other.go", nil, true},
+		{"sibling test", base + "other_test.go", nil, true},
+		{"nested module", "svc/internal/go.mod", nil, true},
+		{"module at injection", base + "go.mod", nil, true},
+		{"unrelated root", "go.mod", nil, false},
+		{"unrelated sibling", "svc/internal/other/go.mod", nil, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			files := map[string]string{"svc/go.mod": manifest, source: "package sample", base + "sample_test.go": "package sample"}
+			if tt.extra != "" {
+				files[tt.extra] = "package sample"
+			}
+			m := golang.Module{Tools: tools{issues: tt.diagnostics}}
+			r, err := m.ValidateMutation(t.Context(), workspace(t, files), language.Target{Path: "svc"}, language.Mutation{
+				Files: []string{source, base + "sample_test.go"}, DefectCheck: func(fs.FS) error { return nil },
+			})
+			if err != nil || !r.DefectPresent || (evaluator.ValidationVerdict(r) == evaluator.VerdictInvalid) != tt.invalid {
+				t.Fatalf("validation = %+v, %v, want invalid=%t", r, err, tt.invalid)
+			}
+			if tt.diagnostics != nil && (len(r.Issues) != 1 || !r.Issues[0].InMutationFiles) {
+				t.Fatalf("lost diagnostic membership: %+v", r)
+			}
+		})
+	}
+}
+
+func TestGoRejectsMissingMutationBeforeCompilation(t *testing.T) {
+	w := workspace(t, map[string]string{"go.mod": manifest})
+	m := golang.Module{Tools: tools{err: errors.New("must not compile unverified bytes")}}
+	result, err := m.ValidateMutation(t.Context(), w, language.Target{}, language.Mutation{
+		Files: []string{"missing/file.go"}, DefectCheck: func(fs.FS) error { return fs.ErrNotExist },
+	})
+	if err != nil || result.DefectPresent || evaluator.ValidationVerdict(result) != evaluator.VerdictInvalid {
+		t.Fatal(result, err)
+	}
+}
+
+func TestGoRejectsIgnoredPackages(t *testing.T) {
+	for _, tt := range []struct {
+		root, pattern string
+		invalid       bool
+	}{
+		{"", "./internal/gateproof", true},
+		{"svc", "gateproof", true},
+		{"svc", "./internal/gateproof/probe", true},
+		{"svc", "./", true},
+		{"svc", `"./internal//gateproof"`, false},
+		{"svc", "./gateproof", false},
+		{"svc", "./internal/gate", false},
+		{"svc", "internal/other", false},
+	} {
+		t.Run(tt.root+"-"+tt.pattern, func(t *testing.T) {
+			file := filepath.Join(tt.root, "internal/gateproof/probe/source.go")
+			w := workspace(t, map[string]string{
+				filepath.Join(tt.root, "go.mod"): manifest + "\nignore " + tt.pattern + "\n",
+				file:                             "package probe",
+			})
+			m := golang.Module{Tools: tools{}}
+			result, err := m.ValidateMutation(t.Context(), w, language.Target{Path: tt.root}, language.Mutation{
+				Files: []string{file}, DefectCheck: func(fs.FS) error { return nil },
+			})
+			if err != nil || !result.DefectPresent || result.Invalid != tt.invalid {
+				t.Fatalf("validation = %+v, %v, want invalid=%t", result, err, tt.invalid)
+			}
+		})
 	}
 }

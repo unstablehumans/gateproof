@@ -148,7 +148,16 @@ func (m Module) ValidateMutation(
 			return language.ValidationResult{}, err
 		}
 	}
-	present := mut.DefectCheck != nil && mut.DefectCheck(w.FS()) == nil
+	if mut.DefectCheck == nil || mut.DefectCheck(w.FS()) != nil {
+		return language.ValidationResult{}, nil
+	}
+	placement, err := packageConflict(w, t, mut.Files)
+	if err != nil {
+		return language.ValidationResult{}, err
+	}
+	if placement != nil {
+		return language.ValidationResult{Invalid: true, DefectPresent: true, Issues: []language.ValidationIssue{*placement}}, nil
+	}
 	issues, err := m.Tools.Check(ctx, w, t)
 	if err != nil {
 		return language.ValidationResult{}, err
@@ -162,7 +171,7 @@ func (m Module) ValidateMutation(
 		}
 		issues[i].InMutationFiles = issue.File != "" && slices.Contains(mut.Files, issue.File)
 	}
-	return language.ValidationResult{DefectPresent: present, Issues: issues}, nil
+	return language.ValidationResult{Invalid: len(issues) > 0, DefectPresent: true, Issues: issues}, nil
 }
 
 func contained(w *language.Workspace, name string) error {
@@ -171,4 +180,73 @@ func contained(w *language.Workspace, name string) error {
 	}
 	_, err := w.Resolve(name)
 	return err
+}
+
+// packageConflict detects packages skipped by ./... or mixed with existing Go
+// sources. Reject these before a compiler can report ambiguous setup errors.
+func packageConflict(w *language.Workspace, target language.Target, added []string) (*language.ValidationIssue, error) {
+	root := targetScope(target)
+	manifest := path.Join(root, "go.mod")
+	data, err := w.ReadFile(manifest)
+	if err != nil {
+		return nil, err
+	}
+	module, err := modfile.Parse(manifest, data, nil)
+	if err != nil {
+		return nil, fmt.Errorf("golang: invalid module manifest %q", manifest)
+	}
+	seen := map[string]bool{}
+	for _, name := range added {
+		dir := path.Dir(name)
+		if path.Ext(name) != ".go" || seen[dir] {
+			continue
+		}
+		seen[dir] = true
+		if ignoredPackage(strings.TrimPrefix(dir, root+"/"), module.Ignore) {
+			return &language.ValidationIssue{File: manifest, Message: "module ignores the injected package"}, nil
+		}
+		for parent := dir; parent != root; parent = path.Dir(parent) {
+			if parent == "." {
+				return nil, language.ErrEscapesWorkspace
+			}
+			mod := path.Join(parent, "go.mod")
+			exists, err := w.Exists(mod)
+			if err != nil {
+				return nil, err
+			}
+			if exists {
+				return &language.ValidationIssue{File: mod, Message: "nested module excludes the injected package"}, nil
+			}
+		}
+		entries, err := fs.ReadDir(w.FS(), dir)
+		if err != nil {
+			return nil, err
+		}
+		for _, entry := range entries {
+			file := path.Join(dir, entry.Name())
+			if !entry.IsDir() && path.Ext(file) == ".go" && !slices.Contains(added, file) {
+				return &language.ValidationIssue{File: file, Message: "injected package contains existing Go sources"}, nil
+			}
+		}
+	}
+	return nil, nil
+}
+
+// Go anchors ./ patterns at the module root. Other paths match complete
+// directory components anywhere in the module, including ancestors.
+func ignoredPackage(dir string, ignores []*modfile.Ignore) bool {
+	dir = "/" + dir + "/"
+	for _, ignore := range ignores {
+		pattern, anchored := strings.CutPrefix(ignore.Path, "./")
+		if !strings.HasPrefix(pattern, "/") {
+			pattern = "/" + pattern
+		}
+		if !strings.HasSuffix(pattern, "/") {
+			pattern += "/"
+		}
+		if strings.HasPrefix(dir, pattern) || (!anchored && strings.Contains(dir, pattern)) {
+			return true
+		}
+	}
+	return false
 }

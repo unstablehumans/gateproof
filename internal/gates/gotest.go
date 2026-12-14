@@ -13,9 +13,9 @@ import (
 // GoTestAdapter normalizes `go test -json` (test2json) event streams into
 // findings. A diagnostic line (file:line: message or
 // file:line:column: message) in the output of a failing test becomes a
-// finding with the enclosing test name as the rule; package-level
-// diagnostic lines and race or panic stack frames (file:line +0xoffset)
-// become findings with an empty rule and an empty message.
+// finding with the enclosing test name as the rule; stack frames retain
+// their test name. Complete race reports also identify both direct accesses
+// with a dedicated rule, independently of ordinary frame diagnostics.
 // Package-relative locations resolve against the package directory
 // derived from the event's import path with the gate's runtime module
 // path removed; module-prefixed -trimpath locations strip the same
@@ -73,10 +73,11 @@ func parseGoTestChannel(gate Gate, channel, text string) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	failedTests, failedPackages := goTestFailures(events)
+	attempts := failedAttempts(events)
+	blocks := map[int][]string{}
 
 	findings := []Finding{}
-	for _, event := range events {
+	for i, event := range events {
 		if event.Action != "output" && event.Action != "build-output" {
 			continue
 		}
@@ -87,17 +88,27 @@ func parseGoTestChannel(gate Gate, channel, text string) ([]Finding, error) {
 		// Build output is failure output by construction; plain output
 		// counts only when its test or package failed, so passing tests'
 		// log lines never become findings.
-		if event.Action == "output" {
-			if event.Test != "" {
-				if !failedTests[pkg+"\x00"+event.Test] {
-					continue
-				}
-			} else if !failedPackages[pkg] {
-				continue
-			}
+		attempt, failed := attempts[i]
+		if event.Action == "output" && !failed {
+			continue
 		}
 		for _, line := range strings.Split(event.Output, "\n") {
 			line = strings.TrimSpace(line)
+			if failed && line != "" {
+				const boundary = "=================="
+				block, open := blocks[attempt]
+				switch {
+				case line == boundary:
+					if open {
+						findings = append(findings, raceAccesses(gate, pkg, block)...)
+					}
+					blocks[attempt] = nil
+				case open && len(block) == 0 && line != raceWarning:
+					delete(blocks, attempt)
+				case open:
+					blocks[attempt] = append(block, line)
+				}
+			}
 			if line == "" {
 				continue
 			}
@@ -136,24 +147,79 @@ func decodeGoTestEvents(channel, text string) ([]goTestEvent, error) {
 	return events, nil
 }
 
-// goTestFailures collects the failed tests and packages of one event
-// stream so output lines are attributed only to failures.
-func goTestFailures(events []goTestEvent) (failedTests, failedPackages map[string]bool) {
-	failedTests = map[string]bool{}
-	failedPackages = map[string]bool{}
-	for _, event := range events {
-		switch event.Action {
+// failedAttempts maps output to the index of its closing fail event.
+// Walk backwards so each repeated test uses only its own outcome.
+func failedAttempts(events []goTestEvent) map[int]int {
+	type key struct{ pkg, test string }
+	failures := map[key]int{}
+	attempts := map[int]int{}
+	for i := len(events) - 1; i >= 0; i-- {
+		e := events[i]
+		k := key{e.Package, e.Test}
+		switch e.Action {
 		case "fail":
-			if event.Test != "" {
-				failedTests[event.Package+"\x00"+event.Test] = true
-			} else {
-				failedPackages[event.Package] = true
+			failures[k] = i
+		case "pass", "skip", "run", "start":
+			delete(failures, k)
+		case "output":
+			if end, ok := failures[k]; ok {
+				attempts[i] = end
 			}
-		case "build-fail":
-			failedPackages[goTestImportPath(event.ImportPath)] = true
 		}
 	}
-	return failedTests, failedPackages
+	return attempts
+}
+
+const raceWarning = "WARNING: DATA RACE"
+
+var raceAccess = regexp.MustCompile(`^(Previous )?([Rr]ead|[Ww]rite) at (0x[[:xdigit:]]+) by (main goroutine|goroutine [0-9]+):$`)
+
+// raceAccesses accepts two conflicting accesses in a delimited detector
+// report. Consume each stack in function/location pairs, attributing only
+// the first pair. An interruption between stacks invalidates the report.
+func raceAccesses(gate Gate, pkg string, block []string) []Finding {
+	if len(block) < 7 || block[0] != raceWarning {
+		return nil
+	}
+	block = block[1:]
+	var accesses []Finding
+	var address, worker string
+	writes := false
+	for i := range 2 {
+		if len(block) < 3 {
+			return nil
+		}
+		match := raceAccess.FindStringSubmatch(block[0])
+		if match == nil || (match[1] == "Previous ") != (i == 1) {
+			return nil
+		}
+		if i == 1 && (match[3] != address || match[4] == worker) {
+			return nil
+		}
+		address, worker = match[3], match[4]
+		writes = writes || strings.EqualFold(match[2], "write")
+		block = block[1:]
+		for len(block) >= 2 && strings.HasSuffix(block[0], "()") {
+			frame := goTestFrame.FindStringSubmatch(block[1])
+			if frame == nil || parseLineNo(frame[2]) == 0 {
+				return nil
+			}
+			if len(accesses) == i {
+				accesses = append(accesses, Finding{
+					File: resolveGoTestPath(gate, pkg, frame[1]), Line: parseLineNo(frame[2]),
+					Rule: "go-test:data-race", Message: raceWarning, Source: gate.Executable,
+				})
+			}
+			block = block[2:]
+		}
+		if len(accesses) != i+1 {
+			return nil
+		}
+	}
+	if !writes || (len(block) > 0 && !strings.HasPrefix(block[0], "Goroutine ")) {
+		return nil
+	}
+	return accesses
 }
 
 // goTestImportPath normalizes a build import path by removing the

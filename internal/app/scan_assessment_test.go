@@ -32,7 +32,7 @@ func TestScanRunsRealGoScenarios(t *testing.T) {
 	if err != nil {
 		t.Skipf("the Go toolchain is unavailable: %v", err)
 	}
-	gate := "version: 1\ngates:\n" +
+	gate := "version: 1\n" + originalSelection + "gates:\n" +
 		"  - {name: vet, executable: " + goPath + ", args: ['vet', './...'], " +
 		"adapter: text, timeout: 120s, findings: stderr, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}\n"
 	files := map[string]string{
@@ -125,3 +125,6 @@ func TestScanRunsRealGoScenarios(t *testing.T) {
 		t.Errorf("baseline findings = %+v, want a clean fixture", result.Baseline[0].Result.Findings)
 	}
 }
+
+// Pin the five change-04 cases for the original verdict and rate regressions.
+const originalSelection = "selection: {profile: custom, include: {ids: [CRYPTO-001, INJ-002, QLT-001, REL-001, TLS-001]}}\n"

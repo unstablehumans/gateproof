@@ -169,6 +169,46 @@ defaults also cap each setting unless the trusted caller supplies a ceiling
 for it. A caller can raise one ceiling without raising the other. An explicit
 configuration file uses its requested limits subject to caller ceilings.
 
+## Built-in Go scenarios
+
+Catalog `0.1.0-dev.6` expands Standard from five to 20 static cases.
+Each selected, applicable scenario incurs a fresh mutation, compilation
+and gate run, so allow more time when comparing scans. To repeat the
+previous selection, use `custom` with CRYPTO-001, INJ-002, QLT-001,
+REL-001 and TLS-001. The first, second and fifth now require specific
+gosec messages and carry version `1.1.0`. All others use `1.0.0`.
+
+Extended adds LEAK-002 and CONC-001 through CONC-003. LEAK-002 requires
+a direct or indirect requirement on `go.opentelemetry.io/otel/trace`
+in the selected module. An absent requirement yields `NOT_APPLICABLE`
+with `missing_otel_trace`. An unresolvable requirement can fail validation
+with `ERROR`. The fixture takes a supplied span and creates no exporter.
+Scanner availability does not affect applicability.
+
+The reference suite compares each injection with a corrected control.
+Detection needs new matching evidence in the designated file.
+
+| Scenarios | Verified source of evidence |
+| --- | --- |
+| CRYPTO-001/002/003, TLS-001/002, SECRET-002, INJ-001/002/003 | golangci-lint with gosec. The two G402 cases distinguish skipped verification from a low minimum version. |
+| REL-001/003, QLT-001/002/003 | golangci-lint with errcheck, bodyclose, govet, revive unused-parameter and staticcheck SA9003 respectively |
+| SECRET-001/003 | Gitleaks github-pat and private-key rules on deterministic synthetic material. The key body cannot decode. |
+| TLS-003, LEAK-001/002/003, REL-002 | Synthetic custom diagnostics with the exact scenario ID as the rule. A configured checker must provide this signal. |
+| CONC-001 | `go test -race -json` on a supported host with an available C compiler |
+| CONC-002/003 | `go test -json` with specific diagnostics for a worker accepting input after shutdown and a second writer entering a guarded region |
+
+Only a configured test gate runs the auxiliary tests during assessment.
+The worker test always releases and joins the worker. The map probe
+holds one guard and waits for a single writer, avoiding concurrent map
+writes. The race integration control supplies an absolute compiler path
+to a supervised synthetic fixture. Assessment PATH stays restricted.
+
+The `go-test` adapter retains ordinary test names on diagnostics and
+frames. It also emits `go-test:data-race` at each direct access in a
+complete detector report from one failed attempt on one output channel.
+Caller and creation frames, passing attempts and isolated warnings
+provide no race evidence.
+
 ## Project capture
 
 `internal/source` reads the current or specified directory through a rooted
@@ -273,9 +313,7 @@ its configured ID. Without declarations every detected candidate is
 eligible. An implicit choice requires exactly one candidate. Gate scopes
 are resolved from their owner and checked component by component before
 baseline. Missing adapters, empty gate or scenario sets and unavailable
-toolchains stop preparation. The production catalog and adapter registry
-are still empty. The assessment command and production fixtures belong to
-later changes.
+toolchains stop preparation.
 
 ## Native composition and lifecycle
 
@@ -381,23 +419,27 @@ cleanup window bounds the wait. Cleanup failures stop the assessment.
 Deliberately detached processes and disk or network policies are outside
 this trusted execution model. Unsupported hosts fail before launch.
 
-## Offline Go toolchain checks
+## Go toolchain checks
 
-The Go module requests a local `go version` probe through the same executor
-as gates. The verified version must meet the manifest minimum. The
-`toolchain` suggestion remains separate. Internal requests set
-`GOTOOLCHAIN=local`, `GOWORK=off`, `GOENV=off`, `GOPROXY=off` and
-`GOSUMDB=off` and use private disposable copies and caches.
+The Go module requests a `go version` probe through the same executor
+as gates. The verified version must meet the manifest minimum. Internal
+requests use `GOTOOLCHAIN=auto`, `GOWORK=off` and `GOENV=off`. Go can
+resolve toolchains and dependencies through the configured proxy with
+checksum verification. The OpenTelemetry reference tests use a contained
+local replacement and leave the assessed manifests unchanged.
+
+The application checks the bytes of every added file. Mismatch errors
+identify the path and omit file contents. The Go module rejects packages
+hidden below another module boundary, excluded by a go.mod `ignore`
+directive or mixed with existing Go sources.
+A pre-existing file at the requested path still fails add-only mutation.
 
 Validation uses `go test -mod=readonly -c -vet=off -o /dev/null ./...`
 from the selected module. A captured vendor tree selects `-mod=vendor`.
-Test sources compile without running test bodies or vet. Supply required
-dependencies in the captured vendor tree or through contained local
-replacements. Missing dependencies and external replacements fail the
-check. The executor does not import the host module cache.
+Test sources compile without running test bodies or vet.
 
-Only complete, classifiable compiler diagnostics count as validation
-issues. Paths are resolved relative to the selected module and mapped
-back to project-relative files before checking mutation membership.
-Unknown failures and interrupted commands are check errors. These
-operations contribute no gate results or detection evidence.
+The Go module sets `ValidationResult.Invalid` for unusable placement
+or classified compiler errors, including errors confined to added files.
+Defect presence and each issue's file membership remain independent.
+Invalid mutations skip gates. Unknown failures and interrupted commands
+remain check errors. Validation supplies no detection evidence.

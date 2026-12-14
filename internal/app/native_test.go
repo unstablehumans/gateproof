@@ -40,7 +40,7 @@ func (*fixtureAdapter) Name() string { return "controlled" }
 func (a *fixtureAdapter) Parse(_ gates.Gate, stdout, _ string) ([]gates.Finding, error) {
 	a.calls++
 	if stdout == "match" {
-		return []gates.Finding{{File: "added.go", Rule: "test"}}, nil
+		return []gates.Finding{{File: "injected/added.go", Rule: "test"}}, nil
 	}
 	return nil, nil
 }
@@ -54,8 +54,8 @@ func fixtureApp(t *testing.T) (*App, NativeOptions, *fixtureAdapter) {
 	a.scenarios, err = catalog.New("1", []catalog.Scenario{{
 		ID: "CRYPTO-001", Version: "1", Category: domain.CategoryCrypto, Severity: domain.SeverityHigh,
 		Description: catalog.LocalizedText{"en": "fixture"}, Recommendations: catalog.LocalizedText{"en": "fixture"}, Tests: []string{"fixture"},
-		Implementations: []catalog.Implementation{{Language: "go", Files: []catalog.FileSpec{{Path: "added.go", Content: "package fixture\n"}}, Applicability: func(language.Facts) (bool, string) { return true, "" }}},
-		Evidence:        catalog.EvidenceSpec{Files: []string{"added.go"}},
+		Implementations: []catalog.Implementation{{Language: "go", Files: []catalog.FileSpec{{Path: "injected/added.go", Content: "package fixture\n"}}, Applicability: func(language.Facts) (bool, string) { return true, "" }}},
+		Evidence:        catalog.EvidenceSpec{Files: []string{"injected/added.go"}},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -102,7 +102,7 @@ func TestAssessmentHelper(t *testing.T) {
 	if err != nil || string(data) != "package fixture\n" {
 		os.Exit(90)
 	}
-	_, err = os.Stat("added.go")
+	_, err = os.Stat("injected/added.go")
 	mutated := err == nil
 	switch os.Args[3] {
 	case "fail":
@@ -111,7 +111,7 @@ func TestAssessmentHelper(t *testing.T) {
 		if os.WriteFile("lib.go", []byte("private edit"), 0600) != nil {
 			os.Exit(91)
 		}
-		if mutated && os.Remove("added.go") != nil {
+		if mutated && os.Remove("injected/added.go") != nil {
 			os.Exit(92)
 		}
 	case "slow":
