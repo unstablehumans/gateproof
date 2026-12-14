@@ -6,7 +6,7 @@ Faster scheduling alone cannot make the suite repeatable.
 
 ## Coverage at the baseline
 
-The [standalone configuration](../../../web/playwright.config.ts) collects
+The [standalone configuration](../../../../web/playwright.config.ts) collects
 108 Chromium cases from 10 files, 2,898 lines of specs. Eight groups
 generate 64 cases across EN/RU, dark/light and 320/1280 CSS pixels.
 The policy, offline and live loops check additional combinations within
@@ -28,16 +28,16 @@ assertions inside each test even if files or titles change.
 | live/assessment.spec.ts | 3 | Chromium, approved public and synthetic private Git, real cancellation, baseline and running states, reload, evidence, expiry, foreign access, CLI replay and cleanup |
 | live/github.spec.ts | 4 | Chromium and WebKit, default branch inspection and revocation, pinned page policy recovery and JSON verification |
 
-The live count is separate. The [live harness](../../../cmd/gpweb/live_integration_test.go)
+The live count is separate. The [live harness](../../../../cmd/gpweb/live_integration_test.go)
 starts two loopback services with supervised native execution. The GitHub
-page case downloads only JSON despite the [walkthrough](../../../web/README.md#trusted-live-verification)
+page case downloads only JSON despite the [walkthrough](../../../../web/README.md#trusted-live-verification)
 describing both formats. Both formats are verified by
-[the Chromium report flow](../../../web/live/report.ts). Synthetic replies
+[the Chromium report flow](../../../../web/live/report.ts). Synthetic replies
 and client-only replay cannot establish live acceptance.
 
 ## Findings
 
-1. **Session exhaustion.** [The mock](../../../web/mock/http.ts#L169)
+1. **Session exhaustion.** [The mock](../../../../web/mock/http.ts#L169)
    returns 503 when a new session would exceed 32. Closing a context leaves
    server state behind. Configuration has no session cleanup. Setup revokes
    only in one journey. The foreign context in mock closes without DELETE.
@@ -111,7 +111,7 @@ The locked install, API checks (21), Biome, typecheck, Vitest (441 in 19
 files), viewer check and build passed. Vite warned about the existing
 large JavaScript chunk. Build and dependency setup are outside timings.
 
-From `web/`, use the [Web verification steps](../../../web/README.md#verification)
+From `web/`, use the [Web verification steps](../../../../web/README.md#verification)
 through build with matching browsers installed. Run once to warm caches,
 then three times sequentially with a distinct output directory each time.
 Use an empty directory outside the checkout for each value of `RUN`.
@@ -147,7 +147,7 @@ the entire expanded suite. Keep the existing schedule unless repeated
 gains exceed observed noise and the full checks remain reliable. Report
 live timings separately because Git, native work and actual expiry dominate.
 
-The separate [trusted run](../../../web/README.md#trusted-live-verification)
+The separate [trusted run](../../../../web/README.md#trusted-live-verification)
 on Go 1.26.12 passed all seven cases with one worker (five Chromium,
 two WebKit 2405). TestLiveWeb took 283.35 s, 286.15 s wall time including
 the Go invocation. The race-enabled harness passed its cleanup checks.

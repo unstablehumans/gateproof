@@ -33,12 +33,12 @@ None.
 ## Impact
 
 - **Track.** User-requested Web verification follow-up to
-  [Phases 4A and 4C](../../../docs/product/implementation-roadmap.md#phase-4--web-platform).
+  [Phases 4A and 4C](../../../../docs/product/implementation-roadmap.md#phase-4--web-platform).
   The mock, frontend, live assessment and reporting work through change
   12, acceptance fixes, loopback repair, session simplification and
   `add-web-report-import` are archived. Core dependency caching and
   Track D documentation are independent.
-- **Requirements.** [MVP v1.3](../../../docs/product/gateproof-mvp-requirements.md)
+- **Requirements.** [MVP v1.3](../../../../docs/product/gateproof-mvp-requirements.md)
   §§13, 16–18, 21, 23 and 25 cover reports, trusted execution, session
   isolation, accessibility, localization and browser verification.
 - **Ownership.** Web owns `web/e2e`, `web/live`, their Playwright
