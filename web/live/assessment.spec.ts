@@ -121,10 +121,35 @@ for (const [kind, url, ref] of [
     await expect(
       page.getByRole("region", { name: "Masked logs" }),
     ).toContainText("without container isolation");
-    if (kind !== "cancel")
+    if (kind !== "cancel") {
+      const response = await page.request.get(
+        `/api/v1/assessments/${id}/report`,
+      );
+      expect(response.status()).toBe(200);
+      const body = await response.text();
+      expect(body.includes("synthetic-read-only")).toBe(false);
+      expect(JSON.parse(body)).toMatchObject({
+        assessment_id: id,
+        project: { revision: ref },
+        state: "COMPLETED",
+        incomplete: false,
+        baseline: [{ name: "vet", successful: true, exit_code: 0 }],
+        metrics: { evaluated: 1, blocked: 1, error: 0, timeout: 0 },
+        scenarios: [
+          {
+            id: "QLT-001",
+            verdict: "BLOCKED",
+            incomplete: false,
+            gates: [
+              { name: "vet", verdict: "BLOCKED", blocking: true, exit_code: 1 },
+            ],
+          },
+        ],
+      });
       await expect(
         page.getByRole("link", { name: "Open report" }),
       ).toBeVisible();
+    }
     if (kind === "private") await screenshots(page);
     expect(
       (

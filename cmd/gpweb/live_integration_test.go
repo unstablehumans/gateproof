@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/unstablehumans/gateproof/internal/backend"
@@ -106,6 +107,14 @@ func TestLiveWeb(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var leaked atomic.Bool
+	handler := server.Handler
+	server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			w = &observedResponse{ResponseWriter: w, marker: private.Password, leaked: &leaked}
+		}
+		handler.ServeHTTP(w, r)
+	})
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
 	cmd := exec.CommandContext(t.Context(), "pnpm", "exec", "playwright", "test", "--config", "live.config.ts")
@@ -118,10 +127,44 @@ func TestLiveWeb(t *testing.T) {
 		t.Error(e)
 	}
 	api.Close()
+	if leaked.Load() {
+		t.Error("private Git marker present in API response")
+	}
 	if err != nil {
 		t.Error(err)
 	}
 	if files, err := os.ReadDir(root); err != nil || len(files) != 0 {
 		t.Fatal("runner workspace not released", err, files)
 	}
+}
+
+func TestObservePrivateResponses(t *testing.T) {
+	var leaked atomic.Bool
+	out := httptest.NewRecorder()
+	w := &observedResponse{ResponseWriter: out, marker: "synthetic-marker", leaked: &leaked}
+	_, _ = w.Write([]byte("event synthetic-"))
+	if leaked.Load() {
+		t.Fatal("false positive")
+	}
+	_, _ = w.Write([]byte("marker"))
+	if !leaked.Load() || out.Body.String() != "event synthetic-marker" {
+		t.Fatal("missed split marker or modified response")
+	}
+}
+
+// Observe JSON and SSE writes without replacing the API or buffering the stream.
+type observedResponse struct {
+	http.ResponseWriter
+	marker, tail string
+	leaked       *atomic.Bool
+}
+
+func (w *observedResponse) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+func (w *observedResponse) Write(p []byte) (int, error) {
+	data := w.tail + string(p)
+	if strings.Contains(data, w.marker) {
+		w.leaked.Store(true)
+	}
+	w.tail = strings.Clone(data[max(0, len(data)-len(w.marker)+1):])
+	return w.ResponseWriter.Write(p)
 }
