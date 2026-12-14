@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -20,12 +21,16 @@ const maxReportBytes = 64 << 20
 
 var errSaved = errors.New("report: cannot read saved report")
 
-// SavedReport is a read-only snapshot. For schema 2 we keep the validated
-// document alongside the typed view to distinguish absent optional fields
-// from explicit false, empty strings, zeroes and empty arrays.
+// SavedReport retains only the typed projection and fields whose presence
+// or exact decimal representation would otherwise be lost on encoding.
 type SavedReport struct {
 	Report
-	document json.RawMessage
+	extras []savedField
+}
+
+type savedField struct {
+	path  []string
+	value any // A typed zero value or a range-checked json.Number.
 }
 
 // ReadFile validates a single, bounded local document. Neither filesystem
@@ -61,10 +66,10 @@ func readSaved(path string, info os.FileInfo) (SavedReport, error) {
 	if !utf8.Valid(data) || json.Unmarshal(data, &header) != nil || (header.Version != 1 && header.Version != SchemaVersion) {
 		return SavedReport{}, errSaved
 	}
-	d := json.NewDecoder(bytes.NewReader(data))
+	d := shapeDecoder{Decoder: json.NewDecoder(bytes.NewReader(data)), version: header.Version}
 	d.UseNumber()
 	var r Report
-	if !validShape(d, "report", header.Version, 0) || json.Unmarshal(data, &r) != nil {
+	if !d.validShape("report", false) || json.Unmarshal(data, &r) != nil {
 		return SavedReport{}, errSaved
 	}
 	if r.SchemaVersion == 1 {
@@ -73,21 +78,53 @@ func readSaved(path string, info os.FileInfo) (SavedReport, error) {
 	if !validReport(r) {
 		return SavedReport{}, errSaved
 	}
-	saved := SavedReport{Report: r}
-	if r.SchemaVersion == SchemaVersion {
-		saved.document = data
-	}
-	return saved, nil
+	return SavedReport{Report: r, extras: d.extras}, nil
 }
 
-// WriteJSON re-encodes the verified schema 2 document with the usual JSON
-// escaping. Schema 1 always uses the sanitized projection.
+// WriteJSON always starts from the typed report. Only explicit optional
+// zeroes and exact rates can supplement that projection.
 func (s SavedReport) WriteJSON(w io.Writer) error {
-	if s.document == nil {
+	if len(s.extras) == 0 {
 		return WriteJSON(w, s.Report)
 	}
-	data, err := json.Marshal(s.document)
+	data, err := json.Marshal(s.Report)
+	if err != nil {
+		return errSaved
+	}
+	doc, err := projectedObject(data)
+	if err != nil {
+		return errSaved
+	}
+	for _, field := range s.extras {
+		if !field.restore(doc) {
+			return errSaved
+		}
+	}
+	data, err = json.Marshal(doc)
 	return writeDocument(w, data, err)
+}
+
+func (field savedField) restore(node any) bool {
+	for _, step := range field.path[:len(field.path)-1] {
+		switch v := node.(type) {
+		case map[string]any:
+			node = v[step]
+		case []any:
+			index, err := strconv.Atoi(step)
+			if err != nil || index < 0 || index >= len(v) {
+				return false
+			}
+			node = v[index]
+		default:
+			return false
+		}
+	}
+	obj, ok := node.(map[string]any)
+	if !ok {
+		return false
+	}
+	obj[field.path[len(field.path)-1]] = field.value
+	return true
 }
 
 // WriteJSON checks the entire encoded size before committing any output.
@@ -144,60 +181,62 @@ var objects = map[string]fields{
 	"threshold":       {required: "minimum_percent confirmed reason"},
 }
 
-func validShape(d *json.Decoder, name string, version, depth int) bool {
+type shapeDecoder struct {
+	*json.Decoder
+	version int
+	path    []string
+	extras  []savedField
+}
+
+func (d *shapeDecoder) retain(value any) {
+	if d.version == SchemaVersion {
+		d.extras = append(d.extras, savedField{slices.Clone(d.path), value})
+	}
+}
+
+func (d *shapeDecoder) child(key, name string, optional bool) bool {
+	d.path = append(d.path, key)
+	ok := d.validShape(name, optional)
+	d.path = d.path[:len(d.path)-1]
+	return ok
+}
+
+func (d *shapeDecoder) validShape(name string, optional bool) bool {
 	token, err := d.Token()
-	if err != nil || token == nil || depth > 12 {
+	if err != nil || token == nil || len(d.path) > 12 {
 		return false
 	}
 	switch token {
 	case json.Delim('['):
-		for d.More() {
-			if !validShape(d, name, version, depth+1) {
+		if optional && name == "issues" && !d.More() {
+			d.retain([]ValidationIssue{})
+		}
+		for i := 0; d.More(); i++ {
+			if !d.child(strconv.Itoa(i), name, false) {
 				return false
 			}
 		}
 	case json.Delim('{'):
-		if strings.HasSuffix(name, "_rate") {
-			name = "rate"
+		if optional && name == "metadata" && !d.More() {
+			d.retain(map[string]string{})
 		}
-		spec := objects[name]
-		if version == SchemaVersion {
-			spec.required += " " + spec.added
-			switch name {
-			case "report":
-				spec.optional += " cleanup_failed threshold"
-			case "metrics":
-				spec.optional += " partial"
-			}
-		}
-		required, optional := strings.Fields(spec.required), strings.Fields(spec.optional)
-		seen := map[string]bool{}
-		for d.More() {
-			word, err := d.Token()
-			key, ok := word.(string)
-			if err != nil || !ok || seen[key] || name != "metadata" && !slices.Contains(required, key) && !slices.Contains(optional, key) {
-				return false
-			}
-			seen[key] = true
-			if name == "metadata" {
-				key = "fact"
-			}
-			if name == "selection" && key == "gates" {
-				key = "definitions"
-			}
-			if !validShape(d, key, version, depth+1) {
-				return false
-			}
-		}
-		for _, key := range required {
-			if !seen[key] {
-				return false
-			}
+		if !d.validObject(name) {
+			return false
 		}
 	default:
 		if name == "minimum_percent" {
 			_, ok := token.(json.Number)
 			return ok
+		}
+		if optional {
+			switch token {
+			case false:
+				d.retain(false)
+			case "":
+				d.retain("")
+			case json.Number("0"), json.Number("-0"):
+				d.retain(0)
+			}
 		}
 		return true
 	}
@@ -205,13 +244,118 @@ func validShape(d *json.Decoder, name string, version, depth int) bool {
 	return err == nil
 }
 
-// Use only the typed projection for legacy output. Remove the fields added
-// in schema 2 so that a zero value never implies a recorded measurement.
-func legacyJSON(data []byte) ([]byte, error) {
+func (d *shapeDecoder) validObject(name string) bool {
+	if strings.HasSuffix(name, "_rate") {
+		name = "rate"
+	}
+	spec := objects[name]
+	if d.version == SchemaVersion {
+		spec.required += " " + spec.added
+		switch name {
+		case "report":
+			spec.optional += " cleanup_failed threshold"
+		case "metrics":
+			spec.optional += " partial"
+		}
+	}
+	required, optional := strings.Fields(spec.required), strings.Fields(spec.optional)
+	seen := map[string]bool{}
+	var value json.Number
+	var available bool
+	for d.More() {
+		word, err := d.Token()
+		key, ok := word.(string)
+		opt := slices.Contains(optional, key)
+		if err != nil || !ok || seen[key] || name != "metadata" && !slices.Contains(required, key) && !opt {
+			return false
+		}
+		seen[key] = true
+		child := key
+		switch {
+		case name == "rate":
+			t, err := d.Token()
+			if key == "available" {
+				available, ok = t.(bool)
+			} else {
+				value, ok = t.(json.Number)
+			}
+			if err != nil || !ok {
+				return false
+			}
+			continue
+		case name == "metadata":
+			child = "fact"
+		case name == "selection" && key == "gates":
+			child = "definitions"
+		}
+		if !d.child(key, child, opt) {
+			return false
+		}
+	}
+	for _, key := range required {
+		if !seen[key] {
+			return false
+		}
+	}
+	return name != "rate" || d.validRate(value, available)
+}
+
+func (d *shapeDecoder) validRate(value json.Number, available bool) bool {
+	if !exactRate(value, available) {
+		return false
+	}
+	f, err := value.Float64()
+	if err != nil {
+		return false
+	}
+	rounded, err := json.Marshal(f)
+	if err != nil {
+		return false
+	}
+	if string(rounded) != value.String() {
+		d.path = append(d.path, "value")
+		d.retain(value)
+		d.path = d.path[:len(d.path)-1]
+	}
+	return true
+}
+
+// Compare the position of the first significant digit with the decimal
+// point. Exponents only shift that position, never allocate powers of ten.
+func exactRate(value json.Number, available bool) bool {
+	text, negative := strings.CutPrefix(value.String(), "-")
+	var exponent int64
+	if i := strings.IndexAny(text, "eE"); i >= 0 {
+		// JSON syntax has already been checked. ParseInt saturates on
+		// overflow, well outside any decimal shift in a 64 MiB input.
+		exponent, _ = strconv.ParseInt(text[i+1:], 10, 32)
+		text = text[:i]
+	}
+	whole, fraction, _ := strings.Cut(text, ".")
+	digits := strings.TrimLeft(whole+fraction, "0")
+	if digits == "" {
+		return true
+	}
+	if negative || !available {
+		return false
+	}
+	places := int64(len(digits)-len(fraction)) + exponent
+	return places < 1 || places == 1 && digits[0] == '1' && strings.Trim(digits[1:], "0") == ""
+}
+
+func projectedObject(data []byte) (map[string]any, error) {
 	var doc map[string]any
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.UseNumber()
-	if err := d.Decode(&doc); err != nil {
+	err := d.Decode(&doc)
+	return doc, err
+}
+
+// Use only the typed projection for legacy output. Remove the fields added
+// in schema 2 so that a zero value never implies a recorded measurement.
+func legacyJSON(data []byte) ([]byte, error) {
+	doc, err := projectedObject(data)
+	if err != nil {
 		return nil, err
 	}
 	remove := func(name string, v any) {

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -295,5 +296,83 @@ func TestReadFileGateEvidenceCounts(t *testing.T) {
 				t.Fatalf("accepted = %v, want %v", err == nil, tc.valid)
 			}
 		})
+	}
+}
+
+func TestSavedRateExactBounds(t *testing.T) {
+	doc, err := json.Marshal(currentReport())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, value      string
+		available, valid bool
+	}{
+		{"above one rounded to one", "1.00000000000000001", true, false},
+		{"above one with exponent", "100000000000000001e-17", true, false},
+		{"negative underflow", "-1e-500", true, false},
+		{"unavailable underflow", "1e-500", false, false},
+		{"huge exponent", "1e999999999999999999", true, false},
+		{"legitimate zero", "0e9999999999", false, true},
+		{"exact decimal", "0.99999999999999999", true, true},
+		{"one with exponent", "0.01E+2", true, true},
+		{"small ratio", "1e-500", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pair := `"value":` + tc.value + `,"available":` + strconv.FormatBool(tc.available)
+			input := strings.Replace(string(doc), `"value":1,"available":true`, pair, 1)
+			if input == string(doc) {
+				t.Fatal("stale test case")
+			}
+			r, err := report.ReadFile(savedFile(t, input))
+			if (err == nil) != tc.valid {
+				t.Fatalf("accepted = %v, want %v", err == nil, tc.valid)
+			}
+			if !tc.valid {
+				return
+			}
+			var buf bytes.Buffer
+			if err := r.WriteJSON(&buf); err != nil {
+				t.Fatal(err)
+			}
+			var replay struct {
+				Categories []struct {
+					Metrics struct {
+						Detection struct {
+							Value json.Number `json:"value"`
+						} `json:"detection_rate"`
+					} `json:"metrics"`
+				} `json:"categories"`
+			}
+			if err := json.Unmarshal(buf.Bytes(), &replay); err != nil || len(replay.Categories) != 1 || replay.Categories[0].Metrics.Detection.Value.String() != tc.value {
+				t.Fatal("lost rate precision")
+			}
+		})
+	}
+}
+
+func TestSavedJSONUsesTypedValues(t *testing.T) {
+	raw, err := json.Marshal(currentReport())
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := strings.NewReplacer(
+		`"assessment_id":"saved"`, `"assessment_id":"\u0073aved","cleanup_failed":false`,
+		`"blocked":1`, `"blocked":1,"partial":0`,
+		`"exit_code":1`, `"exit_code":1,"version":""`,
+		`"value":1`, `"value":0.99999999999999999`,
+	).Replace(string(raw))
+	saved, err := report.ReadFile(savedFile(t, input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := saved.WriteJSON(&buf); err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range []string{`"assessment_id":"saved"`, `"cleanup_failed":false`, `"partial":0`, `"version":""`, `"value":0.99999999999999999`} {
+		if !strings.Contains(buf.String(), part) {
+			t.Errorf("missing typed field %s", part)
+		}
 	}
 }
