@@ -27,6 +27,12 @@ All product functionality must be implemented through OpenSpec changes.
 - Do not modify approved product requirements without explicit permission.
 - Ask for clarification when requirements conflict.
 
+## Documentation language
+
+- Write READMEs and new technical documentation in English. Use English in examples and sample output where the tool supports it.
+- Keep each document in one language. Preserve the language of existing localized documents and product requirements when editing them.
+- Put each translation in a separate file and link to it from the original.
+
 ## Architecture
 
 - Keep the Core Engine language-agnostic.
