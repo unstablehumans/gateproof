@@ -9,6 +9,7 @@ import {
   ListChecks,
   ShieldAlert,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Wire } from "../shared/api/validate";
 import { Button } from "../shared/ui/Button";
@@ -280,14 +281,33 @@ export function Overview({
     timeZone: "UTC",
   }).format(new Date(expires));
   return (
+    <ReportView result={result} download={download} feedback={feedback}>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-secondary sm:ml-auto">
+        <CalendarClock size={15} aria-hidden="true" />
+        {t("expires")} <time dateTime={expires}>{time} UTC</time>
+      </div>
+    </ReportView>
+  );
+}
+
+export function ReportView({
+  result,
+  download,
+  feedback,
+  children,
+}: {
+  result: OverviewProps["result"];
+  download: OverviewProps["download"];
+  feedback: OverviewProps["feedback"];
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  return (
     <div className="report">
       <div className="col-span-full flex flex-wrap items-center gap-3">
         <h1>{t("report")}</h1>
         <ReportStatus result={result} />
-        <div className="flex flex-wrap items-center gap-2 text-xs text-secondary sm:ml-auto">
-          <CalendarClock size={15} aria-hidden="true" />
-          {t("expires")} <time dateTime={expires}>{time} UTC</time>
-        </div>
+        {children}
         {download && (
           <Button
             aria-disabled={feedback === "preparingDownload"}

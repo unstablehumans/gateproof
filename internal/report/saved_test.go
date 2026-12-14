@@ -225,6 +225,9 @@ func TestSavedReportSizeLimit(t *testing.T) {
 	if err := report.WriteJSON(&out, r); err == nil || out.Len() != 0 {
 		t.Error("expected overflow with empty output")
 	}
+	if err := report.WriteHTML(&out, r); err == nil || out.Len() != 0 {
+		t.Error("expected overflow before writing any HTML")
+	}
 }
 
 func TestWriteJSONOutputFailure(t *testing.T) {
@@ -414,5 +417,51 @@ func TestReadFileRejectsContradictoryThreshold(t *testing.T) {
 				t.Fatal("accepted contradictory threshold")
 			}
 		})
+	}
+}
+
+func TestHTMLFormatMetadata(t *testing.T) {
+	for _, tc := range []struct {
+		file, previous, format string
+		valid                  bool
+	}{
+		{"v2-completed", "terminal", "html", true},
+		{"v2-completed", "terminal", "other", false},
+		{"v1", "json", "html", false},
+	} {
+		t.Run(tc.file+"-"+tc.format, func(t *testing.T) {
+			data, err := os.ReadFile("testdata/saved/" + tc.file + ".json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			input := strings.Replace(string(data), `"format": "`+tc.previous+`"`, `"format": "`+tc.format+`"`, 1)
+			saved, err := report.ReadFile(savedFile(t, input))
+			if (err == nil) != tc.valid || tc.valid && saved.Selection.Format != tc.format {
+				t.Fatalf("format %q: %v", saved.Selection.Format, err)
+			}
+		})
+	}
+}
+
+type shortHTMLWriter struct{}
+
+func (shortHTMLWriter) Write(p []byte) (int, error) { return len(p) - 1, nil }
+
+func TestWriteHTML(t *testing.T) {
+	r := currentReport()
+	r.Selection.Format = "html"
+	r.Project.Name = "</script><script>alert(1)</script>\u2028&"
+	var doc, payload bytes.Buffer
+	if err := report.WriteJSON(&payload, r); err != nil {
+		t.Fatal(err)
+	}
+	if err := report.WriteHTML(&doc, r); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(doc.String(), `<script type="application/json" id="report">`+payload.String()+"</script>") || strings.Contains(doc.String(), "<script>alert(1)") {
+		t.Fatal("expected inert, unchanged public JSON")
+	}
+	if err := report.WriteHTML(shortHTMLWriter{}, r); err != io.ErrShortWrite {
+		t.Fatalf("short write: %v", err)
 	}
 }

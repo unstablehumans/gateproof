@@ -1,4 +1,4 @@
-export function secondsFromNanoseconds(value: number, locale: string) {
+export function secondsFromNanoseconds(value: number | string, locale: string) {
   // A floating-point division can round away a nanosecond near the v1 limit.
   const digits = String(value).padStart(10, "0");
   const whole = Number(digits.slice(0, -9)).toLocaleString(locale);

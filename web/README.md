@@ -464,6 +464,27 @@ Add the same message key to both dictionaries in
 from `useTranslation()`. Provide accessible names in both languages.
 The component tests check key parity and English fallback.
 
+## Standalone CLI viewer
+
+`src/offline.tsx` renders the saved CLI report using the production report
+components. It reads the embedded document and uses in-memory preferences.
+The local download saves the original JSON. Keep session checks and
+authorized downloads in the hosted route.
+
+After changing shared presentation, run `pnpm viewer:refresh` from `web/`
+with the pinned tools and commit `internal/report/viewer.html` alongside
+the source. Run `pnpm viewer:check` to rebuild in memory and compare bytes.
+The template includes third-party notices. When upgrading the validator,
+check its [upstream license](scripts/cfworker-LICENSE.md). Neither a Go
+build nor a normal SPA build regenerates the template.
+
+После изменения общих компонентов отчёта выполните `pnpm viewer:refresh`
+из `web/` с закреплёнными версиями инструментов. Добавьте в коммит
+`internal/report/viewer.html` вместе с исходниками. Команда
+`pnpm viewer:check` повторяет сборку в памяти и сверяет результат побайтно.
+При обновлении валидатора проверьте [текст лицензии](scripts/cfworker-LICENSE.md).
+Обычные сборки CLI и Web не перезаписывают шаблон.
+
 ## Verification
 
 Run the same checks as [Web CI](../.github/workflows/web-ci.yml) after setup.
@@ -473,6 +494,7 @@ pnpm api:check
 pnpm check
 pnpm typecheck
 pnpm test
+pnpm viewer:check
 pnpm build
 pnpm test:e2e
 ```

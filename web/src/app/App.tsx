@@ -17,6 +17,7 @@ import { Home } from "../home/Home";
 import { DemoOverview } from "../report/Overview";
 import { ReportRoute } from "../report/ReportRoute";
 import { Assessment } from "../setup/Assessment";
+import { Brand } from "./Brand";
 import { LanguageProvider, Preferences } from "./Preferences";
 import { paths } from "./paths";
 import { LaunchContext, useExecution } from "./useExecution";
@@ -46,21 +47,7 @@ function Shell() {
           {t("skip")}
         </Link>
         <div className="shell flex flex-wrap items-center justify-between gap-x-3">
-          <div className="flex min-h-12 items-center gap-2 text-lg font-bold tracking-tight">
-            <svg
-              aria-hidden="true"
-              width="26"
-              height="26"
-              viewBox="0 0 28 28"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="3"
-              className="text-accent"
-            >
-              <path d="M3 25V5l11-3 11 3v9M9 24V10l5-1.6 5 1.6v3M14 19l5 5 8-9" />
-            </svg>
-            GateProof
-          </div>
+          <Brand />
           <nav
             aria-label={t("navigation")}
             className="order-last flex w-full flex-wrap gap-x-5 sm:order-none sm:mr-auto sm:ml-6 sm:w-auto"

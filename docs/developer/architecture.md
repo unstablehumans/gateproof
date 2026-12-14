@@ -34,7 +34,7 @@ Implementation roadmap: `docs/product/implementation-roadmap.md`.
 | `internal/language/testlang` | The synthetic language module used by architecture tests. |
 | `internal/workspace` | Private working copies, contained materialization and release. |
 | `internal/mutation` | Deterministic template rendering, synthetic secrets, and add-only mutation application. |
-| `internal/report` | The versioned assessment report model built from engine results, with terminal and JSON renderings. Gate arguments never enter the report. |
+| `internal/report` | The versioned assessment report model built from engine results, with terminal, JSON and standalone HTML renderings. Gate arguments never enter the report. |
 
 ## Boundary Rules
 
@@ -295,6 +295,14 @@ or establishes a new CI verdict.
 [Schema 2 examples](../../internal/report/testdata/saved/) cover successful,
 failed and interrupted assessments. Clients pinned to schema 1 must
 update their decoders before accepting schema 2. Web accepts schema 1 fixtures and schema 2 live results.
+
+For `scan --format html`, the CLI embeds the same bounded JSON after
+threshold evaluation in a local, interactive document. The public schema 2
+field `selection.format` records `html`. The saved reader accepts this
+value in schema 2 only. HTML remains an explicit scan option. The CLI
+never opens a browser or writes to a destination path. The versioned
+[viewer](../../web/README.md#standalone-cli-viewer) shares the Web Report
+components and has no API or session dependency.
 
 ## Remote Git
 

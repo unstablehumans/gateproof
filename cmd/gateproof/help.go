@@ -57,6 +57,9 @@ func helpText(cmd *cobra.Command, translator *i18n.Translator, locale string) st
 				name = "-" + flag.Shorthand + ", " + name
 			}
 			key := fmt.Sprintf("cli.flag.%s", strings.ReplaceAll(flag.Name, "-", "_"))
+			if cmd.Name() == "scan" && flag.Name == "format" {
+				key = "cli.scan.format"
+			}
 			fmt.Fprintf(&text, "  %-24s %s\n", name, message(key))
 		}
 	})
