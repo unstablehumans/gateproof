@@ -21,6 +21,8 @@ func newRate(numerator, denominator int) Rate {
 // counted distinctly and never silently dropped, and they never increase
 // an effectiveness metric.
 type Metrics struct {
+	// Partial counts positive verdicts with missing or failed gates.
+	Partial   int `json:"partial,omitempty"`
 	Selected  int `json:"selected"`
 	Unknown   int `json:"unknown_applicability"`
 	Unstarted int `json:"unstarted"`
@@ -113,8 +115,7 @@ func (m Metrics) ScenarioCoverage() Rate {
 	return newRate(m.Evaluated, m.Applicable)
 }
 
-// Incomplete counts the scenarios without a conclusive effectiveness
-// verdict: INVALID, INCONCLUSIVE, ERROR, TIMEOUT and CANCELLED.
+// Incomplete counts incomplete rows, including partial positive verdicts.
 func (m Metrics) Incomplete() int {
-	return m.Invalid + m.Inconclusive + m.Error + m.Timeout + m.Cancelled
+	return m.Partial + m.Invalid + m.Inconclusive + m.Error + m.Timeout + m.Cancelled
 }

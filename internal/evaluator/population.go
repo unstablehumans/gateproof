@@ -9,6 +9,7 @@ import (
 
 // Entry represents one selected scenario. VerdictUnknown means it never started.
 type Entry struct {
+	Partial       bool
 	ID            string
 	Category      domain.Category
 	Severity      domain.Severity
@@ -61,9 +62,12 @@ func Summarize(entries []Entry) (Summary, []CategorySummary, Escapes) {
 }
 
 func summarize(entries []Entry) Summary {
-	var applicable, unknown int
+	var applicable, unknown, partial int
 	var verdicts []Verdict
 	for _, entry := range entries {
+		if entry.Partial {
+			partial++
+		}
 		switch entry.Applicability {
 		case "yes":
 			applicable++
@@ -76,6 +80,7 @@ func summarize(entries []Entry) Summary {
 	}
 	m := ComputeMetrics(verdicts, applicable)
 	m.Selected = len(entries)
+	m.Partial = partial
 	m.Unknown = unknown
 	m.Unstarted = len(entries) - len(verdicts)
 	return Summary{m, m.DetectionRate(), m.PreventionRate(), m.MissRate(), m.EscapeRate(), m.ScenarioCoverage()}
