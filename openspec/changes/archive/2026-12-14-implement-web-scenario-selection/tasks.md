@@ -41,7 +41,7 @@ together in `src/shared/i18n/messages.ts`. Keep tests with the product.
 
 ## 4. Integration and independent review
 
-- [x] 4.1 Run the [Web checks](../../../web/README.md#verification) from a frozen install with pinned tools. Verify `pnpm api:check`, `pnpm check`, `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm test:e2e` pass against production preview and the loopback mock. Check production exclusion of mock code and regressions in Home, setup and reports.
+- [x] 4.1 Run the [Web checks](../../../../web/README.md#verification) from a frozen install with pinned tools. Verify `pnpm api:check`, `pnpm check`, `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm test:e2e` pass against production preview and the loopback mock. Check production exclusion of mock code and regressions in Home, setup and reports.
 - [x] 4.2 Follow the walkthrough with `pnpm dev:mock`. Verify EN/RU × dark/light × 320/1280 CSS pixels in Playwright including keyboard flow, focus, axe, 4.5:1 text and 3:1 control and focus contrast, long values, overlap and overflow.
 - [x] 4.3 Open and inspect actual screenshots from the matrix covering catalog, profiles, filters, pending, discovery, incomplete and confirmed reviews, errors and recovery. Fix and reinspect defects and include representative evidence in the implementation PR.
 - [x] 4.4 Obtain independent review from a subagent who did not implement W07c. Check request fidelity, target and catalog conflicts, session races, privacy, accessibility and W08 boundaries. Fix findings, repeat affected checks and record the recheck.

@@ -35,10 +35,10 @@ W07c completes setup before W08 introduces execution.
 
 ## Impact
 
-- [Phase 4A, Track B](../../../docs/product/implementation-roadmap.md#track-b--assessment-setup)
+- [Phase 4A, Track B](../../../../docs/product/implementation-roadmap.md#track-b--assessment-setup)
   follows archived W07b and `remove-web-ui-preview` (PRs #56 and #61).
   Track A is archived. W08 waits for archived W05c and W07c.
-- [MVP v1.1](../../../docs/product/gateproof-mvp-requirements.md) §§4–6,
+- [MVP v1.1](../../../../docs/product/gateproof-mvp-requirements.md) §§4–6,
   9–10, 16–18, 21, 23 and 25 cover selection, configuration, policy,
   accessibility and verification. Phase 4A uses synthetic data. Changes
   10 and 11 own server enforcement and live assessment integration.
