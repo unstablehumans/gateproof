@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 
+	"github.com/rivo/uniseg"
 	"github.com/unstablehumans/gateproof/internal/catalog"
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/evaluator"
@@ -16,42 +18,55 @@ import (
 // Terminal renders only recorded facts. All external strings pass through
 // SingleLine before reaching either a text line or a matrix cell.
 func (r Report) Terminal(translator *i18n.Translator, locale string) string {
+	return r.TerminalWithWidth(translator, locale, 0)
+}
+
+// TerminalWithWidth renders a styled report for a capable terminal. A missing
+// or invalid width selects the original plain presentation.
+func (r Report) TerminalWithWidth(translator *i18n.Translator, locale string, width int) string {
 	text := func(key string) string {
 		if translator == nil {
 			return key
 		}
 		return translator.Message(locale, key)
 	}
-	t := terminal{locale: locale, message: text}
+	t := terminal{locale: locale, message: text, width: width}
+	if width > 0 {
+		t.outcome(r)
+		t.threshold(r.Threshold)
+		t.headline(r.Metrics)
+		t.escapes(r.Scenarios)
+		t.matrix(r)
+		t.b.WriteByte('\n')
+	}
 	t.header(r)
 	t.section("baseline")
 	for _, g := range r.Baseline {
 		t.gate(g)
 	}
 	t.section("metrics")
-	t.summary(r.Metrics)
+	t.summary(r.Metrics, width <= 0)
 	if r.SchemaVersion == SchemaVersion {
-		t.rate("high", r.HighCritical.Rate, len(r.HighCritical.IDs), r.HighCritical.Evaluated)
+		t.rate(displayRate{
+			key: "high", rate: r.HighCritical.Rate,
+			num: len(r.HighCritical.IDs), den: strconv.Itoa(r.HighCritical.Evaluated),
+		})
 		for _, category := range r.Categories {
-			fmt.Fprintf(&t.b, "\n%s\n", category.Category)
-			t.summary(category.Metrics)
+			fmt.Fprintf(&t.b, "\n%s\n", t.bold(category.Category.String()))
+			t.summary(category.Metrics, true)
 		}
 	}
-	if r.Threshold != nil {
-		fmt.Fprintf(&t.b, "\n%s: %s%% — %s\n", t.label("threshold"), r.Threshold.Minimum, t.label("threshold."+r.Threshold.Reason))
+	if width <= 0 {
+		t.threshold(r.Threshold)
+		t.matrix(r)
 	}
 	if len(r.Scenarios) > 0 {
-		t.matrix(r)
 		t.section("scenarios")
-		var escapes []string
 		for _, s := range r.Scenarios {
 			t.details(s)
-			if (s.Severity == domain.SeverityHigh || s.Severity == domain.SeverityCritical) && (s.Verdict == evaluator.VerdictDetected || s.Verdict == evaluator.VerdictMissed) {
-				escapes = append(escapes, fmt.Sprintf("%s (%s)", i18n.SingleLine(s.ID), s.Verdict))
-			}
 		}
-		if len(escapes) > 0 {
-			fmt.Fprintf(&t.b, "\n%s: %s\n", t.label("escapes"), strings.Join(escapes, ", "))
+		if width <= 0 {
+			t.escapes(r.Scenarios)
 		}
 	}
 	fmt.Fprintf(&t.b, "\n%s\n%s\n", t.label("command_only"), t.label("catalog_only"))
@@ -60,12 +75,13 @@ func (r Report) Terminal(translator *i18n.Translator, locale string) string {
 
 type terminal struct {
 	b       strings.Builder
+	width   int
 	message func(string) string
 	locale  string
 }
 
-func (t *terminal) label(key string) string { return t.message("report." + key) }
-func (t *terminal) section(key string)      { fmt.Fprintf(&t.b, "\n%s\n", t.label(key)) }
+func (t *terminal) label(key string) string { return i18n.SingleLine(t.message("report." + key)) }
+func (t *terminal) section(key string)      { fmt.Fprintf(&t.b, "\n%s\n", t.bold(t.label(key))) }
 func (t *terminal) value(key string, v any) {
 	fmt.Fprintf(&t.b, "%s: %s\n", t.label(key), i18n.SingleLine(fmt.Sprint(v)))
 }
@@ -82,10 +98,37 @@ func (t *terminal) localized(v catalog.LocalizedText) string {
 	return i18n.SingleLine(v[i18n.DefaultLocale])
 }
 
-func (t *terminal) header(r Report) {
-	fmt.Fprintln(&t.b, t.label("title"))
-	t.value("assessment", r.AssessmentID)
-	t.value("state", r.State)
+func (t *terminal) threshold(v *Threshold) {
+	if v == nil {
+		return
+	}
+	if t.width <= 0 {
+		t.b.WriteByte('\n')
+	}
+	fmt.Fprintf(
+		&t.b,
+		"%s: %s%% — %s\n",
+		t.label("threshold"),
+		i18n.SingleLine(v.Minimum.String()),
+		t.bold(t.label("threshold."+v.Reason)),
+	)
+}
+
+func (t *terminal) escapes(rows []Scenario) {
+	escapes := []string{}
+	for _, s := range rows {
+		severe := s.Severity == domain.SeverityHigh || s.Severity == domain.SeverityCritical
+		if severe && (s.Verdict == evaluator.VerdictDetected || s.Verdict == evaluator.VerdictMissed) {
+			escapes = append(escapes, fmt.Sprintf("%s (%s)", i18n.SingleLine(s.ID), t.verdict(s.Verdict)))
+		}
+	}
+	if len(escapes) > 0 {
+		fmt.Fprintf(&t.b, "\n%s: %s\n", t.bold(t.label("escapes")), strings.Join(escapes, ", "))
+	}
+}
+
+func (t *terminal) outcome(r Report) {
+	fmt.Fprintf(&t.b, "%s: %s\n", t.label("state"), t.bold(r.State.String()))
 	if r.Err != "" {
 		t.value("error", t.cause(r.Err))
 	}
@@ -95,7 +138,17 @@ func (t *terminal) header(r Report) {
 	if r.SchemaVersion == 1 {
 		fmt.Fprintln(&t.b, t.label("legacy"))
 	} else if r.Incomplete {
-		fmt.Fprintln(&t.b, t.label("partial"))
+		fmt.Fprintln(&t.b, t.bold(t.label("partial")))
+	} else if t.width > 0 {
+		fmt.Fprintln(&t.b, t.label("complete"))
+	}
+}
+
+func (t *terminal) header(r Report) {
+	fmt.Fprintln(&t.b, t.bold(t.label("title")))
+	t.value("assessment", r.AssessmentID)
+	if t.width <= 0 {
+		t.outcome(r)
 	}
 	t.value("duration", r.Duration)
 	t.value("schema", r.SchemaVersion)
@@ -185,7 +238,16 @@ func (t *terminal) gate(g GateRun) {
 }
 
 func (t *terminal) details(s Scenario) {
-	fmt.Fprintf(&t.b, "\n%s @%s [%s, %s] %s %s\n", i18n.SingleLine(s.ID), i18n.SingleLine(s.Version), s.Category, s.Severity, s.Verdict, i18n.SingleLine(s.CWE))
+	fmt.Fprintf(
+		&t.b,
+		"\n%s @%s [%s, %s] %s %s\n",
+		t.bold(i18n.SingleLine(s.ID)),
+		i18n.SingleLine(s.Version),
+		s.Category,
+		s.Severity,
+		t.verdict(s.Verdict),
+		i18n.SingleLine(s.CWE),
+	)
 	if s.Incomplete {
 		fmt.Fprintln(&t.b, t.label("partial_row"))
 	}
@@ -216,6 +278,9 @@ func (t *terminal) details(s Scenario) {
 }
 
 func (t *terminal) matrix(r Report) {
+	if len(r.Scenarios) == 0 {
+		return
+	}
 	names := []string{}
 	for _, g := range r.Selection.Gates {
 		names = append(names, g.Name)
@@ -242,80 +307,175 @@ func (t *terminal) matrix(r Report) {
 		t.sparseMatrix(r.Scenarios, names)
 		return
 	}
-	w := tabwriter.NewWriter(&t.b, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprint(w, "ID")
+	header := []matrixCell{{text: "ID"}}
 	for _, name := range names {
-		_, _ = fmt.Fprintf(w, "\t%s", i18n.SingleLine(name))
+		header = append(header, matrixCell{text: i18n.SingleLine(name)})
 	}
-	_, _ = fmt.Fprintln(w)
+	table := [][]matrixCell{header}
 	for _, s := range r.Scenarios {
-		cells := map[string]string{}
+		cells := make(map[string]matrixCell, len(s.Gates))
 		for _, g := range s.Gates {
-			if _, duplicate := cells[g.Name]; duplicate || g.Verdict == evaluator.VerdictUnknown {
-				cells[g.Name] = t.label("unavailable")
+			if _, duplicate := cells[g.Name]; duplicate {
+				cells[g.Name] = t.cell(evaluator.VerdictUnknown)
 			} else {
-				cells[g.Name] = g.Verdict.String()
+				cells[g.Name] = t.cell(g.Verdict)
 			}
 		}
-		_, _ = fmt.Fprint(w, i18n.SingleLine(s.ID))
+		row := []matrixCell{{text: i18n.SingleLine(s.ID)}}
 		for _, name := range names {
 			cell, ok := cells[name]
 			if !ok {
-				cell = t.label("missing")
+				cell.text = t.label("missing")
 			}
-			_, _ = fmt.Fprintf(w, "\t%s", cell)
+			row = append(row, cell)
+		}
+		table = append(table, row)
+	}
+	if t.width > 0 {
+		if !t.drawTable(table) {
+			t.sparseMatrix(r.Scenarios, names)
+		}
+		return
+	}
+	w := tabwriter.NewWriter(&t.b, 0, 0, 2, ' ', 0)
+	for _, row := range table {
+		for i, c := range row {
+			if i > 0 {
+				_, _ = fmt.Fprint(w, "\t")
+			}
+			_, _ = fmt.Fprint(w, c.text)
 		}
 		_, _ = fmt.Fprintln(w)
 	}
 	_ = w.Flush()
 }
 
+type matrixCell struct {
+	text    string
+	verdict evaluator.Verdict
+}
+
+func (t *terminal) cell(v evaluator.Verdict) matrixCell {
+	if v == evaluator.VerdictUnknown {
+		return matrixCell{text: t.label("unavailable")}
+	}
+	return matrixCell{text: v.String(), verdict: v}
+}
+
+func (t *terminal) cellText(c matrixCell) string {
+	if c.verdict != evaluator.VerdictUnknown {
+		return t.verdict(c.verdict)
+	}
+	return c.text
+}
+
 // Numbered columns preserve effective order without repeating long labels.
 func (t *terminal) sparseMatrix(rows []Scenario, names []string) {
-	fmt.Fprintln(&t.b, t.label("sparse"))
+	t.legend()
 	columns := make(map[string]int, len(names))
 	for i, name := range names {
 		columns[name] = i + 1
 		fmt.Fprintf(&t.b, "[%d] %s\n", i+1, i18n.SingleLine(name))
 	}
 	for _, s := range rows {
-		fmt.Fprint(&t.b, i18n.SingleLine(s.ID))
-		cells := make(map[int]string, len(s.Gates))
+		id := i18n.SingleLine(s.ID)
+		fmt.Fprint(&t.b, id)
+		cells := make(map[int]matrixCell, len(s.Gates))
+		used := uniseg.StringWidth(id)
 		for _, g := range s.Gates {
-			v := g.Verdict.String()
-			if g.Verdict == evaluator.VerdictUnknown {
-				v = t.label("unavailable")
-			}
-			cells[columns[g.Name]] = v
+			cells[columns[g.Name]] = t.cell(g.Verdict)
 		}
-		for _, i := range slices.Sorted(maps.Keys(cells)) {
-			fmt.Fprintf(&t.b, "  [%d] %s", i, cells[i])
+		for index, i := range slices.Sorted(maps.Keys(cells)) {
+			prefix := fmt.Sprintf("[%d] ", i)
+			cell := cells[i]
+			size := len(prefix) + uniseg.StringWidth(cell.text)
+			sep := "  "
+			// Keep the full scenario ID on its own line on narrow terminals.
+			standaloneID := index == 0 && t.width <= 40
+			if t.width > 0 && (used+len(sep)+size > t.width || standaloneID) {
+				t.b.WriteByte('\n')
+				used = 0
+				sep = strings.Repeat(" ", min(4, max(0, t.width-size)))
+			}
+			fmt.Fprint(&t.b, sep, prefix, t.cellText(cell))
+			used += len(sep) + size
 		}
 		t.b.WriteByte('\n')
 	}
 }
 
-func (t *terminal) summary(m Metrics) {
+func (t *terminal) summary(m Metrics, allRates bool) {
 	if m.Selected != 0 {
-		fmt.Fprintf(&t.b, "  %s %d  %s %d  %s %d  %s %d\n", t.label("selected"), m.Selected, t.label("applicable"), m.Applicable, t.label("unknown"), m.Unknown, t.label("unstarted"), m.Unstarted)
+		fmt.Fprintf(
+			&t.b,
+			"  %s %d  %s %d  %s %d  %s %d\n",
+			t.label("selected"), m.Selected,
+			t.label("applicable"), m.Applicable,
+			t.label("unknown"), m.Unknown,
+			t.label("unstarted"), m.Unstarted,
+		)
 	}
-	fmt.Fprintf(&t.b, "  %s %d  BLOCKED %d  DETECTED %d  MISSED %d\n", t.label("evaluated"), m.Evaluated, m.Blocked, m.Detected, m.Missed)
-	fmt.Fprintf(&t.b, "  NOT_APPLICABLE %d  INVALID %d  INCONCLUSIVE %d  ERROR %d  TIMEOUT %d  CANCELLED %d\n", m.NotApplicable, m.Invalid, m.Inconclusive, m.Error, m.Timeout, m.Cancelled)
+	fmt.Fprintf(
+		&t.b,
+		"  %s %d  %s %d  %s %d  %s %d\n",
+		t.label("evaluated"), m.Evaluated,
+		t.verdict(evaluator.VerdictBlocked), m.Blocked,
+		t.verdict(evaluator.VerdictDetected), m.Detected,
+		t.verdict(evaluator.VerdictMissed), m.Missed,
+	)
+	fmt.Fprintf(
+		&t.b,
+		"  NOT_APPLICABLE %d  INVALID %d  INCONCLUSIVE %d  %s %d  TIMEOUT %d  CANCELLED %d\n",
+		m.NotApplicable,
+		m.Invalid,
+		m.Inconclusive,
+		t.verdict(evaluator.VerdictError),
+		m.Error,
+		m.Timeout,
+		m.Cancelled,
+	)
 	fmt.Fprintf(&t.b, "  %s: %d\n", t.label("incomplete"), m.Incomplete())
-	t.rate("detection_rate", m.Detection, m.Blocked+m.Detected, m.Evaluated)
-	t.rate("prevention_rate", m.Prevention, m.Blocked, m.Evaluated)
-	t.rate("miss_rate", m.Miss, m.Missed, m.Evaluated)
-	t.rate("escape_rate", m.Escape, m.Detected+m.Missed, m.Evaluated)
-	if m.Unknown > 0 {
-		fmt.Fprintf(&t.b, "  %s: N/A (%d/?)\n", t.label("coverage_rate"), m.Evaluated)
-	} else {
-		t.rate("coverage_rate", m.Coverage, m.Evaluated, m.Applicable)
+	if allRates {
+		t.rate(detection(m))
+		t.rate(prevention(m))
+	}
+	t.rate(displayRate{key: "miss_rate", rate: m.Miss, num: m.Missed, den: strconv.Itoa(m.Evaluated)})
+	t.rate(displayRate{key: "escape_rate", rate: m.Escape, num: m.Detected + m.Missed, den: strconv.Itoa(m.Evaluated)})
+	if allRates {
+		t.rate(coverage(m))
 	}
 }
-func (t *terminal) rate(key string, value evaluator.Rate, num, den int) {
-	pct := "N/A"
-	if value.IsAvailable {
-		pct = fmt.Sprintf("%.0f%%", value.Value*100)
+
+type displayRate struct {
+	key  string
+	rate evaluator.Rate
+	num  int
+	den  string
+}
+
+func detection(m Metrics) displayRate {
+	return displayRate{key: "detection_rate", rate: m.Detection, num: m.Blocked + m.Detected, den: strconv.Itoa(m.Evaluated)}
+}
+
+func prevention(m Metrics) displayRate {
+	return displayRate{key: "prevention_rate", rate: m.Prevention, num: m.Blocked, den: strconv.Itoa(m.Evaluated)}
+}
+
+func coverage(m Metrics) displayRate {
+	if m.Unknown > 0 {
+		return displayRate{key: "coverage_rate", num: m.Evaluated, den: "?"}
 	}
-	fmt.Fprintf(&t.b, "  %s: %s (%d/%d)\n", t.label(key), pct, num, den)
+	return displayRate{key: "coverage_rate", rate: m.Coverage, num: m.Evaluated, den: strconv.Itoa(m.Applicable)}
+}
+
+func (r displayRate) text() string {
+	pct := "N/A"
+	if r.rate.IsAvailable {
+		pct = fmt.Sprintf("%.0f%%", r.rate.Value*100)
+	}
+	return fmt.Sprintf("%s (%d/%s)", pct, r.num, r.den)
+}
+
+func (t *terminal) rate(r displayRate) {
+	fmt.Fprintf(&t.b, "  %s: %s\n", t.label(r.key), r.text())
 }
