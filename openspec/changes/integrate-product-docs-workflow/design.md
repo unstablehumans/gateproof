@@ -26,8 +26,9 @@ CI rule would misclassify both kinds of change.
 
 ### Give authors a working starting point
 
-Keep a copyable English template alongside the site README outside the
-published trees. Use a short outcome-led title, prerequisites, steps,
+Keep a copyable English template in `docs/developer/` outside the
+published trees. Link it from the site README and include its path in
+Docs CI triggers. Use a short outcome-led title, prerequisites, steps,
 an observable result and a recovery path. Show how to use separate
 linked EN/RU pages, stable anchors, one task with alternative interfaces
 where supported, and visual evidence when it clarifies a decision.
@@ -36,7 +37,7 @@ Include a small synthetic example that also exercises the checker in CI.
 
 ### Verify what the reader can copy
 
-Use the existing Markdown parser to inspect fenced blocks, including
+Use the existing Markdown parser to inspect code blocks, including
 those nested in lists or quotes. Give each block a language and a simple
 `example=name` marker. Compare its body with a reviewed plain-text file
 in `docs/site/examples/` named `name.lang.txt`. The suffix keeps source
@@ -45,7 +46,8 @@ page pair. Normalize line endings and one final file newline only.
 Check YAML and JSON syntax with the installed parsers. Keep inline names
 and short expressions in prose outside this mechanism.
 
-Reject missing markers, blank files, unsafe names, links through symlinks,
+Reject missing markers (including indented code without a fence), blank
+files, unsafe names, links through symlinks,
 missing fixtures, mismatched content and invalid structured data. Report
 the page, position and example without echoing sample contents. Run the
 same command locally and in Docs CI. Keep screenshot collection on an
