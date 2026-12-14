@@ -564,3 +564,27 @@ test.each(["stale", "ref", "reinspect", "pagehide", "back"])(
     expect(screen.queryByText("OPT-001")).toBeNull();
   },
 );
+test("a comma in a gate, scenario or filter value never introduces an extra item", async () => {
+  const { send } = await open();
+  chooseTarget();
+  await send(validate, {
+    ...review,
+    gate_names: ["vet, unit", "  spaced  name "],
+    scenario_ids: ["A, B"],
+    selection: {
+      profile: "custom",
+      include: { categories: ["A, B"], ids: ["C, D"] },
+    },
+  });
+  const values = () =>
+    Array.from(summary()?.querySelectorAll("li") ?? [], (li) => li.textContent);
+  expect(values()).toEqual([
+    "A, B",
+    "C, D",
+    "A, B",
+    "vet, unit",
+    "  spaced  name ",
+  ]);
+  await send(validate, { ...review, gate_names: ["vet", "unit"] });
+  expect(values()).toEqual(["REL-001", "vet", "unit"]);
+});

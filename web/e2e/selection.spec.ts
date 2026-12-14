@@ -227,7 +227,15 @@ for (const width of [320, 1280])
         );
         await expect(review).toContainText("REL-001");
         expect(requests).toEqual(before);
-        await page.getByRole("checkbox", { checked: true }).last().focus();
+        for (const control of [
+          profile(page, "custom"),
+          page.getByRole("checkbox", { checked: true }).first(),
+          page.getByRole("checkbox", { checked: true }).last(),
+        ]) {
+          await control.focus();
+          await expect(control).toHaveCSS("outline-style", "solid");
+          await checkContrast(page);
+        }
         await checkLayout(page);
         await checkContrast(page);
         const selection = page.getByRole("region", {
@@ -312,4 +320,16 @@ test("long catalog data and gate names wrap at 320px and stay literal", async ({
     ),
   ).not.toContain(marker);
   expect(leaked).toEqual([]);
+});
+test("contrast guard detects a hidden checkbox focus cue", async ({ page }) => {
+  await open(page);
+  await button(page, load).press("Enter");
+  await profile(page, "custom").check();
+  const box = page.getByRole("checkbox").first();
+  await box.press("Space");
+  await page.addStyleTag({
+    content:
+      "input[type=checkbox]:focus-visible{outline-color:var(--color-selected)}",
+  });
+  await expect(checkContrast(page)).rejects.toThrow(/focus/);
 });

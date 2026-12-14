@@ -23,6 +23,21 @@ function Fact({
   );
 }
 
+function Values({ items }: { items: string[] }) {
+  return (
+    <ul className="flex min-w-0 flex-wrap gap-1">
+      {Array.from(items.entries(), ([index, item]) => (
+        <li
+          className="max-w-full rounded bg-selected px-1.5 py-0.5 whitespace-break-spaces"
+          key={index}
+        >
+          <TechnicalLabel>{item}</TechnicalLabel>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function FilterList({ filter }: { filter: Wire["Filters"] | undefined }) {
   const { t } = useTranslation();
   if (!filter?.categories?.length && !filter?.ids?.length)
@@ -30,14 +45,14 @@ function FilterList({ filter }: { filter: Wire["Filters"] | undefined }) {
   return (
     <>
       {!!filter.categories?.length && (
-        <div>
-          {t("categories")} ·{" "}
-          <TechnicalLabel>{filter.categories.join(", ")}</TechnicalLabel>
+        <div className="flex flex-wrap items-center gap-2">
+          {t("categories")}
+          <Values items={filter.categories} />
         </div>
       )}
       {!!filter.ids?.length && (
-        <div>
-          ID · <TechnicalLabel>{filter.ids.join(", ")}</TechnicalLabel>
+        <div className="flex flex-wrap items-center gap-2">
+          ID <Values items={filter.ids} />
         </div>
       )}
     </>
@@ -112,14 +127,14 @@ export function Review({
         </Fact>
         <Fact label={`${t("scenarios")} · ${scenario_ids.length}`}>
           {scenario_ids.length ? (
-            <TechnicalLabel>{scenario_ids.join(", ")}</TechnicalLabel>
+            <Values items={scenario_ids} />
           ) : (
             t("reviewEmpty")
           )}
         </Fact>
         <Fact label={t("reviewGates")}>
           {gate_names.length ? (
-            <TechnicalLabel>{gate_names.join(", ")}</TechnicalLabel>
+            <Values items={gate_names} />
           ) : (
             t("reviewNoGates")
           )}
