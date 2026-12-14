@@ -41,7 +41,7 @@ session-bound report and JSON download. Stop the server with Ctrl+C.
 `pnpm dev:mock`. Откройте показанный локальный адрес в отдельном профиле
 браузера. Используйте только синтетические данные. Начните с главной
 страницы и демо-отчёта, проверьте проект и YAML. Для отчёта со скачиванием
-JSON выполните [пример в консоли](#local-mock-api). Ctrl+C остановит сервер.
+JSON пройдите [запуск оценки](#local-mock-api). Ctrl+C остановит сервер.
 
 ### Explore Home and the Demo Report
 
@@ -225,58 +225,54 @@ and eight simultaneous subscribers per run. Restart to reset all state.
 Use synthetic inputs only. No source is contacted and no command runs.
 The mock cannot establish backend safety or live assessment behavior.
 
-Откройте консоль разработчика на странице локального приложения.
-Выполните блок ниже и дождитесь финального статуса `COMPLETED` в консоли
-при запуске с настройками по умолчанию.
-До реализации запуска в W08 этот пример использует клиент приложения.
-Мок хранит данные в памяти 15 минут. Он не обращается к репозиторию
-и не выполняет команды. Для проверки реального сервера нужен этап 4C.
+### Launch and follow an assessment
 
-Home and opening the project form make no API calls. Try this
-in the browser developer console on the mock origin. All calls use the
-W03 client. W08 owns the eventual browser subscription and recovery logic.
+1. Inspect `https://git.example.test/team/sample.git`, choose `api` and
+   validate **Repository file**. Alternatively load [explicit.yaml](mock/explicit.yaml)
+   with its final newline, select `api` and validate again. Discovery alone
+   cannot launch. Check the SHA, gates, scenarios and effective limits.
+2. Read **Native execution**. Real gates run under the host account without
+   container isolation. Use trusted projects and environments with no
+   production access. In this synthetic walkthrough, check the acknowledgment
+   and choose **Launch assessment**. Changing the review resets consent.
+   Launch clears the draft even if the request is refused.
+3. Follow the [progress screen](docs/execution.png). Inspect baseline gate
+   outcomes, scenario counts and masked logs. Reload during RUNNING.
+   The same session reads status and resumes from the latest sequence.
+   Refresh never submits a new job. If [updates pause](docs/execution-recovery.png), use **Check status**.
+4. After COMPLETED, choose **Open report** and try [JSON download](#inspect-evidence-and-download-the-report).
+   Repeat with **Cancel assessment** during RUNNING. The current state stays
+   visible until confirmation. Closing the page does not cancel the run.
 
-```js
-const { createApi } = await import("/src/shared/api/client.ts");
-const { streamUrl, decodeEvent } = await import("/src/shared/api/events.ts");
-const api = createApi();
-await api.bootstrap();
-const url = "https://git.example.test/team/sample.git";
-const { revision } = await api.inspect({ url, ref: "main" });
-const setup = {
-  url,
-  revision,
-  target_id: "api",
-  config: { source: "repository" },
-};
-const { assessment_id, catalog_version } = await api.validate(setup);
-const launch = {
-  assessment_id,
-  setup,
-  catalog_version,
-  native_acknowledged: true,
-};
-const initial = await api.launch(launch);
-let cursor = initial.sequence;
-const events = new EventSource(streamUrl(assessment_id, cursor));
-events.onerror = () => events.close();
-events.onmessage = async (message) => {
-  const update = decodeEvent(assessment_id, cursor, message);
-  if (update.action === "ignore") return;
-  if (update.event) cursor = update.event.sequence;
-  if (update.action === "refresh") {
-    events.close();
-    console.log(await api.status(assessment_id));
-  }
-};
-```
+The address is `#/assessment/:id/execution`. A lost response triggers a
+status check. If acceptance is still uncertain, check again or explicitly
+choose **Retry launch** for the same ID and input. Only this visit retains
+that request in memory. After reload you can check status only. When the
+session ends the page clears protected data. Start again from setup.
 
-Save the ID before reloading. Recreate the client, call `api.session()` and
-`api.status(assessment_id)`, then subscribe after the returned sequence
-if still active. A disconnect leaves the run advancing every 500 ms.
-After completion use `await api.report(assessment_id)` for the same JSON
-used for display and download. Open the [report overview](#report-overview)
-before ending access with `await api.endSession()`.
+### Запуск оценки
+
+1. Проверьте проект `https://git.example.test/team/sample.git`, выберите
+   `api` и проверьте конфигурацию из репозитория. Для своего YAML загрузите
+   [пример](mock/explicit.yaml) с завершающим переносом строки, выберите
+   `api` и повторите проверку. Сверьте SHA, проверки, сценарии и лимиты.
+2. Прочитайте [предупреждение о запуске](docs/execution-warning.png). Реальные команды получают
+   права учётной записи запуска без контейнерной изоляции. Нужны доверенные
+   проект и среда без доступа к производственным системам. В этом примере
+   мок не исполняет команды. Подтвердите доверие и нажмите **Запустить оценку**.
+   Изменение настроек сбрасывает подтверждение. При запуске черновик удалится.
+3. На экране [Ход оценки](docs/execution-mobile.png) проверьте результаты
+   базовой проверки, счётчик сценариев и журнал. Обновите страницу во время
+   RUNNING. Оценка продолжится в текущей сессии без повторного запуска.
+   Если обновления остановились, нажмите **Проверить состояние**.
+4. После COMPLETED нажмите **Открыть отчёт** и **Скачать JSON**. В новом
+   запуске нажмите **Отменить оценку** и дождитесь фактического результата.
+   Закрытие страницы не отменяет оценку.
+
+Если ответ на запуск потерян, приложение проверит состояние по тому же ID.
+Пока результат неизвестен, можно проверить его снова или нажать **Повторить
+запуск** для отправки того же запроса. После обновления страницы доступна
+только проверка состояния. По окончании сессии данные исчезнут.
 
 ### Inputs
 
@@ -285,17 +281,15 @@ before ending access with `await api.endSession()`.
   a language error. `https://git.example.test/team/empty.git` has no
   repository config. Other sources are denied.
 - Omit the target for discovery. With repository config choose `api` or
-  `worker`. For explicit YAML use `{ source: "explicit", yaml }` with the
-  exact [sample file](mock/explicit.yaml) including its trailing newline.
+  `worker`. For explicit YAML choose **Use my YAML** and load the exact
+  [sample file](mock/explicit.yaml) including its trailing newline.
   It resolves `api` and uses 10.5 seconds and 4096 bytes. The command-free
   template and the [W03 one-hour example](../api/examples/setup.json)
   demonstrate discovery and a capped timeout without launch. Other
   documents yield errors. No general YAML validation takes place.
 - Use `standard` (default), `extended` or `custom` with the sample category
   `REL` and IDs `REL-001` and `REL-002`. Both entries are standard.
-  For example, set `setup.selection` to
-  `{ profile: "custom", include: { ids: ["REL-001"] } }` before review.
-  Preserve the exact setup and supply the resolved target on launch.
+  For one scenario, choose **custom** and include only REL-001 before review.
 
 ### Repeatable cases
 
@@ -303,18 +297,18 @@ Select a case at startup, for example
 `GATEPROOF_MOCK_CASE=baseline pnpm dev:mock`. Unknown names fail startup.
 Ordinary development, production builds and `pnpm preview` have no mock API.
 
-| Case                   | Expected result                                                                                                                                      |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `success` (default)    | Completed report. REL-001 has confirmed detection with incomplete coverage and a gate timeout. REL-002 is missed.                                    |
-| `baseline`             | Separate baseline failure, no scenarios.                                                                                                             |
-| `failure`, `timeout`   | Failure after baseline or timeout after one scenario. These and failed baseline have unavailable reports.                                            |
-| `queue`, `unavailable` | Launch fails with 429 or 503 before acceptance.                                                                                                      |
-| `stale`                | Launch lowers the timeout cap to 60 seconds. Review again after a 409. The explicit 10.5-second setup remains valid.                                 |
-| `lost`                 | The first launch disconnects after acceptance. Read status by the reviewed ID and explicitly retry the same launch to recover the existing run.      |
-| `logs`                 | 110 additional masked logs. Reopen after 0 once sequence exceeds 32 for reset. Read status for the current cursor and truncated tail after 100 logs. |
-| `expiry`               | Access ends after two seconds, including active streams. Protected calls return 401.                                                                 |
+| Case                   | Expected result                                                                                                      |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `success` (default)    | Completed report. REL-001 has confirmed detection with incomplete coverage and a gate timeout. REL-002 is missed.    |
+| `baseline`             | Separate baseline failure, no scenarios.                                                                             |
+| `failure`, `timeout`   | Failure after baseline or timeout after one scenario. These and failed baseline have unavailable reports.            |
+| `queue`, `unavailable` | Launch fails with 429 or 503 before acceptance.                                                                      |
+| `stale`                | Launch lowers the timeout cap to 60 seconds. Review again after a 409. The explicit 10.5-second setup remains valid. |
+| `lost`                 | Launch disconnects after acceptance. The UI automatically finds the same run by ID without another launch.           |
+| `logs`                 | 110 additional masked logs. After 100 entries the UI marks truncation and shows the latest 100 summaries.            |
+| `expiry`               | Access ends after two seconds, including active streams. Protected calls return 401.                                 |
 
-For a partial report, call `await api.cancel(assessment_id)` while REL-001
+For a partial report, choose **Cancel assessment** while REL-001
 is running its first gate (steps 7–8 of the default run). Other active
 cancellations omit the report. Cancellation during FINALIZING leaves
 completion in control. A pending report returns 409 REPORT_PENDING.
@@ -323,25 +317,28 @@ report fields remain provisional as documented in the API notes.
 For precise timing, run `pnpm exec vitest run mock/http.test.ts` with
 its manual clock, including dropped connections and replay cursor tests.
 
+Для проверки ошибок перезапустите сервер с нужным вариантом, например
+`GATEPROOF_MOCK_CASE=baseline pnpm dev:mock`. При BASELINE_FAILED сценарии
+не запустятся. Сравните `queue` (очередь заполнена), `lost` (восстановление
+по ID), `logs` (последние 100 записей) и `expiry` (сессия на две секунды).
+Для частичного отчёта в обычном запуске отмените оценку, пока в REL-001
+выполняется `vet`. При отмене на этапе FINALIZING оценка успеет завершиться.
+
 ## Report overview
 
-Complete the [mock walkthrough](#local-mock-api) in a dedicated local browser
-profile. Once the final status appears in the console, open the report in
-the same tab with the ID from the walkthrough.
+Complete the [mock walkthrough](#local-mock-api) and choose **Open report**
+when results are available. For a failed baseline without a report, inspect
+the individual gates on the progress screen.
 
-В той же вкладке выполните следующую строку в консоли. Отчёт доступен
-только в сессии владельца. Одного идентификатора для доступа недостаточно.
-
-```js
-location.hash = `/assessment/${assessment_id}/report`;
-```
+Нажмите **Открыть отчёт** после завершения оценки. Отчёт доступен только
+в сессии владельца. Одного идентификатора для доступа недостаточно.
 
 The direct link is `#/assessment/:id/report`. Only the owning session can
 read the assessment. Opening this link reads the current session, then the
 snapshot, then the report if available. The ID grants no access by itself.
 The time shown is the fixed session deadline in UTC. Reload before expiry
 to read the latest snapshot. A pending view does not poll. Expiry or a
-401 clears the results. After `await api.endSession()`, reload to verify
+401 clears the results. After restarting the mock server, reload to verify
 that the session is unavailable. Another tab ending the session is detected
 on the next protected read.
 
@@ -394,18 +391,17 @@ runs. The finding on line 4 of `sample.go` belongs to `vet` (run #1).
 `unit` timed out. Switch language to read the translated recommendation
 and press Space to collapse the row.
 
-Choose **Download JSON**. Compare `gateproof-<assessment_id>.json` with
-`await api.report(assessment_id)` in the mock. The file contains both
-scenarios and both translations. Each click checks the current report
-against the displayed document. End the mock session with
-`await api.endSession()` and try again. Access loss clears the report
-and prevents download. The original UTC deadline still applies.
+Choose **Download JSON**. Inspect `gateproof-<assessment_id>.json`. The file
+contains both scenarios and both translations. Each click checks the current
+report against the displayed document. Restart the mock server and try
+again. Access loss clears the report and prevents download. The original
+UTC deadline still applies.
 
 Only one exact gate name match within the scenario can identify a run.
 If the report changes or access ends, the results disappear and no file
 is saved. After a temporary failure, retry the download explicitly.
 
-В отчёте из примера в консоли оставьте фильтры `DETECTED` и `unit`.
+В отчёте из примера оставьте фильтры `DETECTED` и `unit`.
 Перейдите к кнопке **Подробности** в строке #1 REL-001 и нажмите Enter.
 В [раскрытой строке](docs/evidence-mobile.png) видны оба запуска.
 Проблему в строке 4 файла `sample.go` нашла проверка `vet` (запуск #1).
@@ -413,8 +409,7 @@ is saved. After a temporary failure, retry the download explicitly.
 перевод рекомендации. Пробел сворачивает строку. **Скачать JSON**
 сохраняет весь отчёт с обоими сценариями и переводами.
 
-Сравните файл с результатом `await api.report(assessment_id)`.
-Завершите сессию командой `await api.endSession()` и повторите попытку
+Перезапустите сервер с моком и повторите попытку
 скачивания. После потери доступа результаты исчезнут, файл не сохранится.
 
 ## Development

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../shared/ui/Button";
 import { Panel } from "../shared/ui/Panel";
 import { problem } from "./document";
+import { Launch } from "./Launch";
 import { Review } from "./Review";
 import { Selection } from "./Selection";
 import { Targets } from "./Targets";
@@ -243,6 +244,9 @@ export function Configuration(props: ConfigurationProps) {
         </div>
       </Panel>
       {review && <Review review={review} target={chosen} />}
+      {review?.binding && (
+        <Launch busy={busy} binding={review.binding} project={props.project} />
+      )}
     </>
   );
 }

@@ -1,6 +1,39 @@
 import { createInstance } from "i18next";
 
 const en = {
+  execution: "Assessment progress",
+  submitting: "Submitting assessment…",
+  readingStatus: "Checking assessment status…",
+  checkingLaunch: "Launch response lost. Checking status…",
+  uncertain:
+    "The assessment may still start. Check its status or retry the same launch.",
+  ackRequired: "Execution acknowledgment required. Review the setup again.",
+  queueFull: "The queue is full. Try again later.",
+  runMissing: "Assessment not found",
+  retryLaunch: "Retry launch",
+  checkStatus: "Check status",
+  backSetup: "Back to setup",
+  openReport: "Open report",
+  reconnecting: "Connection interrupted. Checking status…",
+  disconnected: "Live updates paused. Check status to reconnect.",
+  cancelRun: "Cancel assessment",
+  requestCancel: "Requesting cancellation…",
+  cancelRequested: "Cancellation requested. Waiting for confirmation…",
+  checkingCancel: "Could not confirm cancellation. Checking status…",
+  cancelFailure: "Cancellation not confirmed. You can try again.",
+  finishedCount: "Completed scenarios",
+  runLogs: "Masked logs",
+  logsEmpty: "No log entries yet.",
+  logsTruncated: "Earlier log entries omitted.",
+  currentScenario: "Current scenario",
+  currentGate: "Current gate",
+  nativeTitle: "Native execution",
+  nativeWarning:
+    "Gates run directly on the host without container isolation. They can access everything the host account can. Use only a trusted project and a trusted environment without production access.",
+  discardDraft:
+    "Launching clears this setup draft, even if the request is refused.",
+  nativeConsent: "I trust this project and the execution environment.",
+  launch: "Launch assessment",
   homeQuestion: "Which defects could slip past your checks?",
   homePurpose:
     "Even when your tests and linters pass, it’s hard to tell which defects they would find. GateProof measures what those same checks catch when a known defect appears. Your original project stays untouched.",
@@ -261,6 +294,40 @@ const en = {
 };
 
 const ru: typeof en = {
+  execution: "Ход оценки",
+  submitting: "Отправляем запрос на запуск…",
+  readingStatus: "Получаем состояние оценки…",
+  checkingLaunch: "Нет ответа на запрос запуска. Проверяем состояние…",
+  uncertain:
+    "Оценка ещё может начаться. Проверьте состояние или повторите тот же запрос.",
+  ackRequired: "Нужно подтвердить запуск. Проверьте настройки заново.",
+  queueFull: "Очередь заполнена. Повторите попытку позже.",
+  runMissing: "Оценка не найдена",
+  retryLaunch: "Повторить запуск",
+  checkStatus: "Проверить состояние",
+  backSetup: "Вернуться к настройке",
+  openReport: "Открыть отчёт",
+  reconnecting: "Связь прервалась. Проверяем состояние…",
+  disconnected:
+    "Обновления приостановлены. Проверьте состояние для восстановления связи.",
+  cancelRun: "Отменить оценку",
+  requestCancel: "Отправляем запрос на отмену…",
+  cancelRequested: "Отмена запрошена. Ждём подтверждения…",
+  checkingCancel: "Подтвердить отмену не удалось. Проверяем состояние…",
+  cancelFailure: "Отмена не подтверждена. Можно повторить запрос.",
+  finishedCount: "Завершено сценариев",
+  runLogs: "Журнал с маскировкой данных",
+  logsEmpty: "Записей пока нет.",
+  logsTruncated: "Ранние записи скрыты.",
+  currentScenario: "Текущий сценарий",
+  currentGate: "Текущая проверка",
+  nativeTitle: "Запуск на хосте",
+  nativeWarning:
+    "Проверки выполняются прямо на хосте без контейнерной изоляции. Им доступны все ресурсы учётной записи запуска. Используйте только доверенный проект и доверенную среду без доступа к производственным системам.",
+  discardDraft:
+    "При запуске черновик настроек удалится, даже если сервер отклонит запрос.",
+  nativeConsent: "Я доверяю проекту и среде выполнения.",
+  launch: "Запустить оценку",
   homeQuestion: "Какие дефекты могут пропустить ваши проверки?",
   homePurpose:
     "Даже если тесты и линтеры прошли, неизвестно, какие ошибки они заметят. GateProof проверяет их на известных дефектах, сохраняя исходный проект без изменений.",
