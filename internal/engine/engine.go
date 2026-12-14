@@ -472,6 +472,7 @@ func runGates(
 		runs = append(runs, gateRun)
 		ports.Progress.Emit(ProgressEvent{
 			Kind:       ProgressGateCompleted,
+			Outcome:    &GateOutcome{Executable: gate.Executable, Version: result.Version, Successful: gate.IsSuccessful(result), Blocking: gate.IsBlocking(result), ExitCode: result.ExitCode, Findings: len(result.Findings), Duration: result.Duration, TimedOut: result.TimedOut, Termination: result.TerminationReason, Failed: result.Err != nil},
 			ScenarioID: scenarioID,
 			Gate:       gate.Name,
 		})

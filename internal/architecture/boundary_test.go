@@ -142,6 +142,9 @@ func TestProcessImportBoundary(t *testing.T) {
 		{path: appPath, core: true},
 		{path: appPath, direct: true, wantErr: true},
 		{path: cliPath, core: true},
+		{path: modulePath + "/cmd/gpweb", core: true},
+		{path: modulePath + "/cmd/gpweb", direct: true, wantErr: true},
+		{path: modulePath + "/internal/backend", core: true, wantErr: true},
 		{path: cliPath, direct: true, wantErr: true},
 		{path: golangModulePath, core: true, wantErr: true},
 		{path: testlangModulePath, direct: true, wantErr: true},
@@ -179,7 +182,7 @@ func boundaryViolated(p packageInfo, concreteModules map[string]bool) bool {
 			return true
 		}
 	}
-	if p.ImportPath == appPath || p.ImportPath == cliPath || p.ImportPath == nativePath {
+	if p.ImportPath == appPath || p.ImportPath == cliPath || p.ImportPath == modulePath+"/cmd/gpweb" || p.ImportPath == nativePath {
 		return false
 	}
 	for _, dep := range p.Deps {

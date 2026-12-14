@@ -4,7 +4,10 @@ package native
 
 import (
 	"errors"
+	"os"
 	"os/exec"
+	"runtime"
+	"strconv"
 	"syscall"
 	"time"
 )
@@ -32,4 +35,25 @@ func groupStopped(pid int, until time.Time) bool {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+}
+
+func privateHandle(fd int) { syscall.CloseOnExec(fd) }
+
+// ExtraFiles is an explicit grant, but Unix also preserves any descriptors
+// inherited without FD_CLOEXEC. Clear those grants before starting a child.
+func privateDescriptors() error {
+	path := "/dev/fd"
+	if runtime.GOOS == "linux" {
+		path = "/proc/self/fd"
+	}
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if fd, err := strconv.Atoi(entry.Name()); err == nil && fd >= 3 {
+			privateHandle(fd)
+		}
+	}
+	return nil
 }

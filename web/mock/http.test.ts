@@ -335,6 +335,7 @@ test("time drives progress even without subscriptions and reports stay consisten
     report: "available",
   });
   const report = await a.api.report(id);
+  if (report.schema_version !== 1) throw new Error("Expected legacy fixture");
   checkReport(a.review, status, report);
   expect(() =>
     checkReport(a.review, status, { ...report, assessment_id: "other" }),

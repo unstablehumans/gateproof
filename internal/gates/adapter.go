@@ -3,6 +3,8 @@ package gates
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 )
 
 var (
@@ -80,3 +82,6 @@ func Normalize(gate Gate, result Result, registry *Registry) Result {
 	result.Findings = findings
 	return result
 }
+
+// Names lists registered adapters in stable order.
+func (r *Registry) Names() []string { return slices.Sorted(maps.Keys(r.adapters)) }

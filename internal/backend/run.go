@@ -1,0 +1,214 @@
+package backend
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"slices"
+	"time"
+
+	"github.com/unstablehumans/gateproof/internal/domain"
+	"github.com/unstablehumans/gateproof/internal/execution"
+	"github.com/unstablehumans/gateproof/internal/report"
+)
+
+type Result = report.Report
+type Update struct {
+	State                      domain.AssessmentState `json:"state,omitempty"`
+	Scenario, Verdict, Warning string
+	Gate                       *report.GateRun
+}
+type event struct {
+	seq  uint64
+	data []byte
+}
+type run struct {
+	id          string
+	request     [32]byte
+	state       domain.AssessmentState
+	ctx         context.Context
+	stop        context.CancelFunc
+	expires     time.Time
+	job         *Job
+	baseline    []report.GateRun
+	total, done int
+	current     string
+	logs        []object
+	truncated   bool
+	doc         json.RawMessage
+	events      []event
+	sequence    uint64
+	changed     chan struct{}
+}
+
+// All run state is protected by Server.mu. Snapshots must not alias mutable slices.
+func (j *run) snapshot() object {
+	status := "pending"
+	if j.state.IsTerminal() {
+		status = "unavailable"
+		if j.doc != nil {
+			status = "available"
+		}
+	}
+	data := object{"assessment_id": j.id, "state": j.state, "sequence": j.sequence, "total": j.total, "completed": j.done, "expires_at": j.expires, "report": status, "logs": append([]object{}, j.logs...), "truncated": j.truncated, "baseline": append([]report.GateRun{}, j.baseline...)}
+	if j.current != "" {
+		data["current_scenario"] = j.current
+	}
+	return data
+}
+func (j *run) emit(kind string, payload object) {
+	j.sequence++
+	b, _ := json.Marshal(object{"assessment_id": j.id, "sequence": j.sequence, "kind": kind, "payload": payload})
+	j.events = append(j.events, event{j.sequence, b})
+	if len(j.events) > 128 {
+		j.events = j.events[1:]
+	}
+	close(j.changed)
+	j.changed = make(chan struct{})
+}
+func (j *run) log(level, message string) {
+	l := object{"level": level, "message": message}
+	j.logs = append(j.logs, l)
+	if len(j.logs) > 100 {
+		j.truncated = true
+		j.logs = j.logs[1:]
+	}
+	j.emit("log", l)
+}
+func (j *run) transition(state domain.AssessmentState) {
+	if state == j.state {
+		return
+	}
+	j.state = state
+	j.log("info", state.String())
+	j.emit("state_changed", object{"state": state})
+}
+func (j *run) progress(u Update) {
+	switch {
+	case u.Warning != "":
+		j.log("warning", u.Warning)
+	case u.State != domain.StateUnknown:
+		if !u.State.IsTerminal() && u.State != domain.StateQueued {
+			j.transition(u.State)
+		}
+	case u.Gate != nil:
+		payload := object{"gate_name": u.Gate.Name, "successful": u.Gate.Successful}
+		if u.Scenario == "" {
+			j.baseline = append(j.baseline, *u.Gate)
+		} else {
+			payload["scenario_id"] = u.Scenario
+		}
+		j.emit("gate_completed", payload)
+	case u.Verdict != "":
+		j.done++
+		j.current = ""
+		j.emit("scenario_completed", object{"scenario_id": u.Scenario, "verdict": u.Verdict})
+	case u.Scenario != "":
+		j.current = u.Scenario
+		j.emit("scenario_started", object{"scenario_id": u.Scenario})
+	}
+}
+func (s *Server) admit(v *session, in launch, job Job, review object) (int, object, *failure) {
+	key := digest(in)
+	b := binding{digest(in.Setup), digest(review)}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !v.live() {
+		return 0, nil, lost
+	}
+	if prev := v.runs[in.ID]; prev != nil {
+		if prev.request == key {
+			return 200, prev.snapshot(), nil
+		}
+		return 0, nil, stale
+	}
+	if v.reviews[in.ID] != b || in.Catalog != review["catalog_version"] {
+		return 0, nil, stale
+	}
+	if len(v.runs) >= 16 || s.active+len(s.queue) >= s.o.Workers+s.o.Pending {
+		return 0, nil, &failure{429, "QUEUE_FULL", nil}
+	}
+	delete(v.reviews, in.ID)
+	ctx, stop := context.WithDeadline(v.ctx, job.Deadline)
+	j := &run{id: in.ID, request: key, job: &job, ctx: ctx, stop: stop, expires: v.expires, total: len(review["scenario_ids"].([]string)), changed: make(chan struct{})}
+	v.runs[in.ID] = j
+	j.transition(domain.StateQueued)
+	snapshot := j.snapshot()
+	s.queue = append(s.queue, j)
+	context.AfterFunc(ctx, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if j.state == domain.StateQueued && j.job != nil {
+			s.cancel(j)
+		}
+	})
+	s.dispatch()
+	return 202, snapshot, nil
+}
+func (s *Server) cancel(j *run) {
+	j.stop()
+	if j.job != nil {
+		if i := slices.Index(s.queue, j); i >= 0 {
+			s.queue = slices.Delete(s.queue, i, i+1)
+		}
+		j.job = nil
+		j.transition(interrupted(j.ctx))
+	}
+}
+func interrupted(ctx context.Context) domain.AssessmentState {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return domain.StateTimeout
+	}
+	if ctx.Err() != nil {
+		return domain.StateCancelled
+	}
+	return domain.StateFailed
+}
+func (s *Server) dispatch() {
+	for s.active < s.o.Workers && len(s.queue) > 0 {
+		j := s.queue[0]
+		if j.ctx.Err() != nil {
+			s.cancel(j)
+			continue
+		}
+		s.queue = slices.Delete(s.queue, 0, 1)
+		job := *j.job
+		j.job = nil
+		s.active++
+		j.transition(domain.StatePreparing)
+		s.wg.Go(func() { s.execute(j, job) })
+	}
+}
+func (s *Server) execute(j *run, job Job) {
+	result, err := s.o.Run(j.ctx, job, func(u Update) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		j.progress(u)
+	})
+	var doc []byte
+	state := interrupted(j.ctx)
+	if err == nil && result != nil && result.AssessmentID == j.id && result.State.IsTerminal() {
+		if b, e := json.Marshal(result); e == nil && len(b) <= 64<<20 {
+			doc = b
+			state = result.State
+		}
+	}
+	cleanupFailed := errors.Is(err, execution.ErrCleanup) || result != nil && result.CleanupFailed
+	slog.Info("assessment finished", "cleanup_failed", cleanupFailed, "state", state.String(), "report", doc != nil)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	j.stop()
+	j.current = ""
+	if doc != nil {
+		j.doc = doc
+		j.baseline = result.Baseline
+		j.done = len(result.Scenarios)
+	}
+	if cleanupFailed {
+		j.log("error", "cleanup_failed")
+	}
+	j.transition(state)
+	s.active--
+	s.dispatch()
+}

@@ -104,7 +104,8 @@ func (a *Assessment) capture(ctx context.Context, p Ports, started time.Time) (d
 	return snapshot, settings, nil
 }
 
-func eligible(declared []config.Target, detected []language.Target) ([]language.Target, error) {
+// Eligible matches detected targets to the configured identities without running tools.
+func Eligible(declared []config.Target, detected []language.Target) ([]language.Target, error) {
 	if len(declared) == 0 {
 		return detected, nil
 	}
@@ -149,7 +150,8 @@ func directory(w *language.Workspace, dir string) error {
 	return nil
 }
 
-func bindGates(c *config.Config, t language.Target, w *language.Workspace, adapters *gates.Registry) ([]gates.Gate, error) {
+// BindGates resolves and checks the selected target's commands without executing them.
+func BindGates(c *config.Config, t language.Target, w *language.Workspace, adapters *gates.Registry) ([]gates.Gate, error) {
 	if err := directory(w, path.Clean(t.Path)); err != nil {
 		return nil, err
 	}
@@ -193,7 +195,7 @@ func (a *Assessment) prepare(ctx context.Context, p Ports, w *language.Workspace
 	if c == nil {
 		return selectTarget(a.TargetID, detected)
 	}
-	candidates, err := eligible(c.Targets, detected)
+	candidates, err := Eligible(c.Targets, detected)
 	if err != nil {
 		return language.Target{}, err
 	}
@@ -205,7 +207,7 @@ func (a *Assessment) prepare(ctx context.Context, p Ports, w *language.Workspace
 		}
 		return language.Target{}, &TargetError{IDs: ids, Err: err}
 	}
-	a.Gates, err = bindGates(c, t, w, p.Adapters)
+	a.Gates, err = BindGates(c, t, w, p.Adapters)
 	if err != nil {
 		return t, err
 	}

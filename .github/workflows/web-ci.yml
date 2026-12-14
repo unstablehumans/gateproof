@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "api/**"
+      - "internal/report/testdata/saved/v2-*.json"
       - "web/**"
       - ".github/workflows/web-ci.yml"
 

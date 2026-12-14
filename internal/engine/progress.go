@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"time"
+
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/evaluator"
 )
@@ -49,6 +51,8 @@ type ProgressEvent struct {
 	Verdict evaluator.Verdict
 	// Gate is the gate name for gate-completion events.
 	Gate string
+	// Outcome is set only for a completed gate. It carries no streams or arguments.
+	Outcome *GateOutcome
 }
 
 // Subscriber receives progress events. Implementations must not block:
@@ -74,4 +78,15 @@ func (p Publisher) Emit(event ProgressEvent) {
 	for _, subscriber := range p.subscribers {
 		subscriber.OnProgress(event)
 	}
+}
+
+// GateOutcome contains public facts for live progress.
+type GateOutcome struct {
+	Executable, Version  string
+	Successful, Blocking bool
+	ExitCode, Findings   int
+	Duration             time.Duration
+	TimedOut             bool
+	Termination          string
+	Failed               bool
 }

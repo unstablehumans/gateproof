@@ -2,6 +2,7 @@
 package native
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -22,6 +23,7 @@ type Command struct {
 
 // Policy comes exclusively from the trusted composition root.
 type Policy struct {
+	Lease    *os.File // Web run ownership, inherited by the trusted group supervisor only.
 	Trusted  bool
 	Commands []Command
 	Warn     func(string) error

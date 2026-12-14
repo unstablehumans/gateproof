@@ -113,6 +113,10 @@ func publicDial(lookup func(context.Context, string, string) ([]netip.Addr, erro
 }
 
 func (g Git) Capture(ctx context.Context) (domain.Snapshot, error) {
+	return g.capture(ctx, Repository{})
+}
+
+func (g Git) capture(ctx context.Context, access Repository) (domain.Snapshot, error) {
 	base, err := g.endpoint()
 	if err != nil {
 		return domain.Snapshot{}, err
@@ -121,7 +125,9 @@ func (g Git) Capture(ctx context.Context) (domain.Snapshot, error) {
 	defer cancel()
 	transport := g.transport
 	if transport == nil {
-		resolver := &net.Resolver{PreferGo: true}
+		// Honor platform DNS routing. publicDial validates every answer and
+		// pins the actual connection to an approved numeric address.
+		resolver := &net.Resolver{}
 		transport = &http.Transport{
 			DialContext:            publicDial(resolver.LookupNetIP, (&net.Dialer{}).DialContext),
 			DisableKeepAlives:      true,
@@ -131,7 +137,7 @@ func (g Git) Capture(ctx context.Context) (domain.Snapshot, error) {
 	}
 	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	defer client.CloseIdleConnections()
-	adv, err := c.request(client, base+"/info/refs?service=git-upload-pack", "")
+	adv, err := c.request(client, access, base+"/info/refs?service=git-upload-pack", "")
 	if err != nil {
 		return domain.Snapshot{}, c.failure(err)
 	}
@@ -147,7 +153,7 @@ func (g Git) Capture(ctx context.Context) (domain.Snapshot, error) {
 	if shallow {
 		payload += frame("deepen 1\n")
 	}
-	data, err := c.request(client, base+"/git-upload-pack", payload+"0000"+frame("done\n"))
+	data, err := c.request(client, access, base+"/git-upload-pack", payload+"0000"+frame("done\n"))
 	if err != nil {
 		return domain.Snapshot{}, c.failure(err)
 	}
@@ -171,7 +177,7 @@ func (g Git) Capture(ctx context.Context) (domain.Snapshot, error) {
 
 func frame(s string) string { return fmt.Sprintf("%04x%s", len(s)+4, s) }
 
-func (c *capture) request(client *http.Client, endpoint, payload string) ([]byte, error) {
+func (c *capture) request(client *http.Client, access Repository, endpoint, payload string) ([]byte, error) {
 	if err := c.ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -185,6 +191,9 @@ func (c *capture) request(client *http.Client, endpoint, payload string) ([]byte
 	}
 	if payload != "" {
 		req.Header.Set("Content-Type", "application/x-git-upload-pack-request")
+	}
+	if access.User != "" {
+		req.SetBasicAuth(access.User, access.Password)
 	}
 	res, err := client.Do(req)
 	if err != nil {
@@ -266,4 +275,14 @@ func matchesRef(ref, name string) bool {
 	default:
 		return name == "refs/heads/"+ref || name == "refs/tags/"+ref
 	}
+}
+
+// Repository is one operator-approved read-only Git endpoint.
+type Repository struct{ URL, User, Password string }
+
+func (g Git) CaptureAuthorized(ctx context.Context, access Repository) (domain.Snapshot, error) {
+	if g.URL != access.URL || (access.User == "") != (access.Password == "") || strings.Contains(access.User, ":") {
+		return domain.Snapshot{}, ErrUnsafe
+	}
+	return g.capture(ctx, access)
 }
