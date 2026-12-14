@@ -555,7 +555,8 @@ server rooted at `dist/`.
 
 Playwright serves the production build on `127.0.0.1:4173` with
 `pnpm preview` and starts `pnpm dev:mock` on `127.0.0.1:4174`.
-Keep both ports free. Rebuild after edits. The suites check static
+Keep both ports free. Rebuild after edits. See the [browser test guide](e2e/README.md)
+for isolation rules, repeated runs and timing comparisons. The suites check static
 assets, native SSE, session isolation, history, reload, keyboard focus,
 contrast, layout and axe-core accessibility.
 

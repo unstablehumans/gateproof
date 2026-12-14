@@ -1,5 +1,8 @@
 import { test as base, expect } from "@playwright/test";
-import { checkContrast, checkLayout } from "./layout";
+import { checkContrast } from "../assertions/accessibility";
+import { checkLayout } from "../assertions/layout";
+import { displays, header } from "../components/Header";
+import { homePage } from "../pages/HomePage";
 
 const test = base.extend({
   page: async ({ page, baseURL }, use) => {
@@ -40,14 +43,12 @@ test("the built page loads and reloads using only local assets", async ({
   page,
 }) => {
   async function expectEntryPage() {
-    const heading = page
-      .getByRole("main")
-      .getByRole("heading", { name: "GateProof", level: 1, exact: true });
+    const { heading } = homePage(page);
     await expect(page).toHaveTitle("GateProof");
     await expect(heading).toBeVisible();
   }
 
-  await page.goto("/");
+  await homePage(page).open();
   await expectEntryPage();
   await page.reload();
   await expectEntryPage();
@@ -56,7 +57,7 @@ test("the built page loads and reloads using only local assets", async ({
 test("keyboard users can skip, navigate and change preferences in place", async ({
   page,
 }) => {
-  await page.goto("/");
+  await homePage(page).open();
   const main = page.getByRole("main");
   await page.keyboard.press("Tab");
   await expect(
@@ -106,54 +107,41 @@ test("supports direct links, history and unknown locations", async ({
   await expect(current).toHaveText("Home");
 });
 
-for (const width of [320, 1280]) {
-  for (const locale of ["en", "ru"]) {
-    for (const theme of ["dark", "light"]) {
-      test(`${width}px ${locale} ${theme} keeps both sections accessible`, async ({
-        page,
-      }) => {
-        await page.setViewportSize({ width, height: 800 });
-        await page.goto("/");
-        if (locale === "ru")
-          await page.getByRole("button", { name: /Russian/ }).click();
-        if (theme === "light")
-          await page
-            .getByRole("button", {
-              name: locale === "ru" ? "Тёмная тема" : "Dark theme",
-            })
-            .click();
-        await expect(page.locator("html")).toHaveAttribute("lang", locale);
-        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-        await checkLayout(page);
-        await page.locator("nav a").nth(1).click();
-        await expect(page).toHaveURL(/#\/assessment$/);
-        await page.reload();
-        await expect(page.locator("html")).toHaveAttribute("lang", locale);
-        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-        await expect(page.locator("nav a").nth(1)).toHaveAttribute(
-          "aria-current",
-          "page",
-        );
-        await expect(
-          page.getByText(
-            locale === "ru" ? "Нет активной оценки" : "No active assessment",
-          ),
-        ).toBeVisible();
-        await checkLayout(page);
-        await page.goBack();
-        await expect(page.locator("nav a").first()).toHaveAttribute(
-          "aria-current",
-          "page",
-        );
-      });
-    }
-  }
+for (const { width, locale, theme } of displays) {
+  test(`${width}px ${locale} ${theme} keeps both sections accessible`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await homePage(page).open();
+    await header(page).apply(locale, theme);
+    await checkLayout(page);
+    await page.locator("nav a").nth(1).click();
+    await expect(page).toHaveURL(/#\/assessment$/);
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("lang", locale);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await expect(page.locator("nav a").nth(1)).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(
+      page.getByText(
+        locale === "ru" ? "Нет активной оценки" : "No active assessment",
+      ),
+    ).toBeVisible();
+    await checkLayout(page);
+    await page.goBack();
+    await expect(page.locator("nav a").first()).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
 }
 
 test("focus, control edges and text have sufficient contrast in both themes", async ({
   page,
 }) => {
-  await page.goto("/");
+  await homePage(page).open();
   const theme = page.getByRole("button", { name: "Dark theme" });
   const language = page.getByRole("button", { name: /Russian/ });
   for (const mode of ["dark", "light"]) {

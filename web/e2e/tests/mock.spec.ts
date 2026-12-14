@@ -1,9 +1,11 @@
-import { expect, test } from "@playwright/test";
-import type { createApi } from "../src/shared/api/client";
-import type * as Events from "../src/shared/api/events";
-import { saveJSON } from "./evidence";
+import { expect } from "@playwright/test";
+import type { createApi } from "../../src/shared/api/client";
+import type * as Events from "../../src/shared/api/events";
+import { saveJSON } from "../assertions/downloads";
+import { mockOrigin, sample } from "../fixtures/mock-session";
+import { test } from "../fixtures/test";
+import { reportPage } from "../pages/ReportPage";
 
-const mockOrigin = "http://127.0.0.1:4174";
 test("production preview serves neither mock API nor worker", async ({
   request,
 }) => {
@@ -17,7 +19,7 @@ test("production preview serves neither mock API nor worker", async ({
 });
 test("native replay, reload and isolation through the Web client", async ({
   page,
-  browser,
+  foreign,
 }, info) => {
   const requests: string[] = [];
   page.on("request", (req) => requests.push(req.url()));
@@ -28,53 +30,47 @@ test("native replay, reload and isolation through the Web client", async ({
     client: "/src/shared/api/client.ts",
     events: "/src/shared/api/events.ts",
   };
-  const id = await page.evaluate(async ({ client }) => {
-    const { createApi: factory }: { createApi: typeof createApi } =
-      await import(client);
-    const api = factory();
-    await api.bootstrap();
-    const url = "https://git.example.test/team/sample.git";
-    const { revision } = await api.inspect({ url });
-    const setup = {
-      url,
-      revision,
-      target_id: "api",
-      config: { source: "repository" as const },
-    };
-    const review = await api.validate(setup);
-    if (!review.assessment_id) throw new Error("Missing binding");
-    const run = await api.launch({
-      assessment_id: review.assessment_id,
-      setup,
-      catalog_version: review.catalog_version,
-      native_acknowledged: true,
-    });
-    return run.assessment_id;
-  }, paths);
+  const id = await page.evaluate(
+    async ({ client, url }) => {
+      const { createApi: factory }: { createApi: typeof createApi } =
+        await import(client);
+      const api = factory();
+      await api.bootstrap();
+
+      const { revision } = await api.inspect({ url });
+      const setup = {
+        url,
+        revision,
+        target_id: "api",
+        config: { source: "repository" as const },
+      };
+      const review = await api.validate(setup);
+      if (!review.assessment_id) throw new Error("Missing binding");
+      const run = await api.launch({
+        assessment_id: review.assessment_id,
+        setup,
+        catalog_version: review.catalog_version,
+        native_acknowledged: true,
+      });
+      return run.assessment_id;
+    },
+    { ...paths, url: sample },
+  );
   expect(await page.evaluate(() => document.cookie)).not.toContain(
     "gateproof_session",
   );
   await page.reload();
-  const foreign = await browser.newContext();
-  try {
-    const api = foreign.request;
-    const headers = { Origin: mockOrigin, "X-GateProof-Request": "1" };
-    expect(
-      (await api.post(`${mockOrigin}/api/v1/session`, { headers })).status(),
-    ).toBe(201);
-    expect(
-      (await api.get(`${mockOrigin}/api/v1/assessments/${id}/report`)).status(),
-    ).toBe(404);
-    const foreignPage = await foreign.newPage();
-    await foreignPage.goto(`${mockOrigin}/#/assessment/${id}/report`);
-    await expect(foreignPage.getByText("Report not found")).toBeVisible();
-    await expect(foreignPage.getByText("REL-001")).toHaveCount(0);
-    await expect(
-      foreignPage.getByRole("button", { name: /Download/ }),
-    ).toHaveCount(0);
-  } finally {
-    await foreign.close();
-  }
+  const api = foreign.request;
+  expect(
+    (await api.get(`${mockOrigin}/api/v1/assessments/${id}/report`)).status(),
+  ).toBe(404);
+  const foreignPage = await foreign.newPage();
+  await foreignPage.goto(`${mockOrigin}/#/assessment/${id}/report`);
+  await expect(foreignPage.getByText("Report not found")).toBeVisible();
+  await expect(foreignPage.getByText("REL-001")).toHaveCount(0);
+  await expect(
+    foreignPage.getByRole("button", { name: /Download/ }),
+  ).toHaveCount(0);
   const outcome = await page.evaluate(
     async ({ client, events, id }) => {
       const { createApi: factory }: { createApi: typeof createApi } =
@@ -132,20 +128,19 @@ test("native replay, reload and isolation through the Web client", async ({
   ).toHaveCount(2);
   await expect(page.getByText("Incomplete report")).toBeVisible();
   await page.screenshot({ path: info.outputPath("w04.png"), fullPage: true });
-  const matrix = page.getByRole("table", { name: "Scenario × Gate" });
+  const { matrix, select } = reportPage(page);
   await expect(
     matrix.getByRole("row", { name: /REL-001/ }).getByRole("cell"),
   ).toHaveText(["DETECTEDIncomplete coverage", "DETECTED", "TIMEOUT"]);
   await expect(
     matrix.getByRole("row", { name: /REL-002/ }).getByRole("cell"),
   ).toHaveText(["MISSED", "MISSED", "MISSED"]);
-  for (const [name, value] of Object.entries({
+  await select({
     Status: "DETECTED",
     Category: "REL",
     Severity: "high",
     Gate: "unit",
-  }))
-    await page.getByRole("combobox", { name }).selectOption(value);
+  });
   await expect(matrix.getByRole("cell")).toHaveText([
     "DETECTEDIncomplete coverage",
     "TIMEOUT",
