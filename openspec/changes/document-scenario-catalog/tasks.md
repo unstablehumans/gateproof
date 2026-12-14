@@ -4,7 +4,8 @@
 
 - [ ] 1.1 Write failing tests for list and detail parsing, locale mismatches, ordering, unsafe markup, incomplete data and drift.
 - [ ] 1.2 Implement and document local regeneration and read-only comparison using fixed CLI calls. Add offline verification to the static suite.
-- [ ] 1.3 Generate the current catalog, compare both locales to the CLI, verify repeatability and exercise the failure paths.
+- [ ] 1.3 Test Docs CI trigger coverage for every fingerprint input on pull requests and pushes to `main`. Extend the shared workflow filters accordingly.
+- [ ] 1.4 Generate the current catalog, compare both locales to the CLI, verify repeatability and exercise the failure paths.
 
 ## 2. Guide the reader
 

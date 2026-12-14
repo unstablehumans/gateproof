@@ -21,6 +21,9 @@ deterministically and preserve the separately authored commentary.
 Commit generated content so Docs CI and local readers require neither a
 Go toolchain nor a running service. Check shape, completeness, parity and
 drift offline with a recorded fingerprint of relevant source inputs.
+Cover every fingerprint input with Docs CI path filters for both PRs
+and pushes to `main`. Test filter coverage so an input-only change cannot
+silently skip the check. This remains a read-only static check without Go.
 Document explicit regeneration and a read-only comparison with a fresh
 binary. Cover missing or edited facts with negative tests. Never execute
 examples from the page.

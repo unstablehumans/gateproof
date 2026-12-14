@@ -25,6 +25,8 @@ evidence and remediation. Check generated content against the product.
 [product requirements](../../../docs/product/gateproof-mvp-requirements.md)
 §§5–8, 11, 14, 16 and 21–23. D06 follows archived D05 and D05a.
 Track D owns the site, menu, examples, generator and checks in `docs/site/`.
+Track D also updates its own `.github/workflows/docs-ci.yml` path filters
+to check changes to catalog inputs on PRs and pushes to `main`.
 Catalog, language, CLI and evaluation teams retain their contracts.
 
 ## Non-Goals
