@@ -20,9 +20,9 @@ a glossary. Link them to existing tasks and the site navigation.
 
 ## Impact
 
-**Track D.** See the [post-MVP roadmap](../../../docs/product/post-mvp-roadmap.md#track-d--product-documentation),
-[MVP roadmap](../../../docs/product/implementation-roadmap.md) and
-[product requirements](../../../docs/product/gateproof-mvp-requirements.md)
+**Track D.** See the [post-MVP roadmap](../../../../docs/product/post-mvp-roadmap.md#track-d--product-documentation),
+[MVP roadmap](../../../../docs/product/implementation-roadmap.md) and
+[product requirements](../../../../docs/product/gateproof-mvp-requirements.md)
 §§5, 8–14, 16–18 and 21–23. D08 follows archived D07. Track D owns
 `docs/site/` and the guide tests. CLI, execution, reporting, Web and source
 owners retain their contracts. The documentation follows the current
