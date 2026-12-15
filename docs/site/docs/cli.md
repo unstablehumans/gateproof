@@ -17,7 +17,6 @@ arguments. Replace placeholders such as `FILE` with your own values.
 Every command and subcommand accepts these options.
 
 - `-h` or `--help` displays help for the current command.
-  To check the [parallelism limit](#execution), pass `scan --help` to `gateproof`.
 - `--locale en` or `--locale ru` sets the message language. This overrides
   the configuration language or the language in a saved report.
   The fallback is English. Command names, IDs and statuses stay the same.
@@ -26,8 +25,9 @@ Every command and subcommand accepts these options.
 
 `gateproof help [command]`
 
-Show general help or name a command, including a nested path such as
-`scenarios show`.
+Omit `[command]` for general help. Use `scan` to check the
+[parallelism limit](#execution) and its default. You can also specify
+a nested command such as `scenarios show`.
 
 ## init {#init}
 
