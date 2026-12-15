@@ -92,6 +92,8 @@ were blocked, the rate would be `0/2 = 0%`. A zero denominator gives
 
 </div>
 
+[Check a prevention threshold in CI](./ci.md#threshold)
+
 ## Investigate a finding {#investigate}
 
 1. In **Scenario × Gate**, find the `QLT-001` row and the `vet` column.

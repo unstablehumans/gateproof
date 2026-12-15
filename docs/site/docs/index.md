@@ -37,3 +37,11 @@ Open a saved GateProof JSON file to review the results without running another a
 
 - **CLI** — [Read the report with `gateproof report`](./reports.md#saved).
 - **Web** — Choose [Open JSON report](./reports.md#saved) on the home page. Your browser reads the file locally without uploading it.
+
+## Automate a scan {#automate}
+
+[Check the execution environment](./safety.md) before you [run GateProof in CI](./ci.md). Keep the report private and verify the job status.
+
+## Get help {#help}
+
+[Find a symptom and what to try next](./troubleshooting.md), browse [frequent questions](./troubleshooting.md#faq) or [look up a term](./troubleshooting.md#glossary).

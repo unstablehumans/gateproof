@@ -1,0 +1,94 @@
+---
+id: troubleshooting
+slug: /troubleshooting
+title: Troubleshooting
+description: Diagnose Git access, setup errors, failed gates, stalled assessments and missing reports in GateProof CLI and Web.
+---
+
+Start with the first step that failed. Before retrying, check that the
+[project and host are safe to use](./safety.md). For unexpected verdicts,
+see the [FAQ](#faq) and [glossary](#glossary).
+
+## GateProof cannot open the repository {#source}
+
+Check the [Git URL and ref](./assessment.md#source). Use a direct HTTPS
+URL without credentials and a branch, tag or full commit SHA.
+
+- **CLI** accepts public repositories. Supply `--trust-remote` only after
+  reviewing the revision and commands. Confirm the SHA in the report.
+- **Web** requires server approval. If access is denied, confirm the
+  repository and revision with the operator. Choose **Inspect project**
+  again and verify the SHA before launching.
+
+## Setup fails or the target is missing {#setup}
+
+**No target or several choices.** Check the project root and each
+configured module path for `go.mod`. In the CLI, pass one eligible ID
+with `--target`. In Web, choose **Clear target**, then
+**Validate configuration**. Select a listed target and validate again.
+
+**Invalid configuration.** [Check the YAML](./configuration.md#validate).
+Run `gateproof validate` with the same file as the scan. Static validation
+cannot confirm that a tool is installed. In Web, ask the operator about
+any policy refusal. After validation, check the target and gates under
+**Effective settings**.
+
+## The run stops before injection {#baseline}
+
+`BASELINE_FAILED` means a gate failed on the unchanged copy. No defect
+was injected. Under **Baseline**, find the unsuccessful gate and check
+its exit code and errors.
+On a [disposable copy](./gates.md#retry), check the reviewed command,
+working directory and output format. Fix the underlying failure or
+adapter settings. Retry and confirm every baseline gate succeeds.
+
+## Progress stalls or a gate fails {#execution}
+
+**Web stopped updating.** Choose **Check status** before launching
+another run. Closing the tab leaves the assessment running.
+[Cancel explicitly](./assessment.md#stop) and look for `CANCELLED`
+if you need to stop it. The run may finish first.
+
+**`TIMEOUT` or `ERROR`.** Check which gate or stage stopped. For a
+timeout, compare the gate and [assessment limits](./configuration.md#limits).
+For a gate error, check tool availability and whether the adapter can
+read its output. Correct the cause and retry. Confirm the affected
+scenario now has a [reliable verdict](./reports.md#verdicts).
+
+## The report is missing or will not open {#results}
+
+**Access ended** in Web? A saved copy still works. Without one, an
+expired report cannot be recovered. A new assessment gives a new result.
+
+**File rejected.** Check for one complete UTF-8 JSON report, schema 1
+or 2, up to 64 MiB. If truncated, download it again while access lasts. In
+trusted standalone HTML, choose **Download JSON** first. Open the
+[local copy](./reports.md#saved) with `gateproof report report.json`
+or **Open JSON report** in Web. Confirm the assessment ID.
+
+## Frequently asked questions {#faq}
+
+**Does the injected defect change my checkout?** GateProof adds it to
+a disposable copy. Commands still run with the host account's permissions.
+[Review them first](./safety.md#host).
+
+**Can I read a result without giving Web access to the project?**
+Yes. [Open a saved JSON report](./reports.md#saved) locally in the CLI
+or browser. You do not need a new scan.
+
+**Why did the scan exit with `0` despite `MISSED`?** Without a minimum
+prevention rate, misses alone do not fail a scan. See [exit codes and thresholds](./ci.md#exit-codes).
+
+**Why did a selected scenario get `NOT_APPLICABLE`?** The module did not
+meet a prerequisite. Check the [catalog examples](./catalog.md#examples)
+and select a module that meets the requirements.
+
+## Glossary {#glossary}
+
+- [Target](./assessment.md#target) — the module selected for assessment.
+- [Gate](./gates.md) — a configured command and rules for reading its result.
+- [Baseline](#baseline) — gate runs on the project before any defect is added.
+- [Scenario](./catalog.md) — a known defect with prerequisites and expected evidence.
+- [Evidence](./reports.md#investigate) — a new finding matching the injected defect.
+
+[Back to assessments and reports](./index.md)

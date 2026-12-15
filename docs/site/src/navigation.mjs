@@ -8,11 +8,14 @@ export const groups = [
     { label: 'assessment', path: '/assessment/' },
     { label: 'gateRecipes', path: '/gates/' },
     { label: 'reports', path: '/reports/' },
+    { label: 'ci', path: '/ci/' },
   ] },
   { label: 'referenceGroup', pages: [
     { label: 'cli', path: '/cli/' },
     { label: 'configuration', path: '/configuration/' },
     { label: 'catalog', path: '/catalog/' },
+    { label: 'safety', path: '/safety/' },
+    { label: 'troubleshooting', path: '/troubleshooting/' },
   ] },
 ];
 

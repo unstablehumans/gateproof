@@ -204,6 +204,22 @@ the Web report, import and portable viewer suites with synthetic data
 and the local mock. Keep the examples offline in Docs CI. Never execute
 article content in tests.
 
+## Check the CI guide
+
+Review the shell step before reproducing it manually in a fresh private
+quick start project with the second vet configuration. Use a dedicated
+worker without credentials. Keep each output directory outside the project.
+Check the file permissions, JSON, diagnostic stream and actual job exit.
+With the reviewed two-scenario selection, expect 0 at 50, 1 at 50.01,
+0 without a threshold and 2 at 101. Select only LEAK-002 to verify
+0 without a minimum and 1 at zero. Check that a repeated output path
+fails before a scan and leaves the previous file unchanged.
+
+Run the CLI and report tests from the repository root with
+`go test -count=1 ./cmd/gateproof ./internal/report` to check precedence
+and incomplete runs. Exercise access loss and recovery with the Web mock
+and synthetic report fixtures. Site checks never execute the shell example.
+
 ## Search dependency upgrades
 
 Pagefind 1.6.0 can treat a failed index request as an empty result.
