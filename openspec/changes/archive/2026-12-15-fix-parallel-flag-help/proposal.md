@@ -1,4 +1,6 @@
-# Why
+# Proposal
+
+## Why
 
 Both English and Russian scan help show `cli.flag.parallel` instead of
 explaining how many scenarios may run at once.
