@@ -48,7 +48,10 @@ with two scenarios. `vet` blocks `QLT-001` and misses `QLT-002`, so the
 The report goes from stdout to `report.json`. Progress and diagnostics
 stay on stderr. In your CI system, keep logs private and configure a
 separate artifact step that also runs after failure. Keep the original
-step status. Only retain a complete, readable file with restricted access
+step status. If directory creation failed, skip artifact collection.
+A file there could belong to a previous attempt.
+
+Only retain a complete, readable file with restricted access
 and a short retention period. A failed step can leave no file, an empty
 file or a partial write. [Check the saved report](./reports.md#saved).
 
@@ -80,10 +83,13 @@ and `state` for a run that did not reach `COMPLETED`.
 
 ## Interpret the exit code {#exit-codes}
 
-Check which command failed first. A directory or validation error can
-stop the step before `scan` starts. For `gateproof scan`, configuration,
-terminal state and lack of credible results take precedence over the
-threshold.
+Check which command failed first. Directory creation, validation or
+shell redirection can fail before `scan` starts.
+
+If the CLI cannot write to stdout or stderr, it returns `4` even if
+the run met its minimum. Check the output destination and available
+space. Otherwise, configuration, terminal state and lack of credible
+results take precedence over the threshold.
 
 - **`2`** — Invalid options, configuration or target. [Check setup](./troubleshooting.md#setup).
 - **`3`** — `BASELINE_FAILED`. [Fix the original check](./troubleshooting.md#baseline).

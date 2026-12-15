@@ -23,6 +23,10 @@ for (const dir of ['docs', 'i18n/ru/docusaurus-plugin-content-docs/current']) {
       assert.ok(page.includes(term), term);
     }
     const exits = page.split('{#exit-codes}')[1];
+    const [priority] = exits.split('- **');
+    assert.match(priority, /stdout.*stderr.*\x604\x60/s);
+    assert.match(priority, dir === 'docs' ? /redirection/ : /перенаправлен/);
+    assert.match(page, dir === 'docs' ? /previous attempt/ : /предыдущей попытки/);
     const codes = [...exits.matchAll(/^- \*\*\x60(\d+)\x60\*\*/gm)].map(match => Number(match[1]));
     assert.deepEqual(codes, [2, 3, 130, 4, 1, 0]);
   });
