@@ -19,8 +19,8 @@ to the corresponding help command.
 
 User-requested CLI maintenance following the archived Phase 2 change
 `complete-cli-and-reporting` and `parallelize-scenario-execution`.
-See the [implementation roadmap](../../../docs/product/implementation-roadmap.md)
-and [requirements](../../../docs/product/gateproof-mvp-requirements.md)
+See the [implementation roadmap](../../../../docs/product/implementation-roadmap.md)
+and [requirements](../../../../docs/product/gateproof-mvp-requirements.md)
 §§8, 14 and 21. CLI owns the help contract, tests and CLI strings in the
 shared locale files. Track D's existing CLI references are the only guides
 affected. No changes to the engine, cache work, translation mechanism,
