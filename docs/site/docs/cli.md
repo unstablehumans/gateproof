@@ -125,6 +125,8 @@ Repeat a filter with one value each time. Categories are `CRYPTO`,
   evaluated scenarios must reach that percentage of blocked scenarios
   to confirm the threshold. By default, misses alone do not fail the scan.
 
+[Look up scan exit codes](./ci.md#exit-codes)
+
 ## report {#report}
 
 `gateproof report FILE`

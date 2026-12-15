@@ -1,0 +1,8 @@
+set -eu
+umask 077
+mkdir "$REPORT_DIR"
+gateproof validate >&2
+exec gateproof scan --profile custom \
+  --include-id QLT-001 --include-id QLT-002 \
+  --min-prevention-rate 50 --format json \
+  > "$REPORT_DIR/report.json"
