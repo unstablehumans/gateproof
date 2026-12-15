@@ -34,6 +34,7 @@ Use a separate OpenSpec planning PR and implementation PR for each change.
 - [x] D06. `document-scenario-catalog` — generate scenario facts from the built-in catalog. Explain applicability, the defect, expected evidence and remediation with reviewed examples.
 - [x] D07. `document-report-interpretation` — annotated reports, verdicts, worked metric examples, incomplete results, filters, findings and saved files. Explain what the results can establish and where uncertainty remains.
 - [x] D08. `document-ci-and-troubleshooting` — CI setup, thresholds, exit codes, safe execution, privacy, common failures, recovery steps, FAQ and glossary.
+- [x] D09. `integrate-product-help` — synchronized Web and CLI task tabs, an illustrated browser walkthrough, shared concepts, localized contextual help and packaged guides at `/docs/` alongside standalone publication.
 
 ### Documentation in feature PRs
 
