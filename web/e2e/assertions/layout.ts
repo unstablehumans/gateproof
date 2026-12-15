@@ -6,7 +6,7 @@ export async function checkLayout(page: Page) {
     const problems: string[] = [];
     const elements = [
       ...document.querySelectorAll<HTMLElement>(
-        "nav a, button, select, input:not([type=file][hidden]), textarea, main label, h1, h2, h3, dt, dd, p, time, .report .status-label, .execution .status-label, .execution a, li code, .analysis :is(label, caption, tbody th, td)",
+        "nav a, a[href^='/docs/'], button, select, input:not([type=file][hidden]), textarea, main label, h1, h2, h3, dt, dd, p, time, .report .status-label, .execution .status-label, .execution a, li code, .analysis :is(label, caption, tbody th, td)",
       ),
     ];
     const boxes = elements.map((el) => el.getBoundingClientRect());

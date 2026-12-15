@@ -34,6 +34,9 @@ for (const [lang, { home, search }] of Object.entries(locales)) {
         await checkArticle(page, info, 'assessment', lang, theme, width,
           ['source', 'target', 'selection', 'run', 'stop']);
 
+        await page.getByRole('tab', { name: 'CLI' }).first().press('Enter');
+        await checkArticle(page, info, 'assessment-cli', lang, theme, width,
+          ['source', 'target', 'selection', 'run', 'stop']);
         await follow(page, link(scan), scan);
         await expect(page.locator('#scan')).toBeInViewport();
         await checkArticle(page, info, 'cli', lang, theme, width, ['scan']);

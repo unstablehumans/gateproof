@@ -16,6 +16,7 @@ import { exactValues } from "../report/numbers";
 import { ReportView } from "../report/Overview";
 import { Threshold } from "../report/Threshold";
 import { Button } from "../shared/ui/Button";
+import { ReportHelp } from "../shared/ui/HelpLink";
 import { byteLimit } from "./document";
 import type { Result } from "./reader";
 import Reader from "./worker?worker&inline";
@@ -218,6 +219,7 @@ export function ImportReport() {
               result={report}
               download={undefined}
               feedback={undefined}
+              help={<ReportHelp />}
               focusHeading
             >
               <span className="flex items-center gap-2 text-xs text-secondary sm:ml-auto">

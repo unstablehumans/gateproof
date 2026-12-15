@@ -41,18 +41,18 @@ function checkSavedPath(nodes, channel, label) {
     .flatMap(list => list.children)
     .find(item => toString(item).startsWith(channel));
   assert.ok(item, `Missing ${channel} path`);
-  const link = item.children[0].children.find(node => node.type === 'link' && node.url === './reports.md#saved');
-  assert.ok(link, 'Missing ' + channel + ' link to saved reports');
-  assert.match(toString(link), label);
+  const action = item.children[0].children.find(node =>
+    node.type === 'strong' && label.test(toString(node)) || node.type === 'inlineCode' && label.test(node.value));
+  assert.ok(action, 'Missing ' + channel + ' action');
 }
 
 for (const [locale, page] of Object.entries(pages)) {
   test(`${locale}: readers see the trust boundary before choosing a run path`, async () => {
     const { intro, assess } = await readEntry(page.file);
     assert.doesNotMatch(intro, /README/);
-    const firstLink = fromMarkdown(intro).children.flatMap(node => node.children ?? [])
-      .find(node => node.type === 'link');
-    assert.equal(firstLink?.url, './quick-start.md');
+    const starts = fromMarkdown(assess).children.flatMap(node => node.children ?? [])
+      .filter(node => node.type === 'link').map(node => node.url);
+    assert.deepEqual(starts.slice(0, 2), ['./web-start.md', './quick-start.md']);
     const beforeLinks = toString(fromMarkdown(assess.split('](')[0])).replace(/\s+/g, ' ');
     for (const precaution of page.precautions) assert.match(beforeLinks, precaution);
     const task = fromMarkdown(assess).children.find(n => n.type === 'list').children[0];
@@ -67,6 +67,9 @@ for (const [locale, page] of Object.entries(pages)) {
     const outcome = toString(nodes).replace(/\s+/g, ' ');
     assert.match(outcome, /JSON/);
     assert.match(outcome, page.saved);
+    const links = nodes.flatMap(node => node.children ?? [])
+      .filter(node => node.type === 'link' && node.url === './reports.md#saved');
+    assert.equal(links.length, 1, 'Use a single shared destination for both paths');
     checkSavedPath(nodes, 'CLI', /gateproof report/);
     checkSavedPath(nodes, 'Web', page.open);
     assert.match(outcome, page.local);

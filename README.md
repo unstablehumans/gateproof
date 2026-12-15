@@ -121,7 +121,7 @@ allowed source, tool and argument. Gates run with the host account's
 permissions. The loopback service trusts the local audience.
 
 ```sh
-(cd web && pnpm install --frozen-lockfile && pnpm build)
+make web-build
 go build -o ./gpweb ./cmd/gpweb
 ./gpweb < /path/to/private-policy.json
 ```
@@ -130,7 +130,19 @@ Follow [Web setup](web/README.md#setup) for the pinned Node and pnpm
 versions. Replace the example URL and tool paths with approved values.
 Set `assets` to the absolute path of this checkout's freshly built
 `web/dist`. Keep that directory under trusted control. Omit the field
-and skip the pnpm step for API-only use.
+and skip `make web-build` for API-only use.
+
+Choose **Help** in the header to open the local English or Russian guides
+at `/docs/` or `/docs/ru/`. Links beside a task open that section in a
+new tab so the current draft stays open. Start with the [browser
+walkthrough](docs/site/docs/web-start.md) to explore the demo before
+running a trusted project.
+
+`make web-build` packages the application and guides together. Running
+`pnpm build` inside `web/` alone replaces that directory with just the SPA.
+If help is missing, rebuild the combined package and restart `gpweb`.
+The [standalone documentation build](docs/site/README.md) still serves
+from the origin root. CLI builds require only Go.
 
 ```json
 {

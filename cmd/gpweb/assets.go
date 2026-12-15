@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -16,8 +17,9 @@ import (
 )
 
 type asset struct {
-	data []byte
-	mime string
+	data   []byte
+	mime   string
+	policy string
 }
 
 func readAsset(dir *os.Root, name string) ([]byte, error) {
@@ -42,7 +44,7 @@ func readAsset(dir *os.Root, name string) ([]byte, error) {
 	return data, nil
 }
 
-// loadBundle snapshots the trusted Vite output once, before accepting requests.
+// loadBundle snapshots the trusted SPA and optional guides once, before accepting requests.
 // Limit both directory enumeration and reads. No request reaches the filesystem.
 func loadBundle(path string) (map[string]asset, error) {
 	info, err := os.Lstat(filepath.Clean(path))
@@ -54,15 +56,17 @@ func loadBundle(path string) (map[string]asset, error) {
 		return nil, err
 	}
 	defer func() { _ = root.Close() }()
-	top, err := names(root)
-	if err != nil || len(top) != 2 {
+	top, err := names(root, 4)
+	slices.Sort(top)
+	hasDocs := slices.Equal(top, []string{"assets", "docs", "index.html"})
+	if err != nil || (!hasDocs && !slices.Equal(top, []string{"assets", "index.html"})) {
 		return nil, source.ErrUnsafe
 	}
 	index, err := readAsset(root, "index.html")
 	if err != nil {
 		return nil, err
 	}
-	files := map[string]asset{"/": {index, "text/html; charset=utf-8"}}
+	files := map[string]asset{"/": {data: index, mime: "text/html; charset=utf-8"}}
 	files["/index.html"] = files["/"]
 	sub, err := root.Lstat("assets")
 	if err != nil || !sub.IsDir() {
@@ -73,7 +77,7 @@ func loadBundle(path string) (map[string]asset, error) {
 		return nil, err
 	}
 	defer func() { _ = dir.Close() }()
-	entries, err := names(dir)
+	entries, err := names(dir, 3)
 	if err != nil || len(entries) != 2 {
 		return nil, source.ErrUnsafe
 	}
@@ -89,20 +93,27 @@ func loadBundle(path string) (map[string]asset, error) {
 		if err != nil {
 			return nil, err
 		}
-		files[path] = asset{data, allowed[ext]}
+		files[path] = asset{data: data, mime: allowed[ext]}
 		delete(allowed, ext)
+	}
+	if hasDocs {
+		if err := loadDocs(root, files); err != nil {
+			return nil, err
+		}
 	}
 	return files, nil
 }
 
-func names(root *os.Root) ([]string, error) {
+func names(root *os.Root, limit int) ([]string, error) {
 	dir, err := root.Open(".")
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = dir.Close() }()
-	return dir.Readdirnames(3)
+	return dir.Readdirnames(limit)
 }
+
+const shellPolicy = "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'none'"
 
 func application(p policy, api http.Handler) (http.Handler, error) {
 	if p.Assets == "" {
@@ -119,7 +130,7 @@ func application(p policy, api http.Handler) (http.Handler, error) {
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'none'")
+		w.Header().Set("Content-Security-Policy", shellPolicy)
 		if r.Host != p.Address {
 			w.WriteHeader(http.StatusForbidden)
 			return
@@ -132,6 +143,9 @@ func application(p policy, api http.Handler) (http.Handler, error) {
 		if !ok {
 			w.WriteHeader(http.StatusNotFound)
 			return
+		}
+		if file.policy != "" {
+			w.Header().Set("Content-Security-Policy", file.policy)
 		}
 		w.Header().Set("Content-Type", file.mime)
 		if r.Method == "GET" {

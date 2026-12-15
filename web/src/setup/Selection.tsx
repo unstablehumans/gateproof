@@ -2,6 +2,7 @@ import { Library } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { Wire } from "../shared/api/validate";
+import { HelpLink } from "../shared/ui/HelpLink";
 import { TechnicalLabel } from "../shared/ui/Status";
 
 import type { Draft } from "./selectionDraft";
@@ -124,6 +125,7 @@ export function Selection({ catalog, draft, edit, invalid }: Props) {
             t("inheritHint")
           )}
         </p>
+        <HelpLink topic="helpSelection" />
       </fieldset>
       <div className="grid gap-3">
         {catalog.categories.map((category) => (

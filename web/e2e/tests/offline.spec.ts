@@ -97,7 +97,7 @@ test("the portable file matches the production report, reloads and saves unfilte
   await local.reload();
   await expect(local.getByText(/95\.500000000000000001/)).toBeVisible();
   expect((await inspect(local)).equals(expected)).toBe(true);
-  await expect(local.locator("img,nav,time")).toHaveCount(0);
+  await expect(local.locator("img,nav,time,a:not(.skip)")).toHaveCount(0);
   for (const width of [1280, 320]) {
     await local.setViewportSize({ width, height: 850 });
     for (const locale of ["EN", "RU"]) {

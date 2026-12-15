@@ -1,6 +1,6 @@
 # GateProof local development helpers.
 #
-#   make web        build the CLI, the SPA and gpweb, then run the trusted
+#   make web        build the CLI, the SPA, docs and gpweb, then run the trusted
 #                   loopback Web service against REPO (see README.md,
 #                   "Trusted Web assessment").
 #   make web-mock   run the Web dev server with the synthetic mock API.
@@ -36,9 +36,9 @@ POLICY := bin/web-policy.json
 help:
 	@echo "GateProof local development"
 	@echo ""
-	@echo "  make web         Build CLI, SPA and gpweb, run the trusted loopback service on $(ADDRESS)"
+	@echo "  make web         Build CLI, SPA, help and gpweb, run the trusted loopback service on $(ADDRESS)"
 	@echo "  make cli         Build the gateproof CLI to $(CLI)"
-	@echo "  make web-build   Build the web production bundle (web/dist)"
+	@echo "  make web-build   Build the SPA and help under web/dist"
 	@echo "  make web-mock    Run the web dev server with the mock API on 127.0.0.1:5173"
 	@echo ""
 	@echo "Variables (override with NAME=value):"
@@ -61,6 +61,8 @@ check-tools:
 web-build:
 	@test -n "$(PNPM)" || { echo "error: pnpm not found - see web/README.md (Setup)"; exit 1; }
 	cd web && pnpm install --frozen-lockfile && pnpm build
+	cd docs/site && pnpm install --frozen-lockfile && pnpm build:package
+	cp -R docs/site/build-package web/dist/docs
 
 web: cli check-tools web-build
 	@mkdir -p bin

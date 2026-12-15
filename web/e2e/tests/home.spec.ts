@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { demoReport } from "../../src/home/demoReport";
 import { checkContrast } from "../assertions/accessibility";
+import { checkReportHelp } from "../assertions/help";
 import { checkLayout } from "../assertions/layout";
 import { displays, header } from "../components/Header";
 import { reply } from "../fixtures/responses";
@@ -75,7 +76,8 @@ for (const { width, locale, theme } of displays)
     await expect(page.locator("nav [aria-current]")).toHaveText(
       ru ? "Онлайн-оценка" : "Online Assessment",
     );
-    await expect(main.locator("time, a, [download]")).toHaveCount(0);
+    await expect(main.locator("time, [download]")).toHaveCount(0);
+    await checkReportHelp(page, locale);
     await expect(main.getByRole("button", { name: /JSON/ })).toHaveCount(0);
     await checkLayout(page);
     await checkContrast(page);

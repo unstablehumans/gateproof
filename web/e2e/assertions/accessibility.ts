@@ -30,7 +30,7 @@ export async function checkContrast(page: Page) {
       document.querySelector("header") ?? document.body,
     ).backgroundColor;
     const targets = document.querySelectorAll(
-      "nav a, header button, header fieldset, form input, form textarea, form button, section:has(#config-status) :is(button, fieldset, textarea, #config-status), main label:has(input[type=radio]), main input:is([type=checkbox],[type=radio]):focus-visible, .analysis select, .analysis button, section:has(#native-warning) button, .execution :is(button, a, [role=status]), .status-label, dd",
+      "nav a, a[href^='/docs/'], header button, header fieldset, form input, form textarea, form button, section:has(#config-status) :is(button, fieldset, textarea, #config-status), main label:has(input[type=radio]), main input:is([type=checkbox],[type=radio]):focus-visible, .analysis select, .analysis button, section:has(#native-warning) button, .execution :is(button, a, [role=status]), .status-label, dd",
     );
     for (const element of targets) {
       const style = getComputedStyle(element);

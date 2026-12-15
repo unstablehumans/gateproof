@@ -6,5 +6,6 @@
   "loading": "Searching…",
   "empty": "No results. Try another word.",
   "unavailable": "Search is unavailable. Use the page outline or reload and try again.",
-  "results": "Matches"
+  "results": "Matches",
+  "tabs": "Check the Web or CLI tab for the matching steps."
 }

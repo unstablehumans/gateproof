@@ -5,6 +5,7 @@ import { generatePath, Link, Navigate, useParams } from "react-router";
 import { paths } from "../app/paths";
 import { matches, type Wire } from "../shared/api/validate";
 import { Button } from "../shared/ui/Button";
+import { HelpLink } from "../shared/ui/HelpLink";
 import { Panel } from "../shared/ui/Panel";
 import { Status, TechnicalLabel } from "../shared/ui/Status";
 import type { ExecutionView } from "./execution";
@@ -210,6 +211,7 @@ export function ExecutionRoute({ view, check, retry, cancel }: Props) {
             ) : (
               <span className="text-secondary">{t(run.report)}</span>
             ))}
+          <HelpLink topic="helpProgress" />
           {run?.report !== "pending" && (
             <Link
               className="ml-auto text-accent hover:underline"

@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Button } from "../shared/ui/Button";
+import { HelpLink } from "../shared/ui/HelpLink";
 import { Panel } from "../shared/ui/Panel";
 import { Configuration } from "./Configuration";
 import { useInspection } from "./useInspection";
@@ -31,10 +32,13 @@ function ProjectForm() {
   return (
     <div className="grid gap-4">
       <Panel label={t("setupTitle")}>
-        <h2 className="flex items-center gap-2">
-          <FolderGit2 aria-hidden size={18} className="text-secondary" />
-          {t("setupTitle")}
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-x-3">
+          <h2 className="flex items-center gap-2">
+            <FolderGit2 aria-hidden size={18} className="text-secondary" />
+            {t("setupTitle")}
+          </h2>
+          <HelpLink topic="helpSource" />
+        </div>
         <p id="source-hint" className="mt-1 text-secondary">
           {t("setupHint")}
         </p>
@@ -156,6 +160,7 @@ export function Assessment() {
               <FolderGit2 aria-hidden size={16} />
               {t("setupOpen")}
             </Button>
+            <HelpLink topic="helpStart" />
           </div>
         </Panel>
       )}

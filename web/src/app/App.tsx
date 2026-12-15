@@ -18,6 +18,7 @@ import { ImportReport } from "../import/ImportReport";
 import { DemoOverview } from "../report/Overview";
 import { ReportRoute } from "../report/ReportRoute";
 import { Assessment } from "../setup/Assessment";
+import { HelpLink } from "../shared/ui/HelpLink";
 import { Brand } from "./Brand";
 import { LanguageProvider, Preferences } from "./Preferences";
 import { paths } from "./paths";
@@ -49,19 +50,22 @@ function Shell() {
         </Link>
         <div className="shell flex flex-wrap items-center justify-between gap-x-3">
           <Brand />
-          <nav
-            aria-label={t("navigation")}
-            className="order-last flex w-full flex-wrap gap-x-5 sm:order-none sm:mr-auto sm:ml-6 sm:w-auto"
-          >
-            <NavLink to={paths.home} end>
-              <House size={16} aria-hidden="true" />
-              {t("home")}
-            </NavLink>
-            <NavLink to={paths.assessment}>
-              <ScanLine size={16} aria-hidden="true" />
-              {t("assessment")}
-            </NavLink>
-          </nav>
+          <div className="order-last flex w-full flex-wrap items-center justify-between gap-3 md:order-none md:ml-6 md:w-auto md:flex-1">
+            <nav
+              aria-label={t("navigation")}
+              className="flex flex-wrap gap-x-3 sm:gap-x-5 max-[24rem]:[&_svg]:hidden"
+            >
+              <NavLink to={paths.home} end>
+                <House size={16} aria-hidden="true" />
+                {t("home")}
+              </NavLink>
+              <NavLink to={paths.assessment}>
+                <ScanLine size={16} aria-hidden="true" />
+                {t("assessment")}
+              </NavLink>
+            </nav>
+            <HelpLink topic="help" />
+          </div>
           <Preferences />
         </div>
       </header>

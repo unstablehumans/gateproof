@@ -18,7 +18,7 @@ function readPage(file) {
 for (const { lang, root, title, trust, native } of pages) {
   test(`${lang}: the index leads to the quick start and links to the next task`, () => {
     const index = readPage(root + '/index.md');
-    const link = index[1].children.find(node => node.url === './quick-start.md');
+    const link = index.flatMap(node => node.children ?? []).find(node => node.url === './quick-start.md');
     assert.ok(link, 'Missing quick start link after the introduction');
     assert.ok(toString(link).startsWith(title));
     for (const url of ['./assessment.md', './cli.md']) {

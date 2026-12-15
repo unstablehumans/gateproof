@@ -80,3 +80,16 @@ test("storage access can be blocked entirely", async () => {
   expect(document.documentElement.dataset.theme).toBe("light");
   expect(document.documentElement.lang).toBe("ru");
 });
+
+test("Help follows the selected language outside primary navigation", async () => {
+  render(<App />);
+  const help = screen.getByRole("link", { name: "Help" });
+  expect(help.closest("header")).toBeTruthy();
+  expect(help.closest("nav")).toBeNull();
+  expect(help.getAttribute("href")).toBe("/docs/");
+  expect(help.getAttribute("target")).toBe("_blank");
+  expect(help.getAttribute("rel")).toBe("noopener noreferrer");
+  await userEvent.click(screen.getByRole("button", { name: /Russian/ }));
+  expect(screen.getByRole("link", { name: "Справка" })).toBe(help);
+  expect(help.getAttribute("href")).toBe("/docs/ru/");
+});

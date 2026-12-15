@@ -74,6 +74,11 @@ test("keyboard users can skip, navigate and change preferences in place", async 
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Shift+Tab");
+  const help = page.getByRole("link", { name: "Help" });
+  await expect(help).toBeFocused();
+  await expect(help).toHaveCSS("outline-style", "solid");
+  await expect(help).toHaveAccessibleDescription("Opens in a new tab");
+  await page.keyboard.press("Shift+Tab");
   await expect(
     page.getByRole("link", { name: "Online Assessment" }),
   ).toBeFocused();
@@ -129,6 +134,11 @@ for (const { width, locale, theme } of displays) {
         locale === "ru" ? "Нет активной оценки" : "No active assessment",
       ),
     ).toBeVisible();
+    const guide = page.getByRole("main").getByRole("link");
+    await expect(guide).toHaveAttribute(
+      "href",
+      locale === "ru" ? "/docs/ru/web-start/" : "/docs/web-start/",
+    );
     await checkLayout(page);
     await page.goBack();
     await expect(page.locator("nav a").first()).toHaveAttribute(

@@ -3,6 +3,7 @@ import { matches } from "../../src/shared/api/validate";
 import { checkContrast } from "../assertions/accessibility";
 import { saveJSON } from "../assertions/downloads";
 import { inspectDetails } from "../assertions/evidence";
+import { checkReportHelp } from "../assertions/help";
 import { checkLayout } from "../assertions/layout";
 import { displays, header } from "../components/Header";
 import { test } from "../fixtures/hosted";
@@ -36,6 +37,7 @@ for (const { width, locale, theme } of displays) {
       locale === "ru" ? "Онлайн-оценка" : "Online Assessment",
     );
     await expect(page.getByText("DETECTED").first()).toBeVisible();
+    await checkReportHelp(page, locale);
     expect(calls).toEqual([
       "GET /api/v1/session",
       `GET ${root}`,

@@ -3,7 +3,7 @@ export default {
   title: 'GateProof',
   favicon: 'mark.svg',
   url: 'http://localhost',
-  baseUrl: '/',
+  baseUrl: process.env.GATEPROOF_DOCS_PACKAGE === '1' ? '/docs/' : '/',
   trailingSlash: true,
   onBrokenLinks: 'throw',
   onBrokenAnchors: 'throw',
