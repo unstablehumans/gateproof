@@ -1,6 +1,15 @@
 import { createInstance } from "i18next";
 
 const en = {
+  help: "Help",
+  helpStart: "Web quick start",
+  helpNewTab: "Opens in a new tab",
+  helpSource: "Choose a repository",
+  helpConfig: "How to validate YAML",
+  helpSelection: "How scenario filters work",
+  helpProgress: "Track or stop an assessment",
+  helpMetrics: "How to read the metrics",
+  helpEvidence: "Investigate a finding",
   execution: "Assessment progress",
   submitting: "Submitting assessment…",
   readingStatus: "Checking assessment status…",
@@ -346,6 +355,15 @@ const en = {
 };
 
 const ru: typeof en = {
+  help: "Справка",
+  helpStart: "Быстрый старт в Web",
+  helpNewTab: "Откроется в новой вкладке",
+  helpSource: "Как указать репозиторий",
+  helpConfig: "Как проверить YAML",
+  helpSelection: "Как работают фильтры сценариев",
+  helpProgress: "Как следить за оценкой и остановить её",
+  helpMetrics: "Как читать метрики",
+  helpEvidence: "Как разобрать находку",
   execution: "Ход оценки",
   submitting: "Отправляем запрос на запуск…",
   readingStatus: "Получаем состояние оценки…",

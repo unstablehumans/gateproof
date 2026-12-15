@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { useLocation } from '@docusaurus/router';
 import { useMessages } from '../../messages';
+import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import { groups, guidePath } from '../../navigation.mjs';
 import './guides.css';
 
@@ -13,6 +14,7 @@ function revealCurrent(menu) {
 export function Guides({ desktop = false, onChoose }) {
   const { locale, text } = useMessages();
   const { pathname } = useLocation();
+  const { i18n: { localeConfigs } } = useDocusaurusContext();
   const menu = useRef(null);
 
   useEffect(() => {
@@ -27,7 +29,7 @@ export function Guides({ desktop = false, onChoose }) {
           <div className="guide-label">{text[group.label]}</div>
           <ul>
             {group.pages.map(({ path, label }) => {
-              const href = guidePath(locale, path);
+              const href = localeConfigs.en.baseUrl + guidePath(locale, path).slice(1);
               return (
                 <li key={path}>
                   <a href={href} aria-current={pathname === href ? 'page' : undefined} onClick={onChoose}>

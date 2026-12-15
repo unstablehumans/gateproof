@@ -1,0 +1,38 @@
+name: Packaged help
+
+on:
+  pull_request:
+    paths:
+      - "Makefile"
+      - "cmd/gpweb/**"
+      - "docs/site/**"
+      - "web/**"
+      - ".github/workflows/help-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DO_NOT_TRACK: "1"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: docs/site/.node-version
+          package-manager-cache: false
+      - name: Install pinned pnpm
+        run: npm install --global --ignore-scripts "$(node -p "require('./docs/site/package.json').packageManager")"
+      - run: make web-build
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+        working-directory: docs/site
+      - run: pnpm test:package
+        working-directory: docs/site

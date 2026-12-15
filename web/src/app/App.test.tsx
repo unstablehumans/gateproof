@@ -32,6 +32,8 @@ test("navigates between two sections and restores focus to main", async () => {
     "Online Assessment",
   );
   expect(screen.queryByRole("textbox")).toBeNull();
+  const guide = screen.getByRole("link", { name: "Web quick start" });
+  expect(guide.getAttribute("href")).toBe("/docs/web-start/");
 });
 
 test("replaces unknown locations without echoing them", async () => {

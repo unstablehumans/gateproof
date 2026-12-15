@@ -5,12 +5,22 @@ title: Read a report
 description: Trace a verdict to the gate that produced it, check the percentages and reopen a saved GateProof report.
 ---
 
+import TaskTabs from '@site/src/components/TaskTabs'
+
 A run can have **100% coverage** and still miss half the defects it
 evaluated. Use this example to find the gap and decide what to change.
 
 Already have a file? [Open a saved report](#saved).
 
 ## Follow one run {#example}
+
+<TaskTabs section="example">
+<div data-interface="web">
+
+The example below uses a CLI report. If you have its JSON file, choose **Open JSON report** on Home. You can also [explore the demo](./web-start.md) or follow along here. The demo uses different data.
+
+</div>
+<div data-interface="cli">
 
 Continue in `$lab/hello` after the [quick start](./quick-start.md#compare),
 before cleanup. Use its reviewed `go vet ./...` command on the trusted,
@@ -24,6 +34,9 @@ Choose a fresh filename to avoid overwriting a report.
   --format json > "$lab/report.json" &&
   "$lab/gateproof" report "$lab/report.json"
 ```
+
+</div>
+</TaskTabs>
 
 First check the assessment ID, revision, target ID (`go:.`), module
 (`example.com/hello`), profile and selected IDs. Before comparing runs, also check toolchain,
@@ -96,49 +109,64 @@ were blocked, the rate would be `0/2 = 0%`. A zero denominator gives
 
 ## Investigate a finding {#investigate}
 
-1. In **Scenario × Gate**, find the `QLT-001` row and the `vet` column.
-   The cell gives that gate's verdict. Another gate can miss the same
-   defect even when the scenario is `BLOCKED`.
-2. **CLI** — Find the same ID under **Scenarios**. Read **Evidence**
-   and **Recommendation**. In **Web**, open **Details**
-   in **Scenario results**. Match the gate named in **Evidence** to its entry in
-   **Gate runs**.
-3. Compare the file and rule with the expected evidence for
-   [QLT-001](./catalog.md#qlt-001). Here the **Rule** field shows the
-   matching message fragment `unreachable code`.
-   The findings count alone cannot confirm a match. For the `QLT-002`
-   miss, follow the recommendation to enable `unused-parameter` in
-   `revive` and repeat the assessment with the updated gate.
+In **Scenario × Gate**, find the `QLT-001` row and the `vet` column. The cell gives that gate's verdict. Another gate can miss the same defect even when the scenario is `BLOCKED`.
 
-In Web, filter **Scenario analysis** by **Status**, **Category**,
-**Severity** and **Gate**. Status applies to the whole scenario.
-Choosing a gate keeps rows with a recorded run for it and shows its
-matrix column. Filters leave totals and downloads unchanged.
-Choose **Reset filters** to restore all rows.
+<TaskTabs section="investigate">
+<div data-interface="web">
+
+Open **Details** in **Scenario results**. Match the gate named in **Evidence** to its entry in **Gate runs**.
+
+[Try the filters in the demo](./web-filters.md) to see how a gate’s verdict can differ from the scenario result.
+
+</div>
+<div data-interface="cli">
+
+Find the same ID under **Scenarios**. Read **Evidence** and **Recommendation**.
+
+</div>
+</TaskTabs>
+
+Compare the file and rule with the expected evidence for
+[QLT-001](./catalog.md#qlt-001). Here the **Rule** field shows the
+matching message fragment `unreachable code`.
+The findings count alone cannot confirm a match. For the `QLT-002`
+miss, follow the recommendation to enable `unused-parameter` in
+`revive` and repeat the assessment with the updated gate.
 
 ## Save and reopen a report {#saved}
 
 Keep files private and outside the project. They contain project and
 finding details and never expire.
 
-- **CLI** — For your next `gateproof scan`, choose `--format json` or
-  `--format html`. Redirect stdout to a new file in a private directory.
-  Check stderr for write errors.
-- **Web** — Choose **Download JSON** or **Download HTML** before the
-  **Available until** time. Only the original browser session has access,
-  by default for 24 hours after completion. Viewing does not extend it.
-  A server restart or lost cookie can end it earlier.
+<TaskTabs section="saved">
+<div data-interface="web">
+
+Choose **Download JSON** or **Download HTML** before the
+**Available until** time. Only the original browser session has access,
+by default for 24 hours after completion. Viewing does not extend it.
+A server restart or lost cookie can end it earlier.
+
+On **Home**, choose **Open JSON report** and select or drop the file.
+It stays in tab memory without upload. Reopen it after leaving or
+refreshing the page, even after online access expires.
+
+</div>
+<div data-interface="cli">
+
+For your next `gateproof scan`, choose `--format json` or
+`--format html`. Redirect stdout to a new file in a private directory.
+Check stderr for write errors.
+
+With `gateproof` on your PATH, run `gateproof report report.json`
+from the file's directory. Use a regular file. The CLI rejects symlinks.
+Add `--format json` for JSON output.
+
+</div>
+</TaskTabs>
 
 **JSON** opens without rerunning project commands. Use one complete
 UTF-8 file, schema 1 or 2, up to 64 MiB. Schema 1 coverage counts only
 started scenarios and gate verdicts or completeness details may be missing.
-
-- With `gateproof` on your PATH, run `gateproof report report.json`
-  from the file's directory. Use a regular file. The CLI rejects symlinks.
-  Add `--format json` for JSON output.
-- On **Home**, choose **Open JSON report** and select or drop the file.
-  It stays in tab memory without upload. Reopen it after leaving or
-  refreshing the page, even after online access expires.
 
 **HTML** works offline in a browser with JavaScript enabled. Open only
 trusted files. Choose **Download JSON** inside the report to use either

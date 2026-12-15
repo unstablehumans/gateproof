@@ -29,11 +29,11 @@ export function propagateErrors(bundle) {
 }
 
 if (import.meta.main) {
+  const dir = process.argv.includes('--package') ? 'build-package/pagefind' : 'build/pagefind';
   for (const file of ['pagefind.js', 'pagefind-worker.js']) {
-    const path = 'build/pagefind/' + file;
+    const path = dir + '/' + file;
     writeFileSync(path, propagateErrors(readFileSync(path, 'utf8')));
   }
-  const dir = 'build/pagefind/index';
-  const segments = groupSegments(readdirSync(dir), file => readFileSync(`${dir}/${file}`));
-  writeFileSync('build/pagefind/segments.json', JSON.stringify(segments));
+  const segments = groupSegments(readdirSync(dir + '/index'), file => readFileSync(`${dir}/index/${file}`));
+  writeFileSync(dir + '/segments.json', JSON.stringify(segments));
 }

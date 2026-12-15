@@ -1,0 +1,49 @@
+---
+id: concepts
+slug: /concepts
+title: How assessments work
+description: Follow a known defect from a clean copy of a Go module to a finding, a verdict and a next step.
+---
+
+Suppose a change adds unreachable code. Would your existing checks spot
+it? Would they fail the build? GateProof tests the first question and
+checks whether the command met your blocking criteria. Your CI settings
+determine what happens to a build.
+
+## Start from a known state {#baseline}
+
+An **assessment** tests the quality gates you configure, such as a linter
+or a test command. Select one **target**, a Go module in your project.
+GateProof works on temporary copies and leaves the original untouched.
+
+The **baseline** runs your gates on the unchanged code. If one fails,
+the assessment stops with `BASELINE_FAILED`. [Fix the original failure](./troubleshooting.md#baseline)
+before looking for defects.
+
+## Try one defect at a time {#scenario}
+
+Each [scenario in the catalog](./catalog.md) describes a known defect.
+A **profile** narrows the list. The module and its dependencies determine
+which selected scenarios apply. If a required dependency is absent, a
+scenario can be `NOT_APPLICABLE` even when a scanner is installed.
+
+For each applicable scenario GateProof starts from a fresh copy, adds
+the defect and checks that it is present. It then runs your gates
+independently. Each **adapter** turns a tool's output into findings.
+
+## Decide what to change {#evidence}
+
+A finding becomes **evidence** when it matches the injected defect.
+For unreachable code, check the reported file and diagnostic.
+
+- `BLOCKED` — The gate matched the defect and returned a blocking result.
+- `DETECTED` — The gate found the defect but did not confirm a block. Check the configured exit codes.
+- `MISSED` — The check finished reliably without a match. Check which packages and rules it covers.
+
+An unrelated failure proves nothing about detection. Check
+[incomplete results](./reports.md#verdicts) before comparing
+[metrics](./reports.md#metrics). Change one gate and repeat the same
+selection on the same revision to see whether the evidence changed.
+
+[Start in Web](./web-start.md) or [try a local CLI assessment](./quick-start.md).
+Review [safe execution](./safety.md) before running any commands.

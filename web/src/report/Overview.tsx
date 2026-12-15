@@ -13,6 +13,7 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { Wire } from "../shared/api/validate";
 import { Button } from "../shared/ui/Button";
+import { ReportHelp } from "../shared/ui/HelpLink";
 import { Panel } from "../shared/ui/Panel";
 import { Status, TechnicalLabel } from "../shared/ui/Status";
 import { Analysis } from "./Analysis";
@@ -280,7 +281,12 @@ export function Overview({
     timeZone: "UTC",
   }).format(new Date(expires));
   return (
-    <ReportView result={result} download={download} feedback={feedback}>
+    <ReportView
+      result={result}
+      download={download}
+      feedback={feedback}
+      help={<ReportHelp />}
+    >
       <div className="flex flex-wrap items-center gap-2 text-xs text-secondary sm:ml-auto">
         <CalendarClock size={15} aria-hidden="true" />
         {t("expires")} <time dateTime={expires}>{time} UTC</time>
@@ -309,12 +315,14 @@ export function ReportView({
   download,
   feedback,
   children,
+  help,
   focusHeading,
 }: {
   result: OverviewProps["result"];
   download: OverviewProps["download"];
   feedback: OverviewProps["feedback"];
   children: ReactNode;
+  help?: ReactNode;
   focusHeading?: boolean;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -352,7 +360,7 @@ export function ReportView({
           {feedback && t(feedback)}
         </div>
       )}
-      <ReportBody result={result} />
+      <ReportBody result={result} help={help} />
     </div>
   );
 }
@@ -366,7 +374,11 @@ export function DemoOverview({ report }: { report: Report }) {
         <ReportStatus result={report} />
         <p className="basis-full text-secondary">{t("demoExplanation")}</p>
       </div>
-      <ReportBody result={report} demoLabel={t("demoTitle")} />
+      <ReportBody
+        result={report}
+        demoLabel={t("demoTitle")}
+        help={<ReportHelp />}
+      />
     </div>
   );
 }
@@ -395,9 +407,11 @@ function ReportStatus({ result }: { result: OverviewProps["result"] }) {
 
 function ReportBody({
   result,
+  help,
   demoLabel,
 }: {
   result: OverviewProps["result"];
+  help: ReactNode;
   demoLabel?: string;
 }) {
   const { t } = useTranslation();
@@ -419,7 +433,12 @@ function ReportBody({
       {report && <Scope report={report} />}
       <Baseline gates={result.baseline} />
       {report?.schema_version === 2 && <Context report={report} />}
-      {report && !failed && <Results report={report} demoLabel={demoLabel} />}
+      {report && !failed && (
+        <>
+          {help}
+          <Results report={report} demoLabel={demoLabel} />
+        </>
+      )}
     </>
   );
 }

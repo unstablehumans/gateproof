@@ -232,6 +232,17 @@ for (const { width, locale, theme } of displays)
     await expect(page.getByRole("main")).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(cancel).toBeFocused();
+    const help = page.getByRole("link", {
+      name: ru
+        ? "Как следить за оценкой и остановить её"
+        : "Track or stop an assessment",
+    });
+    await expect(help).toHaveAttribute(
+      "href",
+      ru
+        ? "/docs/ru/assessment/?interface=web#run"
+        : "/docs/assessment/?interface=web#run",
+    );
     await checkLayout(page);
     await checkContrast(page);
     await page.screenshot({

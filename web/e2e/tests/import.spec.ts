@@ -3,6 +3,7 @@ import { pathToFileURL } from "node:url";
 import { expect } from "@playwright/test";
 import { matches } from "../../src/shared/api/validate";
 import { checkContrast } from "../assertions/accessibility";
+import { checkReportHelp } from "../assertions/help";
 import { checkLayout } from "../assertions/layout";
 import { displays, header } from "../components/Header";
 import { downloads } from "../components/ReportDownloads";
@@ -42,7 +43,8 @@ for (const { width, locale, theme } of displays) {
       buffer: Buffer.from(legacy),
     });
     await expect(page.locator("h1")).toBeFocused();
-    await expect(page.locator("main time,main a,[download]")).toHaveCount(0);
+    await expect(page.locator("main time,[download]")).toHaveCount(0);
+    await checkReportHelp(page, locale);
     const filters = page.getByRole("combobox");
     const view = reportPage(page, locale);
     await view.select({
@@ -134,7 +136,8 @@ test("first drop, retry and inspection work offline without disclosure", async (
     ),
   ]);
   await expect(page.getByText(hostile)).toBeVisible();
-  await expect(page.locator("main img, main a, main time")).toHaveCount(0);
+  await expect(page.locator("main img, main time")).toHaveCount(0);
+  await checkReportHelp(page, "en");
   await expect(
     page.getByText("CANCELLED", { exact: true }).first(),
   ).toBeVisible();

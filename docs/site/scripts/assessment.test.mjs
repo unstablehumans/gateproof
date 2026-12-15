@@ -51,7 +51,7 @@ for (const [lang, labels] of Object.entries(locales)) {
     assert.match(intro.replace(/\s+/g, ' '), labels.trust);
     assert.match(intro, labels.native);
     assert.doesNotMatch(intro, /gateproof scan/);
-    includesAll(intro, ['PATH', '"$lab/gateproof"']);
+    includesAll(source.split('data-interface="cli"')[1], ['PATH', '"$lab/gateproof"']);
     includesAll(source, ['.env', 'SHA-256', 'HTTPS', '--ref', '--trust-remote', ...labels.setup]);
     includesAll(target, ['go.mod', '--target', '.gateproof.yaml', '--config', ...labels.target]);
     includesAll(links(fromMarkdown(sourceText)), ['./quick-start.md', './quick-start.md#project', './cli.md#scan', './index.md']);

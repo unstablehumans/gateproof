@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import vetExample from "../../live/vet.yaml?raw";
 import { Button } from "../shared/ui/Button";
+import { HelpLink } from "../shared/ui/HelpLink";
 import { Panel } from "../shared/ui/Panel";
 import { problem } from "./document";
 import { Launch } from "./Launch";
@@ -60,10 +61,13 @@ export function Configuration(props: ConfigurationProps) {
       />
       <Panel label={t("configTitle")}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="flex items-center gap-2">
-            <FileSliders size={18} aria-hidden className="text-secondary" />
-            {t("configTitle")}
-          </h2>
+          <div className="flex flex-wrap items-center gap-x-3">
+            <h2 className="flex items-center gap-2">
+              <FileSliders size={18} aria-hidden className="text-secondary" />
+              {t("configTitle")}
+            </h2>
+            <HelpLink topic="helpConfig" />
+          </div>
           <fieldset
             aria-label={t("configSource")}
             className="flex max-w-full flex-wrap gap-1 rounded-md border border-control bg-canvas p-1"

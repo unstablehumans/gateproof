@@ -92,7 +92,11 @@ test("filtering a demo preserves the example header, summaries and full evidence
   expect(screen.getByText("Incomplete report")).toBeTruthy();
   expect(screen.queryByText("Session expires")).toBeNull();
   expect(screen.queryByRole("button", { name: "Download JSON" })).toBeNull();
-  expect(within(screen.getByRole("main")).queryByRole("link")).toBeNull();
+  const help = within(screen.getByRole("main")).getAllByRole("link");
+  expect(help.map((link) => link.getAttribute("href"))).toEqual([
+    "/docs/reports/?interface=web#metrics",
+    "/docs/reports/?interface=web#investigate",
+  ]);
   const summary = screen.getByRole("region", { name: "Effectiveness" });
   const before = summary.textContent;
   const matrix = within(screen.getByRole("table", { name: "Scenario × Gate" }));

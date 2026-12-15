@@ -2,12 +2,15 @@
 export const groups = [
   { label: 'startGroup', pages: [
     { label: 'overview', path: '/' },
+    { label: 'webStart', path: '/web-start/' },
     { label: 'quickStart', path: '/quick-start/' },
+    { label: 'concepts', path: '/concepts/' },
   ] },
   { label: 'workflowGroup', pages: [
     { label: 'assessment', path: '/assessment/' },
     { label: 'gateRecipes', path: '/gates/' },
     { label: 'reports', path: '/reports/' },
+    { label: 'webFilters', path: '/web-filters/' },
     { label: 'ci', path: '/ci/' },
   ] },
   { label: 'referenceGroup', pages: [

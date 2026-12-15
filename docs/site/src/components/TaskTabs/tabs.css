@@ -1,0 +1,35 @@
+.task-tabs {
+  margin-block: 1.15rem;
+  border: 1px solid var(--divider);
+  border-radius: .65rem;
+}
+.task-tabs [role=tablist] {
+  display: flex;
+  gap: .25rem;
+  padding-inline: .4rem;
+  background: color-mix(in srgb, var(--ifm-color-primary) 5%, transparent);
+  border-radius: .65rem .65rem 0 0;
+  border-bottom: 1px solid var(--divider);
+}
+.task-tabs [role=tab] {
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  font-size: .95rem;
+  color: var(--muted);
+  padding: .5rem 1.1rem;
+  scroll-margin-block: calc(var(--ifm-navbar-height) + 1rem);
+}
+.task-tabs [role=tab][aria-selected=true] {
+  border-color: currentColor;
+  color: var(--ifm-color-primary);
+  font-weight: 750;
+}
+.task-tabs [role=tab]:hover { background: var(--ifm-hover-overlay); }
+.task-tabs [role=tab]:focus-visible { outline-offset: -5px; }
+.task-tabs [role=tabpanel] { padding: 1rem clamp(.72rem, 3vw, 1.15rem); }
+.task-tabs [role=tabpanel] > :last-child { margin-bottom: 0; }
+.task-tabs code { overflow-wrap: anywhere; }

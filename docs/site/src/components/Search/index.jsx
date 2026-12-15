@@ -6,7 +6,8 @@ import ru from './ru.json';
 import styles from './styles.module.css';
 
 export default function Search() {
-  const { i18n: { currentLocale } } = useDocusaurusContext();
+  const { i18n: { currentLocale, localeConfigs } } = useDocusaurusContext();
+  const root = localeConfigs.en.baseUrl;
   const labels = { en, ru }[currentLocale];
   const dialog = useRef(null);
   const input = useRef(null);
@@ -23,10 +24,10 @@ export default function Search() {
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
-        const sections = await findSections(term, currentLocale);
+        const sections = await findSections(term, currentLocale, root);
         if (cancelled) return;
         setHits(sections);
-        setStatus(sections.length ? `${labels.results} · ${sections.length}` : labels.empty);
+        setStatus(sections.length ? `${labels.results} · ${sections.length}. ${labels.tabs}` : labels.empty);
       } catch {
         if (!cancelled) setStatus(labels.unavailable);
       }
@@ -36,7 +37,7 @@ export default function Search() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [currentLocale, labels, query]);
+  }, [currentLocale, labels, query, root]);
 
   function open() {
     dialog.current.showModal();

@@ -12,6 +12,8 @@
     "quick-start": "node scripts/quick-start.mjs",
     "parity": "node scripts/parity.mjs",
     "build": "pnpm parity && docusaurus build && pagefind --site build && node scripts/segments.mjs",
+    "build:package": "pnpm parity && GATEPROOF_DOCS_PACKAGE=1 docusaurus build --out-dir build-package && pagefind --site build-package && node scripts/segments.mjs --package && node scripts/links.mjs --package",
+    "test:package": "playwright test -c playwright.package.config.mjs",
     "links": "node scripts/links.mjs",
     "preview": "sirv build --host 127.0.0.1 --port 4178",
     "test:e2e": "playwright test"

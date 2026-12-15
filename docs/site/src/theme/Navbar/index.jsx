@@ -1,4 +1,5 @@
 import React from 'react';
+import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import useIsBrowser from '@docusaurus/useIsBrowser';
 import { useColorMode } from '@docusaurus/theme-common';
 import { useLocation } from '@docusaurus/router';
@@ -9,13 +10,15 @@ import Search from '../../components/Search';
 export default function Navbar() {
   const { locale, text } = useMessages();
   const browser = useIsBrowser();
-  const { pathname, hash } = useLocation();
+  const { pathname, hash, search } = useLocation();
   const { colorMode, setColorMode } = useColorMode();
   const dark = colorMode === 'dark';
-  const home = locale === 'ru' ? '/ru/' : '/';
+  const { i18n: { localeConfigs } } = useDocusaurusContext();
+  const home = localeConfigs[locale].baseUrl;
   const other = locale === 'ru' ? 'en' : 'ru';
-  const route = pathname.endsWith('/404') ? home : pathname;
-  const translated = locale === 'ru' ? route.slice(3) : '/ru' + route;
+  const route = pathname.endsWith('/404') ? '' : pathname.slice(home.length);
+  const translated = localeConfigs[other].baseUrl + route;
+  const context = search === '?interface=web' ? search : '';
 
   return (
     <>
@@ -23,11 +26,11 @@ export default function Navbar() {
         <nav className="docs-nav" aria-label={text.docs}>
           <GuideDrawer />
           <a href={home} className="docs-home" aria-current={pathname === home ? 'page' : undefined}>
-            <img src="/mark.svg" width="30" height="30" alt="" />
+            <img src={home + 'mark.svg'} width="30" height="30" alt="" />
             GateProof <span>{text.docs}</span>
           </a>
           <Search />
-          <a href={translated + (browser ? hash : '')} hrefLang={other} className="docs-locale" title={text.switchLanguage}>
+          <a href={translated + (browser ? context + hash : '')} hrefLang={other} className="docs-locale" title={text.switchLanguage}>
             <span lang={other}>{other === 'ru' ? 'Русский' : 'English'}</span>
             <b lang={other}>{other.toUpperCase()}</b>
             <span className="sr-only">{text.switchLanguage}</span>

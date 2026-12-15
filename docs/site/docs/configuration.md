@@ -5,6 +5,8 @@ title: Configuration reference
 description: Create a GateProof v1 YAML file, bind checks to a Go module and verify the effective settings in the CLI or Web.
 ---
 
+import TaskTabs from '@site/src/components/TaskTabs'
+
 In the [quick start project](./quick-start.md#project), save this file as
 `.gateproof.yaml` next to `go.mod`. It runs `go vet ./...` on the root
 module and selects one scenario, `QLT-001` (unreachable code).
@@ -91,9 +93,21 @@ the adapter parses output.
   matching category or ID within the profile. Exclusions apply last.
   At least one scenario must remain.
 
+<TaskTabs section="selection">
+<div data-interface="web">
+
+Check the IDs in the [catalog](./catalog.md). Choosing a profile in Web replaces the file’s scenario selection.
+
+</div>
+<div data-interface="cli">
+
 Check names with `gateproof scenarios list`. The CLI's `--profile` or
 any scenario filter replaces the entire selection. Filters alone start
-from `standard`. Choosing a profile in Web also replaces the selection.
+from `standard`.
+
+</div>
+</TaskTabs>
+
 Both the original and the replacement must be valid.
 
 ## Limits and reporting {#limits}
@@ -102,25 +116,30 @@ Both the original and the replacement must be valid.
   including source acquisition. The default is `15m`.
 - `limits.output_bytes` is a positive integer, default `1048576`.
   Each gate run shares this budget across both streams and any findings file.
-- `locale` selects `en` (default) or `ru`. The CLI's `--locale` takes priority.
-- `report.format` accepts `terminal` (default) or `json`. The CLI's
-  `--format` takes priority. Use `--format html` for standalone HTML.
-  Web offers downloads separately.
+- `locale` selects `en` (default) or `ru`.
+- `report.format` accepts `terminal` (default) or `json`.
 
-Web caps both limits at their defaults, even for uploaded YAML. The CLI
-applies the same caps to the repository file unless `--timeout` changes
-the time ceiling. An explicit CLI file can request higher limits. When
-a time ceiling applies, the shorter duration wins.
+<TaskTabs section="limits">
+<div data-interface="web">
+
+Web caps both limits at their defaults, even for uploaded YAML. [Download reports](./reports.md#saved) separately.
+
+</div>
+<div data-interface="cli">
+
+The options `--locale` and `--format` take priority. Use `--format html` for standalone HTML.
+
+The CLI caps both limits at their defaults for the repository file unless `--timeout` changes the time ceiling. An explicit CLI file can request higher limits. When a time ceiling applies, the shorter duration wins.
+
+</div>
+</TaskTabs>
 
 ## Validate and correct errors {#validate}
 
-**CLI.** Run `gateproof validate` in the project root. In the quick start
-shell, substitute `"$lab/gateproof"` for `gateproof`. To replace the whole
-repository document with a local file, add `--config FILE` to both
-`validate` and `scan`. After a scan, check the target, gates and scenarios
-in the report.
+<TaskTabs section="validate">
+<div data-interface="web">
 
-**Web.** After inspecting the project, keep **Repository file** or choose
+After inspecting the project, keep **Repository file** or choose
 **Use my YAML**. Paste the document, choose **Load file** (UTF-8) or edit
 the empty gate list from **Load template**. Validation sends the entire
 replacement to the server. Leave out secrets.
@@ -128,6 +147,18 @@ replacement to the server. Leave out secrets.
 For the example above, choose **Validate configuration** without a target
 to discover the configured ID. Select `hello`, validate again and check
 **Effective settings** for `vet` and `QLT-001`.
+
+</div>
+<div data-interface="cli">
+
+Run `gateproof validate` in the project root. In the quick start
+shell, substitute `"$lab/gateproof"` for `gateproof`. To replace the whole
+repository document with a local file, add `--config FILE` to both
+`validate` and `scan`. After a scan, check the target, gates and scenarios
+in the report.
+
+</div>
+</TaskTabs>
 
 - **Invalid configuration.** Follow the field path and position when
   available. For example, change `report.format` from `html` to `terminal`.

@@ -45,23 +45,24 @@ function* destinations($, file) {
   }
 }
 
-export function checkLinks(root = '.', markdown = join(root, '../../README.md')) {
+export function checkLinks(root = '.', markdown = join(root, '../../README.md'), packaged = false) {
   const articles = checkParity(root);
   const headings = readmeAnchors(markdown);
-  const build = join(root, 'build');
+  const build = join(root, packaged ? 'build-package' : 'build');
+  const prefix = packaged ? '/docs' : '';
   const files = new Set();
   const pages = new Map();
   for (const entry of readdirSync(build, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const path = join(entry.parentPath, entry.name);
-    const file = '/' + relative(build, path);
+    const file = prefix + '/' + relative(build, path);
     files.add(file);
     if (file.endsWith('.html')) pages.set(file, load(readFileSync(path, 'utf8')));
   }
   for (const [route, article] of articles) {
-    const file = route + 'index.html';
+    const file = prefix + route + 'index.html';
     assert(pages.has(file), `Missing generated page ${file}`);
-    checkArticle(pages.get(file), file, article);
+    checkArticle(pages.get(file), file, { ...article, counterpart: prefix + article.counterpart });
   }
 
   for (const [file, $] of pages) {
@@ -96,4 +97,4 @@ export function checkLinks(root = '.', markdown = join(root, '../../README.md'))
   }
 }
 
-if (import.meta.main) checkLinks();
+if (import.meta.main) checkLinks('.', undefined, process.argv.includes('--package'));

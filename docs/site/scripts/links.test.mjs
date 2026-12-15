@@ -9,11 +9,11 @@ const readme = 'https://github.com/unstablehumans/gateproof/blob/main/README.md'
 const heading = '## Run **from** the project root';
 const link = `<a href="${readme}#run-from-the-project-root">README</a>`;
 
-function fixture(t) {
+function fixture(t, prefix = '') {
   const root = mkdtempSync(join(tmpdir(), 'docs-links-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   function put(file, text) {
-    const path = join(root, file);
+    const path = join(root, file.replace(/^build\//, prefix ? 'build-package/' : 'build/'));
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
   }
@@ -29,11 +29,11 @@ function fixture(t) {
       const counterpart = lang === 'en' ? '/ru' + slug : slug;
       put(`${dir}/${id}.md`, `---\nid: ${id}\nslug: ${slug}\ntitle: CLI\n---\n## Run {#run}\nJSON`);
       put(`build${route}index.html`, `<html lang="${lang}"><h2 id="run">Run</h2>
-        <a hreflang="${lang === 'en' ? 'ru' : 'en'}" href="${counterpart}">Switch</a>
-        <a href="/guide/#run">Guide</a><img src="/logo.svg?v=1">${link}</html>`);
+        <a hreflang="${lang === 'en' ? 'ru' : 'en'}" href="${prefix}${counterpart}">Switch</a>
+        <a href="${prefix}/guide/#run">Guide</a><img src="${prefix}/logo.svg?v=1">${link}</html>`);
     }
   }
-  return { put, check: () => checkLinks(root, join(root, 'README.md')) };
+  return { put, check: () => checkLinks(root, join(root, 'README.md'), Boolean(prefix)) };
 }
 
 test('follows reciprocal non-root links, local resources and Markdown sections offline', (t) => {
@@ -71,3 +71,11 @@ for (const [name, target, cause] of [
       error.message.includes('ru/guide/index.html') && error.message.includes(cause));
   });
 }
+
+test('packaged pages, translations, assets and sections must stay under /docs/', t => {
+  const { put, check } = fixture(t, '/docs');
+  check();
+  put('build/ru/guide/index.html', `<html lang="ru"><h2 id="run">Run</h2>
+    <a hreflang="en" href="/docs/guide/">Switch</a><img src="/logo.svg"></html>`);
+  assert.throws(check, /ru\/guide\/index.html.*logo.svg/);
+});
