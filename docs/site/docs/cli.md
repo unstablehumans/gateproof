@@ -25,8 +25,9 @@ Every command and subcommand accepts these options.
 
 `gateproof help [command]`
 
-Show general help or name a command, including a nested path such as
-`scenarios show`.
+Omit `[command]` for general help. Use `scan` to check the
+[parallelism limit](#execution) and its default. You can also specify
+a nested command such as `scenarios show`.
 
 ## init {#init}
 

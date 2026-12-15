@@ -79,6 +79,7 @@ cli.catalog.guidance: Recommendations
 cli.flag.format: "Output format (terminal, json)"
 cli.scan.format: "Output format (terminal, json, html)"
 cli.flag.target: "Select one target by ID"
+cli.flag.parallel: "Maximum concurrent scenarios (1–32, default 1)"
 cli.flag.timeout: "Assessment time ceiling (e.g. 10m)"
 cli.flag.min_prevention_rate: "Minimum Prevention Rate in percent (0–100)"
 cli.flag.ref: "Git branch, tag or full commit SHA (default HEAD)"
