@@ -79,6 +79,7 @@ cli.catalog.guidance: Рекомендации
 cli.flag.format: "Формат вывода (terminal, json)"
 cli.scan.format: "Формат вывода (terminal, json, html)"
 cli.flag.target: "Выбрать одну цель по ID"
+cli.flag.parallel: "Максимум сценариев одновременно (1–32, по умолчанию 1)"
 cli.flag.timeout: "Максимальное время оценки (например, 10m)"
 cli.flag.min_prevention_rate: "Минимальная доля блокирования в процентах (0–100)"
 cli.flag.ref: "Ветка, тег или полный SHA коммита Git (по умолчанию HEAD)"
