@@ -34,9 +34,10 @@ for gate runs.
   are unchanged.
 - **BREAKING**: a gate that relied on downloading modules or tools during
   its own run, for example `go run example.com/tool@version`, now fails
-  explicitly as an incomplete run instead of fetching. Supported gate
-  tools are natively installed ([MVP §20]) and the project's own build
-  and test dependencies are prepared before the baseline.
+  like any failing gate, with the go command's own diagnostic and without
+  fetching. Supported gate tools are natively installed ([MVP §20]) and
+  the project's own build and test dependencies are prepared before the
+  baseline.
 - A preparation failure ends the assessment in FAILED before any gate
   runs; it is never reported as a baseline failure, a verdict or
   evidence. Interruption during preparation maps to CANCELLED or TIMEOUT
@@ -76,7 +77,8 @@ None.
 - `assessment-engine`: dependency preparation runs once per assessment
   after toolchain preparation and before the baseline. Its failure is a
   preparation failure, not a baseline failure, and a gate that needs an
-  unprepared dependency is an incomplete run.
+  unprepared dependency is an unsuccessful run that never counts as
+  detection.
 - `language-modules`: the module contract covers dependency preparation.
   The Go module resolves the selected module's build and test
   dependencies into the caller-resolved host caches once, and Go gates run
