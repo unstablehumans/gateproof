@@ -65,8 +65,10 @@ dependencies. Execution follows the ordering below.
    authorize gates, prepare the toolchain and dependencies once, and
    evaluate applicability. Release the workspace. Check that later gates
    need no undeclared output from this step. In particular, test manifest
-   and lockfile writes during dependency preparation. If preparation changes
-   required inputs, resolve that discrepancy before enabling replay.
+   and lockfile writes during dependency preparation. Discard writes in
+   disposable command copies while retaining authorized cache effects.
+   Fail preparation if protected project inputs change. Let baseline
+   gates judge the captured files even when a temporary repair succeeded.
 4. **Run the baseline.** Acquire a fresh lease per configured gate. Preserve
    each result, including declared report files needed by adapters, before
    release. Finish the baseline before generating mutations. An unsuccessful
@@ -203,6 +205,13 @@ A failed cleanup leaves its remaining allocation charged. Repeated release
 must be safe. Reject foreign workspaces. Never wait for another slot while
 holding one. This permits progress with a single slot.
 
+The [native executor](../../internal/execution/native/run.go) currently
+copies the caller workspace for internal commands, including Go dependency
+download and validation. Count both trees while they coexist. S04 must
+cover internal copies with the same slot and disk limits and avoid a
+caller waiting for another slot while retaining the last one. Verify
+one-slot progress and isolation of command writes through cleanup.
+
 For streaming copy, let S be selected file bytes and K the number of active
 or retiring full copies. The snapshot and these copies account for roughly
 `(1 + K) * S` bytes before filesystem overhead and generated data.
@@ -245,10 +254,10 @@ as specified in [NFR-01 and NFR-02](../product/source-workspace-roadmap.md#non-f
 
 | Change | Entry point in the pre-track code | Evidence before moving on |
 | --- | --- | --- |
-| S01 | [Mutation composition](../../internal/app/composition.go) and [engine](../../internal/engine/engine.go) | Record the Linux baseline before implementation. Exercise all 24 scenarios, invalid plans, replay mismatch and an editing gate. Use existing snapshot storage for this step. |
+| S01 | [Mutation composition](../../internal/app/composition.go) and [engine](../../internal/engine/engine.go) | Publish paired Linux measurements against `7eb57cc` in the implementation PR before merge. Exercise all 24 scenarios, invalid plans, replay mismatch and an editing gate. Use existing snapshot storage for this step. |
 | S02 | [Local capture](../../internal/source/local.go), [Git pack](../../internal/source/pack.go), [workspace manager](../../internal/workspace/manager.go) and [Web review](../../internal/backend/review.go) | Verify stable identity after checkout removal, bounded capture memory, hostile paths, interrupted acquisition and queued job cleanup. |
 | S03 | [Project preparation](../../internal/engine/project.go) and [configuration](../../internal/config) | Verify omitted selection preserves behavior. Prove excluded local subtrees stay unread and included siblings retain relative paths. Test changed configuration and moving refs. |
-| S04 | [Scheduler](../../internal/engine/engine.go) and [workspace ownership](../../internal/workspace/manager.go) | Exercise one-slot progress, parallel isolation, exhaustion and failed disposal. Compare Linux timing, memory, disk and I/O with the baseline. |
+| S04 | [Scheduler](../../internal/engine/engine.go) and [workspace ownership](../../internal/workspace/manager.go) | Exercise one-slot progress including internal commands, parallel isolation, exhaustion and failed disposal. Compare Linux timing, memory, disk and I/O with the baseline. |
 
 Use the [roadmap sequence](../product/source-workspace-roadmap.md#sequence)
 to identify the next eligible change. Document refinements in its OpenSpec

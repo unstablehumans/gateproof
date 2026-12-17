@@ -65,8 +65,11 @@ repeating validation. Keep independent scenarios running concurrently
 when host limits and space permit. Preserve sequential execution by default,
 selection order in reports and the same verdicts for deterministic fixtures.
 
-Before implementing S01, record a Linux baseline on the parent revision.
-Repeat after each change with the same hardware, filesystem, tool versions,
+Define the reference revision, workload and regression criteria in each
+planning PR. In the implementation PR run paired comparisons on unprivileged
+Linux and publish results and numeric limits before merge. For S01 compare
+the pre-change binary from `7eb57cc` with the candidate. Record both full
+SHAs and use identical exported inputs, hardware, filesystem, tool versions,
 cache conditions, gates and scenario selection. Use synthetic fixtures
 within acquisition limits, including many small files, fewer large files
 and a monorepo with a small selected subtree. Compare one worker with
@@ -74,10 +77,12 @@ multiple workers. Record cold and warm runs separately.
 
 Measure end-to-end time, capture, queue wait, workspace creation, validation,
 gate execution, cleanup, peak concurrent copies, peak disk occupancy,
-cumulative bytes copied and peak resident memory. Set measurable regression
-thresholds in each planning PR using baseline evidence. A slot limit bounds
-simultaneous copies. Streaming copy still writes the selected tree on every
-use, so measure cumulative I/O separately from peak space.
+cumulative bytes copied and peak resident memory. Count temporary native
+executor copies in peak occupancy and cumulative I/O. Derive numeric
+thresholds from the reference measurements using the planned criteria.
+A slot limit bounds simultaneous copies. Streaming copy still writes the
+selected tree on every use, so measure cumulative I/O separately from
+peak space.
 
 ## Change boundaries and acceptance
 
@@ -99,7 +104,12 @@ Verify all 24 scenarios against existing controls. A gate that edits, deletes
 or auto-fixes files must leave later gates unaffected. Keep existing evidence
 and verdict rules. Verify that preparation and validation cannot silently
 change the inputs required by subsequent gates. Prepare dependencies once
-per assessment and preserve the existing cache policy.
+per assessment and preserve the existing cache policy. Discard writes
+confined to disposable internal command copies, including manifest and
+checksum repairs. Continue after successful commands that make such
+writes. Protect the original capture and supply its files unchanged to
+baseline gates. Preserve FAILED for preparation errors and
+BASELINE_FAILED for unsuccessful baseline gates.
 
 ### S02 — Capture an immutable disk snapshot
 
@@ -147,6 +157,12 @@ gate. Collect results and stop child processes before cleanup. Reuse a slot
 only after removing its private directory. Create a fresh tree on the next
 acquisition. Retire a slot on cleanup failure and keep its remaining disk
 use in the budget.
+
+Include native executor copies in the slot count and disk reservations
+through cleanup. An internal command currently creates a second tree
+while its caller holds the first. Prevent nested waits for capacity and
+test one-slot progress through toolchain probing, dependency preparation
+and mutation validation. Verify that disposable writes remain isolated.
 
 Combine the trusted scenario limit with available slots and disk reservations.
 Release each slot before waiting for another. Test one-slot progress,
