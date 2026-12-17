@@ -2,7 +2,7 @@
 
 ## 1. Confirm implementation scope
 
-- [ ] 1.1 Confirm planning approval and merge, record coordination with Core, language and Track D owners and identify the separate implementation branch and the pre-S01 reference commit.
+- [x] 1.1 Confirm planning approval and merge, record coordination with Core, language and Track D owners and identify the separate implementation branch and the pre-S01 reference commit.
 
 ## 2. Protect the preparation boundary
 
