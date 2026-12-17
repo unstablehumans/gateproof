@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestSessionDrift(t *testing.T) {
@@ -207,5 +208,43 @@ func TestAbandonOwnerRetainsLeasedStorage(t *testing.T) {
 	}
 	if _, _, err = snap.ReadConfig(t.Context()); !errors.Is(err, ErrUnsafe) {
 		t.Fatal("retained reader")
+	}
+}
+
+func TestIndependentStreamsDrainBeforeClose(t *testing.T) {
+	s, err := newStage(WithParent(t.Context(), t.TempDir()), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	for _, name := range []string{"a", "b", "c", "d"} {
+		if err = s.Add(t.Context(), name, &shortSource{t, 1 << 20, io.EOF}, 1<<20); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snap, err := s.Seal(t.Context(), "revision")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	var reached sync.WaitGroup
+	reached.Add(2)
+	together := make(chan struct{})
+	go func() { reached.Wait(); close(together) }()
+	err = snap.WalkIndependent(ctx, func(name string, _ int64, r io.Reader) error {
+		if name == "a" || name == "b" {
+			reached.Done()
+			select {
+			case <-together:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		_, e := io.Copy(io.Discard, r)
+		return e
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

@@ -56,7 +56,7 @@ if instrument:
         changes += [('root, err := w.OpenRoot()', 'var logical int64;root, err := w.OpenRoot()'),
                     ('populate(ctx, root, walk)', 'populate(ctx,root,walk,&logical)'),
                     ('func populate(ctx context.Context, root *os.Root, walk fileWalk)', 'func populate(ctx context.Context, root *os.Root, walk fileWalk,logical *int64)'),
-                    ('copyErr := copyInput', '*logical+=size;copyErr := copyInput')]
+                    ('var dirs sync.Map','var bytesMu sync.Mutex;var dirs sync.Map'), ('copyErr := copyInput', 'bytesMu.Lock();*logical+=size;bytesMu.Unlock();copyErr := copyInput')]
         edit('source/stage.go',[('s.entries = append(s.entries, entry{','s02probe.Record("snapshot",s02probe.Now(),n);s.entries = append(s.entries, entry{'),
                                 ('s.buf = nil','s02probe.Disk();s.buf = nil')])
         edit('source/git.go',[('return cleanup(errors.Join(scratch.Close()', 's02probe.Disk();if stat,e:=scratch.Stat();e==nil{s02probe.Record("scratch",s02probe.Now(),stat.Size())};return cleanup(errors.Join(scratch.Close()')])

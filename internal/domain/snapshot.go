@@ -66,3 +66,14 @@ type Prepared struct{ Snapshot }
 func (p Prepared) Capture(ctx context.Context) (Snapshot, error) { return p.Snapshot, ctx.Err() }
 
 func (Prepared) Close() error { return nil }
+
+// WalkIndependent allows bounded parallel reads when visit can handle
+// independent files concurrently. Walk remains ordered for revision hashing.
+func (s Snapshot) WalkIndependent(ctx context.Context, visit func(string, int64, io.Reader) error) error {
+	if files, ok := s.View.(interface {
+		WalkIndependent(context.Context, func(string, int64, io.Reader) error) error
+	}); ok {
+		return files.WalkIndependent(ctx, visit)
+	}
+	return s.Walk(ctx, visit)
+}

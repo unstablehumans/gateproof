@@ -351,28 +351,63 @@ func (s *stage) matchesRegular(name string, f *os.File, before os.FileInfo) bool
 	return err == nil && current.Mode().IsRegular() && current.Size() == before.Size() && os.SameFile(current, opened)
 }
 
-func (s *stage) visit(ctx context.Context, item entry, visit func(string, int64, io.Reader) error) (err error) {
-	p := "files/" + item.Name
-	f, info, err := s.openRegular(p)
+// A walk pins one parent per stream. Siblings share the checked directory
+// handle, while the final component is opened without following links.
+func visitFile(ctx context.Context, dir *os.Root, item entry, visit func(string, int64, io.Reader) error) (err error) {
+	base := path.Base(item.Name)
+	f, err := dir.OpenFile(base, os.O_RDONLY|nonblock, 0)
 	if err != nil {
-		return err
+		return ErrUnsafe
 	}
 	defer func() { err = errors.Join(err, cleanup(f.Close())) }()
-	if identity(info) != item.ID || info.Size() != item.Size {
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || !singleLink(f, info) || identity(info) != item.ID || info.Size() != item.Size {
 		return ErrUnsafe
 	}
 	h := sha256.New()
 	limited := &io.LimitedReader{R: checkedReader{ctx, f}, N: item.Size}
-	r := io.TeeReader(limited, h)
-	if err = visit(item.Name, item.Size, r); err != nil {
+	if err = visit(item.Name, item.Size, io.TeeReader(limited, h)); err != nil {
 		return err
 	}
-	var b [1]byte
-	if n, e := (checkedReader{ctx, f}).Read(b[:]); limited.N != 0 || n != 0 || e != io.EOF ||
-		[32]byte(h.Sum(nil)) != item.Digest || !s.matchesRegular(p, f, info) {
-		return errors.Join(ErrUnsafe, ctx.Err())
+	current, e := dir.Lstat(base)
+	if e != nil || !os.SameFile(info, current) || current.Size() != item.Size || !singleLink(f, current) || limited.N != 0 || [32]byte(h.Sum(nil)) != item.Digest {
+		return ErrUnsafe
 	}
-	return nil
+	return ctx.Err()
+}
+
+func (s *stage) stream(ctx context.Context, first, stride int, visit func(string, int64, io.Reader) error) (err error) {
+	var dir *os.Root
+	var parent string
+	defer func() {
+		if dir != nil {
+			err = errors.Join(err, cleanup(dir.Close()))
+		}
+	}()
+	for i := first; i < len(s.entries); i += stride {
+		if err = ctx.Err(); err != nil {
+			return err
+		}
+		item := s.entries[i]
+		if next := path.Dir(item.Name); parent != next {
+			if dir != nil {
+				e := dir.Close()
+				dir = nil
+				if e != nil {
+					return ErrCleanup
+				}
+			}
+			parent = next
+			dir, err = s.root.OpenRoot(path.Join("files", parent))
+			if err != nil {
+				return ErrUnsafe
+			}
+		}
+		if err = visitFile(ctx, dir, item, visit); err != nil {
+			return err
+		}
+	}
+	return ctx.Err()
 }
 
 func (s *stage) current() bool {
@@ -414,6 +449,14 @@ func (s *stage) countFiles(ctx context.Context, dir string, remaining *int) (err
 }
 
 func (s *stage) Walk(ctx context.Context, visit func(string, int64, io.Reader) error) error {
+	return s.walk(ctx, visit, false)
+}
+
+func (s *stage) WalkIndependent(ctx context.Context, visit func(string, int64, io.Reader) error) error {
+	return s.walk(ctx, visit, true)
+}
+
+func (s *stage) walk(ctx context.Context, visit func(string, int64, io.Reader) error, independent bool) error {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.closed {
@@ -426,12 +469,38 @@ func (s *stage) Walk(ctx context.Context, visit func(string, int64, io.Reader) e
 	if err := s.countFiles(ctx, "files", &remaining); err != nil || remaining != 0 {
 		return errors.Join(err, ErrUnsafe)
 	}
-	for _, item := range s.entries {
-		if err := s.visit(ctx, item, visit); err != nil {
-			return err
+	// Cap each operation at two streams. A single stream avoids goroutines
+	// for small inputs and keeps path order deterministic when requested.
+	var total int64
+	if independent {
+		for _, e := range s.entries {
+			total += e.Size
 		}
 	}
-	return ctx.Err()
+	if total < chunk || len(s.entries) < 2 {
+		return s.stream(ctx, 0, 1, visit)
+	}
+	parent := ctx
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	done := make(chan error, 1)
+	run := func(first int) error {
+		err := s.stream(ctx, first, 2, visit)
+		if err != nil {
+			// Sibling cancellation is internal. Keep the originating failure and
+			// any close failure without manufacturing a user interruption.
+			if errors.Is(err, context.Canceled) && parent.Err() == nil && ctx.Err() != nil {
+				if errors.Is(err, ErrCleanup) {
+					return ErrCleanup
+				}
+				return nil
+			}
+			stop()
+		}
+		return err
+	}
+	go func() { done <- run(1) }()
+	return errors.Join(run(0), <-done)
 }
 
 func (s *stage) ReadConfig(ctx context.Context) ([]byte, bool, error) {
@@ -446,8 +515,12 @@ func (s *stage) ReadConfig(ctx context.Context) ([]byte, bool, error) {
 				return nil, false, ErrLimit
 			}
 			var b bytes.Buffer
-			err := s.visit(ctx, item, func(_ string, _ int64, r io.Reader) error { _, e := b.ReadFrom(r); return e })
-			return b.Bytes(), true, err
+			dir, err := s.root.OpenRoot("files")
+			if err != nil {
+				return nil, false, ErrUnsafe
+			}
+			err = visitFile(ctx, dir, item, func(_ string, _ int64, r io.Reader) error { _, e := b.ReadFrom(r); return e })
+			return b.Bytes(), true, errors.Join(err, cleanup(dir.Close()))
 		}
 	}
 	return nil, false, ctx.Err()

@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path"
-	"strings"
 
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/language"
@@ -169,22 +168,4 @@ func withInput(dir *os.Root, base string, info os.FileInfo, use func(io.Reader) 
 		err = ErrInputChanged
 	}
 	return errors.Join(useErr, err, f.Close())
-}
-
-// withPathInput descends one checked directory at a time so an intermediate
-// link cannot redirect a verification read, even within the workspace.
-func withPathInput(dir *os.Root, name string, use func(io.Reader) error) error {
-	base, rest, nested := strings.Cut(name, "/")
-	info, err := dir.Lstat(base)
-	if err != nil {
-		return err
-	}
-	if !nested {
-		return withInput(dir, base, info, use)
-	}
-	sub, err := checkedDir(dir, base, info)
-	if err != nil {
-		return err
-	}
-	return errors.Join(withPathInput(sub, rest, use), sub.Close())
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sync"
 
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/language"
@@ -18,7 +19,7 @@ var ErrInputChanged = errors.New("workspace: project inputs changed")
 // Verify compares the captured files and disjoint planned additions with
 // the current workspace, retaining only path metadata and fixed buffers.
 func Verify(ctx context.Context, w *language.Workspace, base domain.Snapshot, added map[string][]byte) error {
-	return verify(ctx, w, base.Walk, added)
+	return verify(ctx, w, base.WalkIndependent, added)
 }
 
 func verify(ctx context.Context, w *language.Workspace, base fileWalk, added map[string][]byte) error {
@@ -32,8 +33,9 @@ func verify(ctx context.Context, w *language.Workspace, base fileWalk, added map
 }
 
 func verifyInputs(ctx context.Context, root *os.Root, base fileWalk, added map[string][]byte) error {
-	expected := make(map[string]struct{}, len(added))
-	wantBuf, currentBuf := make([]byte, chunkSize), make([]byte, chunkSize)
+	var mu sync.Mutex
+	expected := make(map[string]os.FileInfo, len(added))
+	buffers := sync.Pool{New: func() any { return new([2][chunkSize]byte) }}
 	compare := func(name string, size int64, want io.Reader) error {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -41,17 +43,27 @@ func verifyInputs(ctx context.Context, root *os.Root, base fileWalk, added map[s
 		if name == "." || !domain.ValidPath(name) || size < 0 {
 			return ErrInputChanged
 		}
-		if _, exists := expected[name]; exists {
-			return ErrInputChanged
-		}
-		expected[name] = struct{}{}
-		err := withPathInput(root, name, func(current io.Reader) error {
-			return compareInput(ctx, want, current, size, wantBuf, currentBuf)
-		})
+		// Open and compare each stream once. The checked directory pass below
+		// binds every opened inode to its exact, link-free path and rejects extras.
+		f, err := root.OpenFile(name, os.O_RDONLY|readFlags, 0)
 		if err != nil {
 			return fmt.Errorf("verify %q: %w", name, err)
 		}
-		return nil
+		info, err := f.Stat()
+		if err != nil || !info.Mode().IsRegular() || hasMultipleLinks(info) || info.Size() != size {
+			return errors.Join(ErrInputChanged, f.Close())
+		}
+		mu.Lock()
+		_, exists := expected[name]
+		expected[name] = info
+		mu.Unlock()
+		if exists {
+			return errors.Join(ErrInputChanged, f.Close())
+		}
+		buf := buffers.Get().(*[2][chunkSize]byte)
+		err = compareInput(ctx, want, f, size, buf[0][:], buf[1][:])
+		buffers.Put(buf)
+		return errors.Join(err, f.Close())
 	}
 	if err := base(ctx, compare); err != nil {
 		return err
@@ -61,8 +73,8 @@ func verifyInputs(ctx context.Context, root *os.Root, base fileWalk, added map[s
 			return err
 		}
 	}
-	err := walkDirectory(ctx, root, ".", func(_ *os.Root, _, name string, _ os.FileInfo) error {
-		if _, ok := expected[name]; !ok {
+	err := walkDirectory(ctx, root, ".", func(_ *os.Root, _, name string, info os.FileInfo) error {
+		if before, ok := expected[name]; !ok || !os.SameFile(before, info) || before.Size() != info.Size() || !before.ModTime().Equal(info.ModTime()) {
 			return ErrInputChanged
 		}
 		delete(expected, name)

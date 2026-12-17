@@ -4,7 +4,7 @@
 
 - [x] 1.1 Export the S01 SHA and deterministic fixtures from the design. Verify checksums, valid scenarios, Git budgets and expected Local IDs against S01.
 - [x] 1.2 Write failing tests for early configuration, absence, conflicting reads and explicit precedence. Introduce the session and read-only capture ports and pass the contract suite with test doubles.
-- [ ] 1.3 Test private staging and sealed readers before implementation. Verify canonical source exclusion, permissions, concurrent reads, substitution rejection and repeated close on Linux and macOS.
+- [x] 1.3 Test private staging and sealed readers before implementation. Verify canonical source exclusion, permissions, concurrent reads, substitution rejection and repeated close on Linux and macOS.
 
 ## 2. Source providers
 

@@ -83,7 +83,7 @@ type fileWalk func(context.Context, func(string, int64, io.Reader) error) error
 
 // Allocate creates an independent workspace from a borrowed capture.
 func (m *Manager) Allocate(ctx context.Context, snapshot domain.Snapshot) (*language.Workspace, error) {
-	return m.allocate(ctx, snapshot.Walk)
+	return m.allocate(ctx, snapshot.WalkIndependent)
 }
 
 // Copy creates a disposable workspace from the caller's current inputs.
@@ -177,7 +177,8 @@ func hasIdentity(path string, identity os.FileInfo) bool {
 }
 
 func populate(ctx context.Context, root *os.Root, walk fileWalk) error {
-	buf := make([]byte, chunkSize)
+	var dirs sync.Map
+	buffers := sync.Pool{New: func() any { return new([chunkSize]byte) }}
 	err := walk(ctx, func(name string, size int64, input io.Reader) error {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -186,16 +187,19 @@ func populate(ctx context.Context, root *os.Root, walk fileWalk) error {
 			return fmt.Errorf("workspace: invalid file entry %q", name)
 		}
 		parent := filepath.ToSlash(filepath.Dir(filepath.FromSlash(name)))
-		if parent != "." {
+		if _, exists := dirs.Load(parent); parent != "." && !exists {
 			if err := root.MkdirAll(parent, 0o700); err != nil {
 				return fmt.Errorf("workspace: create directory %q: %w", parent, err)
 			}
+			dirs.Store(parent, true)
 		}
 		file, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if err != nil {
 			return fmt.Errorf("workspace: create file %q: %w", name, err)
 		}
-		copyErr := copyInput(ctx, file, input, size, buf)
+		buf := buffers.Get().(*[chunkSize]byte)
+		copyErr := copyInput(ctx, file, input, size, buf[:])
+		buffers.Put(buf)
 		if err := errors.Join(copyErr, file.Close()); err != nil {
 			return fmt.Errorf("workspace: write file %q: %w", name, err)
 		}
