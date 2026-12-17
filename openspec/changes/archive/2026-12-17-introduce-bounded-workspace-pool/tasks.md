@@ -34,8 +34,8 @@ Start only after planning approval and merge. For each behavior reproduce the fa
 ## 5. Integrated acceptance
 
 - [x] 5.1 Extend scripts/s03 for paired S04 measurements. Test probe coverage, fixture parity, threshold calculations and failure detection. Verify the archived S03 comparison remains reproducible.
-- [ ] 5.2 Run the design's unprivileged Linux pairs, memory sweeps and constrained comparison. Publish raw evidence, both SHAs, numeric ceilings and throughput loss in the implementation PR. Resolve breaches and rerun affected pairs.
-- [ ] 5.3 Run Go unit, integration, race, pinned lint and security checks, Linux and macOS verification and applicable Web CI. Record results with independent Web review and recheck findings.
+- [x] 5.2 Run the design's unprivileged Linux pairs, memory sweeps and constrained comparison. Publish raw evidence, both SHAs, numeric ceilings and throughput loss in the implementation PR. Resolve breaches and rerun affected pairs.
+- [x] 5.3 Run Go unit, integration, race, pinned lint and security checks, Linux and macOS verification and applicable Web CI. Record results with independent Web review and recheck findings.
 - [x] 5.4 Update the implementation architecture overview and verify ownership against the shipped paths. Run Docs checks including pnpm examples from docs/site and include bilingual evidence.
 
 ## Workflow follow-up
