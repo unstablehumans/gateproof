@@ -1,9 +1,8 @@
 # S03 Linux acceptance
 
 The S03 paired measurements workflow uses the exact candidate commit from the
-push, pull request or manual workflow dispatch. Each matrix job exports archived
-S02 and the candidate with `git archive`. The pull request and push runs can
-produce independent evidence for the same SHA.
+pull request or manual workflow dispatch. Each matrix job exports archived
+S02 and the candidate with `git archive`.
 
 To reproduce one job on unprivileged Linux with the pinned Go toolchain,
 Python, GCC and Git available, create an empty scratch directory and run from

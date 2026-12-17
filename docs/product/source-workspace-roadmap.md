@@ -29,7 +29,7 @@ in that implementation PR. Start the next change only after it merges.
 
 - [x] S01. [`introduce-replayable-mutation-plans`](../../openspec/changes/archive/2026-12-17-introduce-replayable-mutation-plans/proposal.md) — validate one defect and replay it independently for each gate.
 - [x] S02. [`introduce-disk-backed-source-snapshots`](../../openspec/changes/archive/2026-12-17-introduce-disk-backed-source-snapshots/proposal.md) — capture once on disk and stream files into private workspaces.
-- [ ] S03. `support-scoped-project-sources` — let users select the part of a repository needed for assessment.
+- [x] S03. [support-scoped-project-sources](../../openspec/changes/archive/2026-12-17-support-scoped-project-sources/proposal.md) — let users select the part of a repository needed for assessment.
 - [ ] S04. `introduce-bounded-workspace-pool` — limit simultaneous copies and schedule work within the disk budget.
 
 Track S owns source capture, mutation replay and workspace provisioning.

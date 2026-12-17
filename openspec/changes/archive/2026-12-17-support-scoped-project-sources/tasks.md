@@ -34,8 +34,8 @@ Start each behavior with a failing test. Use trusted environments and synthetic 
 ## 5. Linux comparisons and integration
 
 - [x] 5.1 Adapt the S02 harness for both disk-backed revisions and the scoped pair. Verify fixture hashes, subset identities, probe parity, native copy accounting and failure detection with controlled samples.
-- [ ] 5.2 Run the design matrix and sweeps on unprivileged Linux. Publish raw pairs, revisions, environment, numeric limits and results in the implementation PR. Resolve breaches and verify reruns.
-- [ ] 5.3 Run Go unit, race, integration, security and pinned lint checks. Verify Linux and macOS compatibility and reconcile every delta scenario with passing evidence.
+- [x] 5.2 Run the design matrix and sweeps on unprivileged Linux. Publish raw pairs, revisions, environment, numeric limits and results in the implementation PR. Resolve breaches and verify reruns.
+- [x] 5.3 Run Go unit, race, integration, security and pinned lint checks. Verify Linux and macOS compatibility and reconcile every delta scenario with passing evidence.
 - [x] 5.4 Exercise linked bilingual steps together, inspect screenshots and run all Docs checks including `pnpm examples` from `docs/site`. Include representative evidence and check results in the implementation PR.
 
 ## Workflow follow-up
