@@ -29,6 +29,21 @@ func (s tools) Check(context.Context, *language.Workspace, language.Target) ([]l
 	return s.issues, s.err
 }
 
+func (s tools) Download(context.Context, *language.Workspace, language.Target) error {
+	return s.err
+}
+
+// recordingTools counts dependency downloads; everything else behaves like
+// the default test tools.
+type recordingTools struct {
+	tools
+	download func() error
+}
+
+func (r recordingTools) Download(context.Context, *language.Workspace, language.Target) error {
+	return r.download()
+}
+
 const manifest = "module example.org/service\n\ngo 1.24\ntoolchain go1.25.0\nrequire example.org/lib v1.0.0\n"
 
 func workspace(t *testing.T, files map[string]string) *language.Workspace {
@@ -43,6 +58,18 @@ func workspace(t *testing.T, files map[string]string) *language.Workspace {
 		}
 	}
 	return w
+}
+
+func TestGoPrepareDependencies(t *testing.T) {
+	w := workspace(t, map[string]string{"go.mod": manifest})
+	if err := (golang.Module{}).PrepareDependencies(t.Context(), w, language.Target{}); !errors.Is(err, golang.ErrUnavailable) {
+		t.Fatalf("PrepareDependencies() without tools = %v, want ErrUnavailable", err)
+	}
+	calls := 0
+	m := golang.Module{Tools: recordingTools{download: func() error { calls++; return nil }}}
+	if err := m.PrepareDependencies(t.Context(), w, language.Target{Path: "sub"}); err != nil || calls != 1 {
+		t.Fatalf("PrepareDependencies() = %v, downloads = %d, want one delegated download", err, calls)
+	}
 }
 
 func TestGoContract(t *testing.T) {

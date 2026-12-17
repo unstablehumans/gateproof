@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/evaluator"
@@ -429,6 +430,107 @@ func TestScanFetchesToolchainAndModulesOnce(t *testing.T) {
 		t.Fatal("the module cache stayed empty: nothing was fetched")
 	}
 	second := runScan()
+	if second.State != domain.StateCompleted {
+		t.Fatalf("second scan state = %v (err: %v), want COMPLETED", second.State, second.Err)
+	}
+	afterSecond, err := dirSnapshot(moduleCache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(afterFirst, afterSecond) {
+		t.Errorf("the second scan fetched new content: %d entries after the first scan, %d after the second",
+			len(afterFirst), len(afterSecond))
+	}
+}
+
+// TestScanGatesReusePreparedDependencies pins the end-to-end gate behavior:
+// a repository with a non-vendored public dependency and real test and vet
+// gates (plus a lint gate when golangci-lint is installed) completes with a
+// successful baseline and real verdicts, and a second scan fetches nothing
+// because dependencies are resolved once before the gates. Scan durations
+// are logged for the implementation record.
+func TestScanGatesReusePreparedDependencies(t *testing.T) {
+	if os.Getenv("GATEPROOF_E2E_NETWORK") != "1" {
+		t.Skip("set GATEPROOF_E2E_NETWORK=1 for the network-dependent end-to-end scan")
+	}
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skipf("the Go toolchain is unavailable: %v", err)
+	}
+	dir := t.TempDir()
+	// The module cache holds read-only extracted module trees; testing's own
+	// TempDir removal cannot unlink them, so the tree is removed (with
+	// permission repair) before the TempDir cleanup runs.
+	moduleCache := t.TempDir()
+	t.Cleanup(func() { _ = execution.RemoveTree(moduleCache) })
+	t.Setenv("GOMODCACHE", moduleCache)
+	t.Setenv("GOCACHE", t.TempDir())
+	// The vet gate always participates; the lint gate joins only when the
+	// tool is installed, so the document lists the runnable gates.
+	gates := []string{
+		"  - {name: test, executable: go, args: ['test', '-json', './...'], adapter: go-test, timeout: 120s, findings: stdout, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}",
+		"  - {name: vet, executable: go, args: ['vet', './...'], adapter: text, timeout: 120s, findings: stderr, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}",
+	}
+	if _, err := exec.LookPath("golangci-lint"); err == nil {
+		gates = append(gates, "  - {name: lint, executable: golangci-lint, args: ['run'], adapter: text, timeout: 120s, findings: stdout, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}")
+	}
+	files := map[string]string{
+		"go.mod": "module gatefixture\n\ngo 1.26.0\n\nrequire golang.org/x/mod v0.43.0\n",
+		"go.sum": "golang.org/x/mod v0.43.0 h1:MFuq5J6s35W9D3IjkwyWc9vHh0nENOrt5K8Iof4ofmg=\n" +
+			"golang.org/x/mod v0.43.0/go.mod h1:4ec1JnuyBz5+FIVhg86UsA39YG8BpnrZdJYSNHmGzHY=\n",
+		"lib.go":          "package gatefixture\n\nimport \"golang.org/x/mod/modfile\"\n\nvar _ = modfile.Parse\n",
+		"lib_test.go":     "package gatefixture\n\nimport (\n\t\"testing\"\n\n\t\"golang.org/x/mod/modfile\"\n)\n\nfunc TestParse(t *testing.T) {\n\tif _, err := modfile.Parse(\"go.mod\", []byte(\"module example.org/x\\n\"), nil); err != nil {\n\t\tt.Fatal(err)\n\t}\n}\n",
+		".gateproof.yaml": "version: 1\n" + originalSelection + "gates:\n" + strings.Join(gates, "\n") + "\n",
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	runScan := func(label string) report.Report {
+		t.Helper()
+		started := time.Now()
+		var stdout, stderr strings.Builder
+		err := executeScan(t, context.Background(), &stdout, &stderr, "scan", "--format", "json", dir)
+		if code := exitCodeOf(t, err); code != 0 {
+			t.Fatalf("%s scan: exit code = %d, want 0 (stderr: %s)", label, code, stderr.String())
+		}
+		var r report.Report
+		if err := json.Unmarshal([]byte(stdout.String()), &r); err != nil {
+			t.Fatalf("%s scan: json report does not parse: %v", label, err)
+		}
+		t.Logf("%s scan: %s (state %s)", label, time.Since(started).Round(time.Millisecond), r.State)
+		return r
+	}
+
+	first := runScan("first")
+	if first.State != domain.StateCompleted {
+		t.Fatalf("first scan state = %v (err: %v), want COMPLETED", first.State, first.Err)
+	}
+	if len(first.Baseline) != len(gates) {
+		t.Fatalf("baseline runs = %d, want one per declared gate (%d): %+v", len(first.Baseline), len(gates), first.Baseline)
+	}
+	for _, run := range first.Baseline {
+		if !run.Successful {
+			t.Fatalf("baseline gate %s did not succeed: %+v", run.Name, run)
+		}
+	}
+	if len(first.Scenarios) == 0 {
+		t.Fatal("the first scan produced no scenarios")
+	}
+	for _, s := range first.Scenarios {
+		if s.Verdict == evaluator.VerdictError || s.Incomplete {
+			t.Errorf("scenario %s verdict = %v (incomplete: %t), want a real verdict", s.ID, s.Verdict, s.Incomplete)
+		}
+	}
+	afterFirst, err := dirSnapshot(moduleCache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(afterFirst) == 0 {
+		t.Fatal("the module cache stayed empty: nothing was fetched")
+	}
+	second := runScan("second")
 	if second.State != domain.StateCompleted {
 		t.Fatalf("second scan state = %v (err: %v), want COMPLETED", second.State, second.Err)
 	}

@@ -166,6 +166,35 @@ func TestNativeComposition(t *testing.T) {
 	assertEmpty(t, f.dir)
 }
 
+// TestRunNativeRejectsCachesInsideTheSource proves a writable cache that
+// would land inside the assessed source fails the assessment before any
+// command runs and before anything is written to the source.
+func TestRunNativeRejectsCachesInsideTheSource(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		set  func(*NativeOptions, string)
+	}{
+		{"module cache", func(o *NativeOptions, dir string) { o.GoModCache = filepath.Join(dir, "mod") }},
+		{"build cache", func(o *NativeOptions, dir string) { o.GoBuildCache = filepath.Join(dir, "build") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, o, adapter := fixtureApp(t)
+			source := t.TempDir()
+			f := fixtureConfig(t, &o, "clean")
+			f.dir = source
+			warnings := 0
+			o.Policy.Warn = func(string) error { warnings++; return nil }
+			tc.set(&o, source)
+			got := a.RunNative(t.Context(), engine.Assessment{Project: &engine.Project{Locale: "en"}}, f, o, engine.Publisher{})
+			assertEmpty(t, o.Parent)
+			entries, err := os.ReadDir(source)
+			if got.State != domain.StateFailed || got.Err == nil || adapter.calls != 0 || warnings != 0 || err != nil || len(entries) != 0 {
+				t.Fatalf("state = %s (err: %v), gate calls %d, warnings %d, source entries %v %v", got.State, got.Err, adapter.calls, warnings, entries, err)
+			}
+		})
+	}
+}
+
 func assertEmpty(t *testing.T, dir string) {
 	t.Helper()
 	if files, err := os.ReadDir(dir); err != nil || len(files) != 0 {

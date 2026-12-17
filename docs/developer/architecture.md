@@ -30,7 +30,7 @@ Implementation roadmap: `docs/product/implementation-roadmap.md`.
 | `internal/i18n` | Translator over embedded `en`/`ru` bundles with stable dotted keys; English default and fallback. |
 | `internal/language` | The language module contract, the containment-checked workspace, and the static registry. |
 | `internal/language/contract` | The exported contract test kit every language module runs from its own tests. |
-| `internal/language/golang` | Go manifest discovery, toolchain facts, applicability and mutation checks. |
+| `internal/language/golang` | Go manifest discovery, toolchain facts, dependency preparation, applicability and mutation checks. |
 | `internal/language/testlang` | The synthetic language module used by architecture tests. |
 | `internal/workspace` | Private working copies, contained materialization and release. |
 | `internal/mutation` | Deterministic template rendering, synthetic secrets, and add-only mutation application. |
@@ -72,10 +72,15 @@ convention:
 ## How to Add a Language Module
 
 1. Create `internal/language/<lang>` implementing `language.Module`:
-   identity, project detection, toolchain preparation, applicability
-   evaluation and mutation validation. Operations are named in
-   language-neutral terms — `ValidateMutation` runs the language's
-   toolchain check, which is not necessarily a compiler.
+   identity, project detection, toolchain preparation, dependency
+   preparation, applicability evaluation and mutation validation.
+   Operations are named in language-neutral terms — `ValidateMutation`
+   runs the language's toolchain check, which is not necessarily a
+   compiler. `PrepareDependencies` resolves the target's dependencies
+   into caller-resolved host caches so gate commands can run against
+   them without network access; a language without resolved
+   dependencies completes it without work. The contract kit calls it
+   and requires success without changing any workspace file.
 2. Run the contract test kit from your module's tests:
 
    ```go
@@ -357,6 +362,14 @@ are resolved from their owner and checked component by component before
 baseline. Missing adapters, empty gate or scenario sets and unavailable
 toolchains stop preparation.
 
+Preparation runs in a fixed order: toolchain, dependencies,
+applicability, baseline. Dependency preparation runs exactly once per
+assessment on the unmodified baseline workspace, before any gate and
+before scenario scheduling. A preparation failure ends the assessment
+in FAILED before any gate runs; it is never a baseline failure, a
+verdict or evidence. Cancellation or a deadline during preparation
+maps to CANCELLED or TIMEOUT.
+
 ## Native composition and lifecycle
 
 `App.RunNative` takes the source, assessment request, trusted
@@ -434,6 +447,16 @@ limits to the executor. A normal nonzero exit is interpreted through
 declared success and blocking criteria. A version is recorded only when
 verified by the caller. An empty version means unknown. No extra probe runs.
 
+The trusted composition supplies a gate environment once per
+assessment. Every gate command receives exactly those values in
+addition to its private per-invocation `HOME`, `TMPDIR` and
+`XDG_CACHE_HOME`; for Go they are the caller-resolved `GOMODCACHE`
+and `GOCACHE` plus `GOPROXY=off`, `GOTOOLCHAIN=auto`, `GOENV=off` and
+`GOWORK=off`. Nothing else is inherited. Gates therefore run offline
+against dependency resolution. If either cache location is not
+configured, no gate environment is supplied and gates behave as
+before. Internal operations never receive it.
+
 The adapter receives only the declared stream in its original channel,
 or both channels for `both`. A `{file: report.json}` source under
 `services/api` must be absent before launch. The runner reads the newly
@@ -458,12 +481,25 @@ trusted. Commands run under the host account without container isolation
 and can access resources available to that account. Use a host without
 sensitive access. Project input cannot grant execution permission.
 
-Each invocation uses a fresh home, cache and temporary directory, a fixed
-locale and a search path limited to the approved tool directory. The
-executor supplies no inherited input, credentials or extra handles.
-It runs commands directly and drains both pipes concurrently under one
-byte budget. Only bounded internal results retain tool streams. Operational
-errors exclude arguments, environment values and raw tool output.
+Each invocation uses a fresh private home, cache directory and
+temporary directory, a fixed locale and a search path limited to the
+approved tool directory. The executor supplies no inherited input,
+credentials or extra handles.
+Gate commands additionally receive the gate environment that only the
+trusted host composition supplies, set once per assessment; nothing
+else is inherited from the parent environment. Internal operations
+keep their per-request environment and remain the only operations that
+can fetch. The executor runs commands directly and drains both pipes
+concurrently under one byte budget. Only bounded internal results
+retain tool streams. Operational errors exclude arguments, environment
+values and raw tool output.
+
+A gate request still carries no environment: one that supplies `Env`
+is denied before a process starts. The gate environment rejects
+reserved keys (`PATH`, `HOME`, `TMPDIR`, `XDG_CACHE_HOME`, `LANG`,
+`LC_ALL`), empty names and names containing `=` or NUL with
+`ErrDenied` before a process starts. The strict configuration parser
+leaves the project no way to declare environment values for a gate.
 
 On Linux and macOS a new process group owns each command. The supervisor
 stops remaining members even on a normal leader exit, waits for the
@@ -480,6 +516,18 @@ requests use `GOTOOLCHAIN=auto`, `GOWORK=off` and `GOENV=off`. Go can
 resolve toolchains and dependencies through the configured proxy with
 checksum verification. The OpenTelemetry reference tests use a contained
 local replacement and leave the assessed manifests unchanged.
+
+Dependency preparation runs `go mod download` with no arguments as an
+internal operation in the selected target's scope, with the internal
+environment: `GOTOOLCHAIN=auto`, the pinned proxy
+`https://proxy.golang.org`, `GOSUMDB=sum.golang.org`, `GOENV=off`,
+`GOWORK=off`, `GOMODCACHE` and `GOCACHE`. The step downloads only:
+nothing is built and no project test runs. Escaping local replacements are
+rejected before the go command runs. A module whose gates use vendor mode
+(a vendor directory and a `go` directive of 1.14 or later) needs no
+download. Failures are explicit errors without raw tool output,
+prefixed `golang: dependency preparation failed`. Later assessments
+reuse the resolved dependencies.
 
 The application checks the bytes of every added file. Mismatch errors
 identify the path and omit file contents. The Go module rejects packages

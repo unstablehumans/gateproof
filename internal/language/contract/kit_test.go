@@ -2,6 +2,8 @@ package contract_test
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -35,6 +37,14 @@ func (correctModule) PrepareToolchain(
 	language.Target,
 ) (language.Toolchain, error) {
 	return language.Toolchain{Metadata: map[string]string{"version": "1"}}, nil
+}
+
+func (correctModule) PrepareDependencies(
+	context.Context,
+	*language.Workspace,
+	language.Target,
+) error {
+	return nil
 }
 
 func (correctModule) EvaluateApplicability(
@@ -95,6 +105,15 @@ func (brokenModule) PrepareToolchain(
 	return language.Toolchain{}, nil
 }
 
+func (brokenModule) PrepareDependencies(
+	context.Context,
+	*language.Workspace,
+	language.Target,
+) error {
+	// Fails dependency preparation.
+	return errors.New("broken module: dependency preparation failed")
+}
+
 func (brokenModule) EvaluateApplicability(
 	context.Context,
 	*language.Workspace,
@@ -120,6 +139,24 @@ func (brokenModule) ValidateMutation(
 			InMutationFiles: false,
 		}},
 	}, nil
+}
+
+// mutatingModule behaves correctly except that dependency preparation
+// writes a file into the workspace.
+type mutatingModule struct {
+	correctModule
+}
+
+// preparedFile is the path mutatingModule writes during dependency
+// preparation.
+const preparedFile = "contract_prepared.txt"
+
+func (mutatingModule) PrepareDependencies(
+	_ context.Context,
+	workspace *language.Workspace,
+	_ language.Target,
+) error {
+	return workspace.WriteFile(preparedFile, []byte("contract prepared dependencies\n"), 0o600)
 }
 
 func TestCheckAcceptsCorrectModule(t *testing.T) {
@@ -149,6 +186,7 @@ func TestCheckRejectsBrokenModule(t *testing.T) {
 		"does not resolve inside",
 		"nil metadata",
 		"language",
+		"prepare dependencies",
 		"reason",
 		"defect check was not invoked",
 		"reported as present",
@@ -157,6 +195,34 @@ func TestCheckRejectsBrokenModule(t *testing.T) {
 		if !strings.Contains(joined, fragment) {
 			t.Errorf("violations %q do not mention %q", joined, fragment)
 		}
+	}
+}
+
+func TestCheckRejectsWorkspaceMutatingPreparation(t *testing.T) {
+	emptyFixture := fstest.MapFS{}
+
+	// Sanity-check the double through the contract: it writes a
+	// workspace file and reports success.
+	var module language.Module = mutatingModule{}
+	workspace, err := language.OpenWorkspace(t.TempDir())
+	if err != nil {
+		t.Fatalf("open workspace: %v", err)
+	}
+	if prepErr := module.PrepareDependencies(t.Context(), workspace, language.Target{}); prepErr != nil {
+		t.Fatalf("PrepareDependencies = %v, want a workspace write and no error", prepErr)
+	}
+	if _, err := fs.ReadFile(workspace.FS(), preparedFile); err != nil {
+		t.Fatalf("read prepared file: %v", err)
+	}
+
+	violations := contract.Check(t.Context(), t.TempDir(), module, emptyFixture)
+
+	if len(violations) == 0 {
+		t.Fatal("Check accepted workspace-mutating dependency preparation, want violations")
+	}
+	joined := joinErrors(violations)
+	if !strings.Contains(joined, "changed the workspace") {
+		t.Errorf("violations %q do not mention %q", joined, "changed the workspace")
 	}
 }
 

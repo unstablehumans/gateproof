@@ -60,7 +60,7 @@ func TestSuperviseGroup(t *testing.T) {
 			}
 			e, r := helperRequest(t, mode)
 			r.Arguments[0] = "-test.run=^TestGroupHelper$"
-			cmd, err := command(ctx, r, e.Policy.Commands[0], e.Scratch)
+			cmd, err := command(ctx, r, e.Policy.Commands[0], e.Scratch, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

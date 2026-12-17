@@ -121,7 +121,7 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 		}
 		return nil
 	}
-	cmd, err := command(ctx, r, approved, scratch)
+	cmd, err := command(ctx, r, approved, scratch, e.GateEnvironment)
 	if err != nil {
 		out.Err = err
 		return

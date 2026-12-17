@@ -38,7 +38,7 @@ func workingDirectory(r execution.Request) (string, error) {
 	return dir, nil
 }
 
-func command(ctx context.Context, r execution.Request, c Command, scratch string) (*exec.Cmd, error) {
+func command(ctx context.Context, r execution.Request, c Command, scratch string, gateEnv map[string]string) (*exec.Cmd, error) {
 	dir, err := workingDirectory(r)
 	if err != nil {
 		return nil, err
@@ -70,8 +70,19 @@ func command(ctx context.Context, r execution.Request, c Command, scratch string
 		}
 		env = append(env, key+"="+path)
 	}
+	// Only gate commands receive the composition-supplied environment;
+	// internal operations keep their per-request environment and stay able
+	// to fetch.
+	if !r.Internal {
+		for key, value := range gateEnv {
+			if !envKeyAllowed(key) {
+				return nil, execution.ErrDenied
+			}
+			env = append(env, key+"="+value)
+		}
+	}
 	for key, value := range r.Env {
-		if !r.Internal || key == "" || strings.ContainsAny(key, "=\x00") || slices.Contains([]string{"PATH", "HOME", "TMPDIR", "XDG_CACHE_HOME", "LANG", "LC_ALL"}, key) {
+		if !r.Internal || !envKeyAllowed(key) {
 			return nil, execution.ErrDenied
 		}
 		env = append(env, key+"="+value)
@@ -81,4 +92,11 @@ func command(ctx context.Context, r execution.Request, c Command, scratch string
 	cmd.Dir = dir
 	cmd.Env = env
 	return cmd, nil
+}
+
+// envKeyAllowed rejects empty or malformed names and the keys the executor
+// owns for every command.
+func envKeyAllowed(key string) bool {
+	return key != "" && !strings.ContainsAny(key, "=\x00") &&
+		!slices.Contains([]string{"PATH", "HOME", "TMPDIR", "XDG_CACHE_HOME", "LANG", "LC_ALL"}, key)
 }

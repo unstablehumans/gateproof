@@ -11,11 +11,13 @@ import (
 	"github.com/unstablehumans/gateproof/internal/domain"
 )
 
-// Module is the contract every language module implements. Operations are
-// named in language-neutral terms so that implementing a new toolchain
-// requires no contract changes: ValidateMutation runs the language's
-// toolchain check, which is not necessarily a compiler. All operations
-// receive the workspace and must keep file access inside it.
+// Module is the contract every language module implements: identity,
+// detection, toolchain preparation, dependency preparation, applicability
+// evaluation and mutation validation. Operations are named in
+// language-neutral terms so that implementing a new toolchain requires no
+// contract changes: ValidateMutation runs the language's toolchain check,
+// which is not necessarily a compiler. All operations receive the
+// workspace and must keep file access inside it.
 type Module interface {
 	// Language returns the identifier of the supported language.
 	Language() domain.LanguageID
@@ -27,6 +29,11 @@ type Module interface {
 	// PrepareToolchain prepares the language toolchain for the target and
 	// returns generic toolchain facts.
 	PrepareToolchain(ctx context.Context, workspace *Workspace, target Target) (Toolchain, error)
+
+	// PrepareDependencies resolves the target's dependencies into
+	// caller-resolved host caches so gate commands can run against them
+	// without network access.
+	PrepareDependencies(ctx context.Context, workspace *Workspace, target Target) error
 
 	// EvaluateApplicability evaluates an implementation's applicability
 	// condition against the target, collecting the language-specific facts

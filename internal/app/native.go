@@ -44,7 +44,7 @@ func (a *App) RunNative(ctx context.Context, assessment engine.Assessment, src e
 	}
 	policy := options.Policy
 	policy.Commands = slices.Clone(policy.Commands)
-	for _, args := range [][]string{golang.VersionArgs(), golang.CheckArgs(false), golang.CheckArgs(true)} {
+	for _, args := range [][]string{golang.VersionArgs(), golang.CheckArgs(false), golang.CheckArgs(true), golang.DownloadArgs()} {
 		policy.Commands = append(policy.Commands, native.Command{Program: "go", Path: options.GoPath, Arguments: args, Internal: true})
 	}
 	executor := &native.Executor{PrepareHome: golang.PrepareHome, Policy: policy, Translator: a.translator}
@@ -69,6 +69,9 @@ func (a *App) RunNative(ctx context.Context, assessment engine.Assessment, src e
 		}
 	}
 	tools := golang.NativeTools{Executor: executor, Proxy: options.GoProxy, ModCache: modCache, BuildCache: buildCache}
+	// Gate commands run against the same contained host caches with
+	// dependency fetching disabled, so only internal operations fetch.
+	executor.GateEnvironment = tools.GateEnvironment()
 	var modules []language.Module
 	for _, id := range a.languages.Supported() {
 		mod, err := a.languages.Get(id)

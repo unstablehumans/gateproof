@@ -91,6 +91,7 @@ func TestPreparationFailure(t *testing.T) {
 		"missing scope",
 		"file scope",
 		"toolchain",
+		"dependencies",
 	} {
 		t.Run(name, func(t *testing.T) {
 			doc := document
@@ -129,6 +130,8 @@ func TestPreparationFailure(t *testing.T) {
 				p.Catalog, _ = catalog.New("0", nil)
 			case "toolchain":
 				p.Languages, _ = language.NewRegistry(failingModule{})
+			case "dependencies":
+				p.Languages, _ = language.NewRegistry(unresolvingModule{})
 			}
 			got := engine.Run(t.Context(), req, p)
 			if got.State != domain.StateFailed ||
@@ -146,6 +149,85 @@ type failingModule struct{ testlang.Module }
 
 func (failingModule) PrepareToolchain(context.Context, *language.Workspace, language.Target) (language.Toolchain, error) {
 	return language.Toolchain{}, errors.New("tools absent")
+}
+
+func (failingModule) PrepareDependencies(context.Context, *language.Workspace, language.Target) error {
+	return nil
+}
+
+// recordingModule notes the preparation operations it serves so tests can
+// assert their order relative to the first gate.
+type recordingModule struct {
+	testlang.Module
+	r *recorder
+}
+
+func (m recordingModule) PrepareToolchain(ctx context.Context, w *language.Workspace, t language.Target) (language.Toolchain, error) {
+	m.r.add("toolchain:")
+	return m.Module.PrepareToolchain(ctx, w, t)
+}
+
+func (m recordingModule) PrepareDependencies(ctx context.Context, w *language.Workspace, t language.Target) error {
+	m.r.add("prepare-dependencies:")
+	return m.Module.PrepareDependencies(ctx, w, t)
+}
+
+func TestPreparationResolvesDependenciesOnceBeforeGates(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		limit int
+	}{{"sequential", 0}, {"parallel", 3}} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, r, _ := projectPorts(t, document)
+			var err error
+			if p.Languages, err = language.NewRegistry(recordingModule{r: r}); err != nil {
+				t.Fatal(err)
+			}
+			p.Catalog, err = catalog.New("1", []catalog.Scenario{testScenario("S-1"), testScenario("S-2"), testScenario("S-3"), testScenario("S-4"), testScenario("S-5")})
+			if err != nil {
+				t.Fatal(err)
+			}
+			p.ScenarioConcurrency = tc.limit
+			got := engine.Run(t.Context(), engine.Assessment{Project: &engine.Project{}}, p)
+			if got.State != domain.StateCompleted || len(got.Scenarios) != 5 {
+				t.Fatalf("state = %v with %d scenarios (err: %v)", got.State, len(got.Scenarios), got.Err)
+			}
+			preparations := 0
+			for _, event := range r.events {
+				if strings.HasPrefix(event, "prepare-dependencies:") {
+					preparations++
+				}
+			}
+			toolchainAt, prepareAt, gateAt := r.firstIndex("toolchain:"), r.firstIndex("prepare-dependencies:"), r.firstIndex("gate:")
+			if preparations != 1 || toolchainAt < 0 || prepareAt < 0 || gateAt < 0 || toolchainAt > prepareAt || prepareAt > gateAt {
+				t.Fatalf("dependency preparation ran %d times; events: %v", preparations, r.events)
+			}
+		})
+	}
+}
+
+var errDependencies = errors.New("dependencies unavailable")
+
+type unresolvingModule struct{ testlang.Module }
+
+func (unresolvingModule) PrepareDependencies(context.Context, *language.Workspace, language.Target) error {
+	return errDependencies
+}
+
+func TestPreparationDependencyFailure(t *testing.T) {
+	p, r, wm := projectPorts(t, document)
+	var err error
+	if p.Languages, err = language.NewRegistry(unresolvingModule{}); err != nil {
+		t.Fatal(err)
+	}
+	got := engine.Run(t.Context(), engine.Assessment{Project: &engine.Project{}}, p)
+	if got.State != domain.StateFailed || !errors.Is(got.Err, errDependencies) ||
+		!strings.Contains(got.Err.Error(), "prepare dependencies") ||
+		len(got.Baseline) != 0 || len(got.Scenarios) != 0 ||
+		r.firstIndex("gate:") != -1 || r.firstIndex("mutate:") != -1 ||
+		len(wm.released) != len(wm.created) {
+		t.Fatalf("state = %v err = %v, baseline %d, scenarios %d; events: %v", got.State, got.Err, len(got.Baseline), len(got.Scenarios), r.events)
+	}
 }
 
 func TestExplicitPrecedenceBeforeCapture(t *testing.T) {
@@ -184,17 +266,34 @@ func (s stoppingDetector) Detect(context.Context, *language.Workspace) ([]langua
 	return nil, s.cause
 }
 
+type stoppingModule struct {
+	testlang.Module
+	cancel context.CancelCauseFunc
+	cause  error
+}
+
+func (s stoppingModule) PrepareDependencies(context.Context, *language.Workspace, language.Target) error {
+	s.cancel(s.cause)
+	return s.cause
+}
+
 func TestPreparationInterrupt(t *testing.T) {
 	for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
-		for _, stage := range []string{"capture", "detect"} {
+		for _, stage := range []string{"capture", "detect", "dependencies"} {
 			t.Run(stage+cause.Error(), func(t *testing.T) {
 				ctx, cancel := context.WithCancelCause(t.Context())
 				defer cancel(nil)
 				p, r, wm := projectPorts(t, document)
-				if stage == "capture" {
+				var err error
+				switch stage {
+				case "capture":
 					p.Source = stoppedSource{cause}
-				} else {
+				case "detect":
 					p.Detector = stoppingDetector{cancel, cause}
+				case "dependencies":
+					if p.Languages, err = language.NewRegistry(stoppingModule{cancel: cancel, cause: cause}); err != nil {
+						t.Fatal(err)
+					}
 				}
 				got := engine.Run(ctx, engine.Assessment{Project: &engine.Project{}}, p)
 				want := domain.StateCancelled

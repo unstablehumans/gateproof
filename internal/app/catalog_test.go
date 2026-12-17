@@ -81,6 +81,9 @@ func (catalogTools) Version(context.Context, *language.Workspace, language.Targe
 func (catalogTools) Check(context.Context, *language.Workspace, language.Target) ([]language.ValidationIssue, error) {
 	return nil, nil
 }
+func (catalogTools) Download(context.Context, *language.Workspace, language.Target) error {
+	return nil
+}
 
 func renderReference(t *testing.T, s catalog.Scenario, root string) map[string]string {
 	t.Helper()

@@ -31,6 +31,10 @@ func (integrationTools) Check(context.Context, *language.Workspace, language.Tar
 	return nil, nil
 }
 
+func (integrationTools) Download(context.Context, *language.Workspace, language.Target) error {
+	return nil
+}
+
 type recordingPorts struct {
 	t      *testing.T
 	calls  []gates.Gate

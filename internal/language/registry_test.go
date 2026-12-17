@@ -33,6 +33,10 @@ func (m fakeModule) PrepareToolchain(
 	return language.Toolchain{}, nil
 }
 
+func (m fakeModule) PrepareDependencies(context.Context, *language.Workspace, language.Target) error {
+	return nil
+}
+
 func (m fakeModule) EvaluateApplicability(
 	context.Context,
 	*language.Workspace,

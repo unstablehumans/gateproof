@@ -108,13 +108,11 @@ func (n NativeTools) Check(ctx context.Context, w *language.Workspace, target la
 		return nil, err
 	}
 
-	vendor := path.Join(moduleDir, "vendor")
-	info, err := w.Lstat(vendor)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) || err == nil && !info.IsDir() {
-		return nil, fmt.Errorf("golang: invalid vendor directory")
+	vendored, err := vendorDirectory(w, moduleDir)
+	if err != nil {
+		return nil, err
 	}
-	useVendor := err == nil
-	args := CheckArgs(useVendor)
+	args := CheckArgs(vendored)
 	env := n.goEnvironment()
 	out := n.Executor.Run(ctx, execution.Request{
 		Program: "go", Arguments: args, Scope: targetScope(target), Workspace: w,
@@ -134,6 +132,77 @@ func (n NativeTools) Check(ctx context.Context, w *language.Workspace, target la
 		return nil, fmt.Errorf("golang: successful mutation check returned diagnostics")
 	}
 	return issues, nil
+}
+
+// vendorDirectory reports whether the selected module vendors its
+// dependencies. A vendor path that exists but is not a directory is invalid.
+func vendorDirectory(w *language.Workspace, moduleDir string) (bool, error) {
+	info, err := w.Lstat(path.Join(moduleDir, "vendor"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) || err == nil && !info.IsDir() {
+		return false, fmt.Errorf("golang: invalid vendor directory")
+	}
+	return err == nil, nil
+}
+
+// gateVendorMode reports whether gate commands use the selected module's
+// vendor directory: the directory exists and the manifest's go directive is
+// at least 1.14, the version from which the go command defaults to vendor
+// mode. Older directives leave gates in module mode, which needs downloads.
+func gateVendorMode(w *language.Workspace, moduleDir string, f *modfile.File) (bool, error) {
+	vendored, err := vendorDirectory(w, moduleDir)
+	if err != nil || !vendored {
+		return false, err
+	}
+	if f.Go == nil || !version.IsValid("go"+f.Go.Version) {
+		return false, nil
+	}
+	return version.Compare("go"+f.Go.Version, "go1.14") >= 0, nil
+}
+
+// Download resolves the selected module's dependencies into the host
+// module cache before any gate runs. It downloads only: nothing is built
+// and no project test runs. A module whose gates use vendor mode needs no
+// download.
+func (n NativeTools) Download(ctx context.Context, w *language.Workspace, target language.Target) error {
+	if n.Executor == nil {
+		return ErrUnavailable
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	moduleDir := target.Path
+	modName := path.Join(moduleDir, "go.mod")
+	data, err := w.ReadFile(modName)
+	if err != nil {
+		return fmt.Errorf("golang: cannot read selected module manifest")
+	}
+	parsed, err := modfile.Parse(modName, data, nil)
+	if err != nil {
+		return fmt.Errorf("golang: invalid selected module manifest")
+	}
+	// Gate commands receive the manifest as written, so reject escaping
+	// local replacements before the go command dereferences them.
+	if err := validateReplacements(w, moduleDir, parsed); err != nil {
+		return err
+	}
+	vendored, err := gateVendorMode(w, moduleDir, parsed)
+	if err != nil {
+		return err
+	}
+	if vendored {
+		return nil
+	}
+	out := n.Executor.Run(ctx, execution.Request{
+		Program: "go", Arguments: DownloadArgs(), Scope: targetScope(target), Workspace: w,
+		Internal: true, Env: n.goEnvironment(),
+	})
+	if out.Err != nil {
+		return fmt.Errorf("golang: dependency preparation failed: %w", out.Err)
+	}
+	if out.ExitCode != 0 {
+		return fmt.Errorf("golang: dependency preparation failed (exit status %d)", out.ExitCode)
+	}
+	return nil
 }
 
 // goEnvironment builds the internal Go operation environment: the go
@@ -158,6 +227,21 @@ func (n NativeTools) goEnvironment() map[string]string {
 	return env
 }
 
+// GateEnvironment returns the environment gate commands receive from the
+// trusted composition: the caller-resolved host caches with dependency and
+// toolchain fetching disabled, so gates run against prepared dependencies
+// without network access. It returns nil unless both caches are configured;
+// gates are never put offline without a cache to read.
+func (n NativeTools) GateEnvironment() map[string]string {
+	if n.ModCache == "" || n.BuildCache == "" {
+		return nil
+	}
+	return map[string]string{
+		"GOMODCACHE": n.ModCache, "GOCACHE": n.BuildCache,
+		"GOPROXY": "off", "GOTOOLCHAIN": "auto", "GOENV": "off", "GOWORK": "off",
+	}
+}
+
 // VersionArgs returns the fixed arguments used for the trusted local probe.
 func VersionArgs() []string { return []string{"version"} }
 
@@ -169,6 +253,10 @@ func CheckArgs(vendor bool) []string {
 	}
 	return []string{"test", mode, "-c", "-vet=off", "-o", os.DevNull, "./..."}
 }
+
+// DownloadArgs returns the fixed arguments used to resolve the selected
+// module's dependencies into the host module cache.
+func DownloadArgs() []string { return []string{"mod", "download"} }
 
 // HostGoCaches resolves the host's persistent Go cache locations from the
 // trusted caller's environment, falling back to Go's standard defaults:
