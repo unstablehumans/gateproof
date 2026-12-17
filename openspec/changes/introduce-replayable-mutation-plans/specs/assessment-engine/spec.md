@@ -4,11 +4,16 @@
 
 ### Requirement: Preparation preserves captured inputs
 
-The engine SHALL prepare dependencies once under the existing cache policy, reject changes to captured workspace inputs during preparation and release the preparation workspace before baseline gates. Each baseline gate SHALL receive a fresh copy of the captured files.
+The engine SHALL prepare dependencies once under the existing cache policy. It SHALL discard internal tool writes confined to disposable copies, preserve the captured files and the preparation inputs used for applicability, and release the preparation workspace before baseline gates. Each baseline gate SHALL receive a fresh copy of the captured files.
 
-#### Scenario: Dependency preparation changes the tree
-- **WHEN** preparation succeeds but adds a checksum file, rewrites a manifest or removes a source file
-- **THEN** the assessment ends in FAILED with a preparation error before any gate or mutation and the original project remains untouched
+#### Scenario: Temporary manifest or checksum repair
+- **WHEN** a successful dependency command changes a manifest or creates a checksum file only in its disposable copy
+- **THEN** preparation continues and baseline gates see the original files, including any original omissions
+- **AND** if a baseline gate fails on those inputs the assessment ends in BASELINE_FAILED without generating a plan
+
+#### Scenario: Protected preparation input changes
+- **WHEN** preparation changes the capture or the project files supplied to applicability outside the disposable command copy
+- **THEN** the assessment ends in FAILED with a preparation error before any gate or mutation
 
 #### Scenario: Only the cache changes
 - **WHEN** preparation populates authorized caches without changing project inputs
@@ -16,7 +21,7 @@ The engine SHALL prepare dependencies once under the existing cache policy, reje
 
 ### Requirement: Validate one plan before gate acquisition
 
-Only after a successful baseline SHALL the engine generate one plan for each applicable scenario it starts. It SHALL apply the plan in a private workspace, check defect presence and language validity once, verify unchanged inputs and release that workspace before requesting any gate workspace for the scenario. Internal validation SHALL provide no gate evidence.
+Only after a successful baseline SHALL the engine generate one plan for each applicable scenario it starts. It SHALL apply the plan in a private workspace, check defect presence and language validity once, verify unchanged inputs and release that workspace before requesting any gate workspace for the scenario. Internal validation SHALL provide no gate evidence. Writes confined to a disposable validation command copy SHALL be discarded without changing the validation outcome.
 
 #### Scenario: Planning is conditional
 - **WHEN** the baseline fails or a selected scenario has no positive applicability decision
@@ -26,12 +31,16 @@ Only after a successful baseline SHALL the engine generate one plan for each app
 - **WHEN** an applicable scenario passes validation and has three gates
 - **THEN** one generation and one full validation serve all three gates and validation cleanup completes before the first gate allocation
 
+#### Scenario: Validation writes remain private
+- **WHEN** a successful validation command writes temporary files only in its disposable copy and the module confirms validity
+- **THEN** the engine proceeds with replay from the original capture and plan and no gate inherits those writes
+
 #### Scenario: Invalid defect
 - **WHEN** validation returns a missing defect or invalid language result on the expected tree
 - **THEN** the scenario is INVALID and no scenario gate runs
 
 #### Scenario: Operational failure
-- **WHEN** generation, initial application or validation fails operationally or validation changes the expected files
+- **WHEN** generation, initial application or validation fails operationally or the protected validation workspace differs from the capture plus plan
 - **THEN** the affected scenario records ERROR without running its gates or contributing evidence
 
 ### Requirement: Independent verified gate inputs
