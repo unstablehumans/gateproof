@@ -80,15 +80,17 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 	defer stop()
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
+	owner := r.Workspace
+	charge := e.Workspaces.CommandCharge(owner)
 	var removeScratch func() error
 	var releaseCopy func(context.Context) error
 	defer func() {
 		cleanup, done := execution.CleanupContext(ctx)
 		defer done()
-		if storage.From(ctx) != nil {
+		if charge != nil {
+			charge.FreezeRoots()
 			if err := cleanupInvocation(cleanup, removeScratch, nil); err != nil {
-				storage.From(ctx).Close()
-				out.Err = errors.Join(out.Err, err)
+				out.Err = errors.Join(out.Err, charge.Release(err))
 			}
 			removeScratch = nil
 		}
@@ -96,7 +98,6 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 			out.Err = errors.Join(out.Err, err)
 		}
 	}()
-	owner := r.Workspace
 	if r.Internal {
 		if e.Workspaces == nil {
 			out.Err = execution.ErrDenied
@@ -121,8 +122,10 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 		releaseCopy = restore
 		r.Workspace = copy
 	}
+	register := charge.BeginDirectory()
 	scratch, err := os.MkdirTemp(e.Scratch, "command-")
 	if err != nil {
+		register("", nil)
 		out.Err = execution.ErrStart
 		if errors.Is(storage.From(ctx).Fail(err), storage.ErrLimit) {
 			out.Err = storage.ErrLimit
@@ -130,9 +133,9 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 		return
 	}
 	identity, err := os.Lstat(scratch)
+	register(scratch, identity)
 	if err != nil || !identity.IsDir() {
-		storage.From(ctx).Close()
-		out.Err = execution.ErrCleanup
+		out.Err = charge.Release(execution.ErrCleanup)
 		return
 	}
 	removeScratch = func() error {

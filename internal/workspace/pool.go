@@ -77,7 +77,7 @@ func (m *Manager) acquire(ctx context.Context, s domain.Snapshot) (*language.Wor
 	if err != nil {
 		return nil, err
 	}
-	g, err := m.allocate(ctx, s.WalkIndependent)
+	g, err := m.allocateCharged(ctx, s.WalkIndependent, charge)
 	if err != nil {
 		if errors.Is(err, execution.ErrCleanup) {
 			return nil, charge.Release(err)
@@ -116,6 +116,7 @@ func (m *Manager) Release(ctx context.Context, w *language.Workspace) error {
 		return execution.ErrCleanup
 	}
 	l.publish(nil)
+	l.charge.FreezeRoots()
 	err := m.releasePhysical(ctx, l.current)
 	if err == nil {
 		l.done = true
@@ -152,6 +153,7 @@ func (m *Manager) Transfer(ctx context.Context, w *language.Workspace) (*languag
 			return ErrStorage
 		}
 		l.transferred = false
+		l.charge.FreezeRoots()
 		if err := m.releasePhysical(cleanup, g); err != nil {
 			return l.charge.Release(err)
 		}
@@ -161,7 +163,7 @@ func (m *Manager) Transfer(ctx context.Context, w *language.Workspace) (*languag
 		if err := l.charge.Observe(); err != nil {
 			return err
 		}
-		fresh, err := m.allocate(ctx, l.snapshot.WalkIndependent)
+		fresh, err := m.allocateCharged(ctx, l.snapshot.WalkIndependent, l.charge)
 		if err != nil {
 			if errors.Is(err, execution.ErrCleanup) {
 				return l.charge.Release(err)
@@ -191,6 +193,16 @@ func (m *Manager) Capacity(s domain.Snapshot) int {
 		return int(^uint(0) >> 1)
 	}
 	return m.budget.Capacity(m.cost(s, nil))
+}
+
+func (m *Manager) CommandCharge(w *language.Workspace) *storage.Charge {
+	if m == nil {
+		return nil
+	}
+	if l := m.lookup(w); l != nil {
+		return l.charge
+	}
+	return nil
 }
 
 // ObserveCommand measures disjoint command roots while the supervisor owns

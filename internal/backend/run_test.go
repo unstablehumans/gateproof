@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/execution/lease"
+	disk "github.com/unstablehumans/gateproof/internal/storage"
 )
 
 func TestSpentDeadline(t *testing.T) {
@@ -233,8 +235,13 @@ func TestCleanupWaitsForInheritedLease(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		b, err := disk.New(storage.dir, 1, disk.Margin+(64<<10))
+		if err != nil {
+			t.Fatal(err)
+		}
 		done := make(chan error, 1)
-		go func() { done <- storage.close() }()
+		resource := make(chan error, 1)
+		go func() { used, cleanup := storage.finish(b); resource <- used; done <- cleanup }()
 		synctest.Wait()
 		select {
 		case err := <-done:
@@ -242,11 +249,18 @@ func TestCleanupWaitsForInheritedLease(t *testing.T) {
 			t.Fatalf("cleanup returned with a live lease: %v", err)
 		default:
 		}
+		// Simulate a guard writing after runner failure, before releasing its lease.
+		if err = os.WriteFile(filepath.Join(storage.dir, "residual"), []byte(strings.Repeat("x", 128<<10)), 0600); err != nil {
+			t.Fatal(err)
+		}
 		if err := lease.Close(); err != nil {
 			t.Fatal(err)
 		}
 		if err := <-done; err != nil {
 			t.Fatal(err)
+		}
+		if err := <-resource; !errors.Is(err, disk.ErrLimit) {
+			t.Fatal("missed late writes", err)
 		}
 		if _, err := os.Stat(storage.dir); !os.IsNotExist(err) {
 			t.Fatalf("parent survived lease drain: %v", err)

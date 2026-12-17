@@ -164,12 +164,6 @@ func runScan(
 	printer := &pendingProgress{printer: newProgressPrinter(stderr, translator, locale)}
 	progress := engine.NewPublisher(printer)
 
-	parent, err := os.MkdirTemp("", "gateproof-scan-")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.RemoveAll(parent) }()
-
 	application, err := app.New()
 	if err != nil {
 		return err
@@ -180,7 +174,7 @@ func runScan(
 		Target:              flags.target,
 		Locale:              flags.locale,
 		Timeout:             flags.timeout,
-		Parent:              parent,
+		Parent:              os.TempDir(),
 		Source:              src,
 		Selection:           selection,
 		Format:              flags.format,

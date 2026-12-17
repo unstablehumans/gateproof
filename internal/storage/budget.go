@@ -29,6 +29,7 @@ func From(ctx context.Context) *Budget { b, _ := ctx.Value(key{}).(*Budget); ret
 type Budget struct {
 	cache                  *Charge
 	cacheMu                sync.Mutex
+	pinning                sync.Mutex
 	paths                  []string
 	mu                     sync.Mutex
 	ceiling, block, device int64
@@ -45,6 +46,7 @@ type Charge struct {
 	b              *Budget
 	reserved, used int64
 	retired        bool
+	roots          []pinnedDirectory
 }
 
 func New(parent string, slots int, limit int64) (*Budget, error) {
@@ -169,8 +171,31 @@ func (b *Budget) Close() {
 
 // room returns capacity now and after all active leases drain. Current
 // availability already excludes the blocks that owners have materialized.
-func (b *Budget) room() (int64, int64, int) {
+func (b *Budget) room(admission bool) (int64, int64, int) {
+	b.pinning.Lock()
+	defer b.pinning.Unlock()
 	available := b.free()
+	now, later, slots := b.capacityAt(available)
+	// Another owner may have written reserved bytes since its last sample.
+	// Measure from the same free-space observation before denying an extension,
+	// and always reconcile live roots when admitting a new tree.
+	if available >= Margin && (admission || now < 0) {
+		for c := range b.owners {
+			if len(c.roots) == 0 {
+				continue
+			}
+			n, err := c.measureRoots()
+			if err != nil {
+				return -1, -1, 0
+			}
+			c.used = n
+		}
+		return b.capacityAt(available)
+	}
+	return now, later, slots
+}
+
+func (b *Budget) capacityAt(available int64) (int64, int64, int) {
 	if available < Margin {
 		return -1, -1, 0
 	}
@@ -207,7 +232,7 @@ func (c *Charge) Add(n int64) error {
 }
 
 func (b *Budget) check() error {
-	if now, _, _ := b.room(); now < 0 || b.stopped {
+	if now, _, _ := b.room(false); now < 0 || b.stopped {
 		return b.stop()
 	}
 	b.wake()
@@ -297,7 +322,7 @@ func (b *Budget) Acquire(ctx context.Context, size int64) (*Charge, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		now, later, slots := b.room()
+		now, later, slots := b.room(true)
 		if b.stopped || size <= 0 || now < 0 || size > later {
 			return nil, b.stop()
 		}
@@ -325,7 +350,7 @@ func (c *Charge) ObserveFile(info os.FileInfo) error {
 func (b *Budget) Capacity(cost int64) int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	now, _, slots := b.room()
+	now, _, slots := b.room(true)
 	if cost <= 0 || b.stopped || now < cost {
 		return 0
 	}
@@ -344,5 +369,21 @@ func (b *Budget) ObserveCaches() error {
 	}
 	b.cacheMu.Lock()
 	defer b.cacheMu.Unlock()
-	return b.cache.Observe(b.paths...)
+	b.pinning.Lock()
+	if len(b.cache.roots) == 0 {
+		for _, path := range b.paths {
+			id, err := os.Lstat(path)
+			if err != nil || !id.IsDir() {
+				b.pinning.Unlock()
+				return b.Fail(ErrLimit)
+			}
+			b.cache.roots = append(b.cache.roots, pinnedDirectory{path, id})
+		}
+	}
+	b.pinning.Unlock()
+	n, err := b.cache.measureRoots()
+	if err != nil {
+		return b.Fail(err)
+	}
+	return b.cache.update(n)
 }

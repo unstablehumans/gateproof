@@ -3,7 +3,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -605,5 +607,72 @@ func TestRunnerInsufficientCacheAllowance(t *testing.T) {
 	}
 	if entries, e := os.ReadDir(dir); e != nil || len(entries) > 0 {
 		t.Fatal(entries, e)
+	}
+}
+
+func TestRunnerRejectsMalformedStorageBeforeSetup(t *testing.T) {
+	dir := t.TempDir()
+	pin, err := lease.Own(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = pin.Close() }()
+	data, err := json.Marshal(request{Job: backend.Job{Deadline: time.Now().Add(time.Minute)}, Storage: disk.Handoff{Ceiling: disk.Maximum + 1, Slots: 1, Margin: disk.Margin}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err = native.RunChild(t.Context(), pin, dir, bytes.NewReader(data), &out); err != nil {
+		t.Fatal(err)
+	}
+	var reply message
+	if err = json.Unmarshal(out.Bytes(), &reply); err != nil || reply.Failure != "storage" || reply.Result != nil {
+		t.Fatal(err, reply)
+	}
+	if _, err = os.Stat(filepath.Join(dir, "work")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("runner created work before checking handoff", err)
+	}
+}
+
+func TestRunnerCacheGrowth(t *testing.T) {
+	run, j, dir := nativeFixture(t, `test -n "$GOCACHE" || exit 71
+ /bin/dd if=/dev/zero of="$GOCACHE/generated" bs=1048576 count=265 2>/dev/null || exit 72`)
+	b, err := disk.New(dir, 1, 388<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j.Budget = b
+	result, err := run(t.Context(), j, func(backend.Update) {})
+	if err != nil || result == nil || result.State != domain.StateFailed || !result.Incomplete || len(result.Baseline) != 1 || len(result.Scenarios) != 0 {
+		t.Fatalf("expected operational failure after cache growth, got %v %+v", err, result)
+	}
+	if entries, e := os.ReadDir(dir); e != nil || len(entries) > 0 {
+		t.Fatal(entries, e)
+	}
+}
+
+func TestRestartReclaimsAbandonedBudget(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	dir, lock, err := storage(8083)
+	if err != nil {
+		t.Fatal(err)
+	}
+	abandoned, err := os.MkdirTemp(dir, "job-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Mkdir(filepath.Join(abandoned, "work"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = lock.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_, lock, err = storage(8083)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lock.Close() }()
+	if _, err = os.Stat(abandoned); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("abandoned data survived startup", err)
 	}
 }

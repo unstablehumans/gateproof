@@ -38,7 +38,7 @@ func TestSamplingTemporaryDirectoryChurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := b.NewCharge()
+
 	done := make(chan error, 1)
 	go func() {
 		for range 200 {
@@ -66,7 +66,7 @@ func TestSamplingTemporaryDirectoryChurn(t *testing.T) {
 			}
 			return
 		default:
-			if err = c.Observe(parent); err != nil {
+			if _, err = measure(parent, b.device); err != nil {
 				t.Log("writer result", <-done)
 				t.Fatal(err)
 			}

@@ -109,7 +109,7 @@ if instrument:
     ])
     edit('workspace/manager.go', changes)
     if candidate:
-        restore = 'fresh, err := m.allocate(ctx, l.snapshot.WalkIndependent)'
+        restore = 'fresh, err := m.allocateCharged(ctx, l.snapshot.WalkIndependent, l.charge)'
         restored = 'if err = fresh.WriteFile(name, data, 0600); err != nil {'
         publish = 'l.publish(fresh)'
         edit('workspace/pool.go', [

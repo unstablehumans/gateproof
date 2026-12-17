@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -160,6 +161,34 @@ func TestTransferPreservesOperationalCause(t *testing.T) {
 		t.Fatal("failed handoff restored access")
 	}
 	if err = m.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAssessmentInSharedTempParent(t *testing.T) {
+	parent := t.TempDir()
+	checkout := filepath.Join(parent, "checkout")
+	if err := os.Mkdir(checkout, 0700); err != nil {
+		t.Fatal(err)
+	}
+	b, err := storage.New(parent, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, dir, err := NewBoundAssessment(parent, checkout, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if CheckCache(checkout, dir) != nil {
+		t.Fatal(dir)
+	}
+	if err = m.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = os.Stat(checkout); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = NewBoundAssessment(checkout, checkout, b); !errors.Is(err, ErrStorage) {
 		t.Fatal(err)
 	}
 }

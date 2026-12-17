@@ -1,9 +1,12 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"math"
+	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
 	"time"
@@ -159,5 +162,94 @@ func TestVolumePolicy(t *testing.T) {
 		if err = b.Check("other"); !errors.Is(err, ErrLimit) {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestExactSpaceDuringConcurrentMaterialization(t *testing.T) {
+	const slot = 1 << 20
+	parent := t.TempDir()
+	b, err := New(parent, 2, Margin+2*slot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var external int64
+	b.free = func() int64 {
+		n, e := measure(parent, b.device)
+		if e != nil {
+			t.Fatal(e)
+		}
+		info, e := os.Stat(parent)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return Margin + 2*slot - (n - allocated(info, b.device)) - external
+	}
+	first, err := b.Acquire(t.Context(), slot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	materialize := func(c *Charge, name string) string {
+		dir := filepath.Join(parent, name)
+		finish := c.BeginDirectory()
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		id, e := os.Lstat(dir)
+		if e != nil {
+			t.Fatal(e)
+		}
+		finish(dir, id)
+		if e = os.WriteFile(filepath.Join(dir, "payload"), bytes.Repeat([]byte{1}, 64<<10), 0600); e != nil {
+			t.Fatal(e)
+		}
+		return dir
+	}
+	one := materialize(first, "restoring")
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	second, err := b.Acquire(ctx, slot)
+	if err != nil {
+		t.Fatal("double debit on admission", err)
+	}
+	two := materialize(second, "creating")
+	if err = first.Observe(one); err != nil {
+		t.Fatal("double debit during write", err)
+	}
+	if err = os.WriteFile(filepath.Join(one, "new"), bytes.Repeat([]byte{2}, 128<<10), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = second.Observe(two); err != nil {
+		t.Fatal("double debit after growth", err)
+	}
+	external = 4096
+	if err = first.Observe(one); !errors.Is(err, ErrLimit) {
+		t.Fatal("ignored external writer", err)
+	}
+}
+
+func TestCacheRootSubstitution(t *testing.T) {
+	parent := t.TempDir()
+	b, err := New(parent, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(parent, "cache")
+	if err = b.ReserveCaches(path); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = b.ObserveCaches(); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Rename(path, path+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = b.ObserveCaches(); !errors.Is(err, ErrLimit) {
+		t.Fatal("cache replacement accepted", err)
 	}
 }

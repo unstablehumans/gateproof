@@ -75,7 +75,12 @@ func NewAssessment(parent, source string) (*Manager, string, error) {
 
 // NewBoundAssessment reserves parent metadata before creating the private run directory.
 func NewBoundAssessment(parent, source string, b *storage.Budget) (*Manager, string, error) {
-	m, err := New(parent, source)
+	// The parent may also hold the checkout. The randomly issued child
+	// must be independent, and we must reject descendants before creation.
+	if source != "" && CheckTempParent(source, parent) != nil {
+		return nil, "", ErrStorage
+	}
+	m, err := New(parent, "")
 	if err != nil {
 		return nil, "", err
 	}
@@ -121,6 +126,9 @@ func (m *Manager) Create(ctx context.Context, files map[string][]byte) (*languag
 }
 
 func (m *Manager) allocate(ctx context.Context, walk fileWalk) (*language.Workspace, error) {
+	return m.allocateCharged(ctx, walk, nil)
+}
+func (m *Manager) allocateCharged(ctx context.Context, walk fileWalk, charge *storage.Charge) (*language.Workspace, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -129,7 +137,9 @@ func (m *Manager) allocate(ctx context.Context, walk fileWalk) (*language.Worksp
 		return nil, err
 	}
 	base := "workspace-" + rand.Text()
+	register := charge.BeginDirectory()
 	identity, err := createDirectory(parent, base, m.parentIdentity)
+	register(filepath.Join(m.parent, base), identity)
 	closeErr := parent.Close()
 	dir := filepath.Join(m.parent, base)
 	if err != nil {
@@ -140,6 +150,7 @@ func (m *Manager) allocate(ctx context.Context, walk fileWalk) (*language.Worksp
 	}
 	w, err := language.OpenWorkspace(dir)
 	if err != nil || closeErr != nil || !verified() {
+		charge.FreezeRoots()
 		cleanup, cancel := execution.CleanupContext(ctx)
 		defer cancel()
 		return nil, errors.Join(err, closeErr, ErrStorage, execution.StartCleanup(func() error { return m.remove(dir, identity) }).Wait(cleanup))
@@ -148,6 +159,7 @@ func (m *Manager) allocate(ctx context.Context, walk fileWalk) (*language.Worksp
 	m.owned[w] = allocation{path: dir, identity: identity}
 	m.mu.Unlock()
 	rollback := func(err error) (*language.Workspace, error) {
+		charge.FreezeRoots()
 		cleanup, cancel := execution.CleanupContext(ctx)
 		defer cancel()
 		return nil, errors.Join(err, m.Release(cleanup, w))
