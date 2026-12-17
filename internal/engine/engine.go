@@ -289,7 +289,7 @@ func prepareInputs(ctx context.Context, assessment *Assessment, ports Ports, sna
 		return fmt.Errorf("engine: create preparation workspace: %w", err)
 	}
 
-	defer func() { err = errors.Join(err, releaseWorkspace(ctx, ports, w)) }()
+	defer func() { err = errors.Join(err, releaseWorkspace(ctx, ports, w, nil)) }()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -362,12 +362,6 @@ func scheduleScenarios(
 	// finish with their own results.
 	haltCtx, halt := context.WithCancel(ctx)
 	defer halt()
-	stopScheduling := func(err error) {
-		halt()
-		mu.Lock()
-		fatal = errors.Join(fatal, err)
-		mu.Unlock()
-	}
 
 	indices := make(chan int)
 	go func() {
@@ -395,7 +389,11 @@ func scheduleScenarios(
 					Kind:       ProgressScenarioStarted,
 					ScenarioID: scenario.ID,
 				})
-				run := runScenario(ctx, ports, progress, assessment, inventory[i], target, capture, baselineByGate)
+				run := runScenario(ctx, ports, progress, assessment, inventory[i], target, capture, baselineByGate, halt)
+				cleanupFailed := errors.Is(run.Err, execution.ErrCleanup)
+				if cleanupFailed {
+					halt()
+				}
 				// Cancellation or deadline during the scenario's gates
 				// interrupts the scenario: its verdict becomes CANCELLED or
 				// TIMEOUT and the partial results are preserved.
@@ -403,6 +401,9 @@ func scheduleScenarios(
 					run.Verdict = contextVerdict(cause)
 				}
 				mu.Lock()
+				if cleanupFailed {
+					fatal = errors.Join(fatal, run.Err)
+				}
 				runs[i] = run
 				started[i] = true
 				mu.Unlock()
@@ -411,9 +412,6 @@ func scheduleScenarios(
 					ScenarioID: scenario.ID,
 					Verdict:    run.Verdict,
 				})
-				if errors.Is(run.Err, execution.ErrCleanup) {
-					stopScheduling(run.Err)
-				}
 			}
 		})
 	}
@@ -461,6 +459,7 @@ func runScenario(
 	target language.Target,
 	capture *mutation.Capture,
 	baselineByGate map[string]evaluator.GateRun,
+	halt context.CancelFunc,
 ) (run ScenarioRun) {
 	scenario := entry.Scenario
 	run.Scenario = scenario
@@ -489,7 +488,7 @@ func runScenario(
 		run.Err = fmt.Errorf("engine: generate scenario %q: %w", scenario.ID, err)
 		return run
 	}
-	input := gateInput{binding: binding, plan: plan}
+	input := gateInput{binding: binding, plan: plan, halt: halt}
 	validation, err := input.validate(ctx, ports)
 	if err != nil {
 		run.Verdict = evaluator.VerdictError
@@ -566,7 +565,7 @@ func runGates(
 		gateWorkspace, inputErr := input.create(ctx, ports)
 		if ctx.Err() != nil {
 			if gateWorkspace != nil {
-				return runs, releaseWorkspace(ctx, ports, gateWorkspace)
+				return runs, releaseWorkspace(ctx, ports, gateWorkspace, input.halt)
 			}
 			if errors.Is(inputErr, execution.ErrCleanup) {
 				return runs, inputErr
@@ -574,6 +573,7 @@ func runGates(
 			break
 		}
 		if inputErr != nil {
+			input.haltOnCleanup(inputErr)
 			result.Err = fmt.Errorf("engine: prepare workspace for gate %q: %w", gate.Name, inputErr)
 		} else {
 			gateResult, runErr := ports.Gates.RunGate(ctx, gate, gateWorkspace)
@@ -582,9 +582,10 @@ func runGates(
 			if runErr != nil {
 				result.Err = errors.Join(result.Err, runErr)
 			}
+			input.haltOnCleanup(result.Err)
 			// Workspace cleanup has its own deadline. Keep it out of the
 			// command outcome used for evaluation and gate reporting.
-			releaseErr = releaseWorkspace(ctx, ports, gateWorkspace)
+			releaseErr = releaseWorkspace(ctx, ports, gateWorkspace, input.halt)
 		}
 
 		gateRun := evaluator.GateRun{Gate: gate, Result: result}
@@ -610,6 +611,13 @@ func runGates(
 type gateInput struct {
 	binding mutation.Binding
 	plan    *mutation.Plan
+	halt    context.CancelFunc // stops admission only, nil during baseline
+}
+
+func (in gateInput) haltOnCleanup(err error) {
+	if in.halt != nil && errors.Is(err, execution.ErrCleanup) {
+		in.halt()
+	}
 }
 
 func (in gateInput) create(ctx context.Context, ports Ports) (*language.Workspace, error) {
@@ -624,7 +632,7 @@ func (in gateInput) create(ctx context.Context, ports Ports) (*language.Workspac
 		err = in.plan.Apply(ctx, w, in.binding)
 	}
 	if err != nil {
-		return nil, errors.Join(err, releaseWorkspace(ctx, ports, w))
+		return nil, errors.Join(err, releaseWorkspace(ctx, ports, w, in.halt))
 	}
 	return w, nil
 }
@@ -634,11 +642,13 @@ func (in gateInput) validate(ctx context.Context, ports Ports) (result language.
 	if err != nil {
 		return result, err
 	}
-	defer func() { err = errors.Join(err, releaseWorkspace(ctx, ports, w)) }()
+	defer func() { err = errors.Join(err, releaseWorkspace(ctx, ports, w, in.halt)) }()
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
-	return in.plan.Validate(ctx, w)
+	result, err = in.plan.Validate(ctx, w)
+	in.haltOnCleanup(err)
+	return result, err
 }
 
 // gateRunIndex indexes gate runs by gate name.
@@ -710,12 +720,14 @@ func contextVerdict(cause error) evaluator.Verdict {
 }
 
 // Cleanup receives an independent deadline even after interruption.
-func releaseWorkspace(ctx context.Context, ports Ports, workspace *language.Workspace) error {
+func releaseWorkspace(ctx context.Context, ports Ports, w *language.Workspace, halt context.CancelFunc) error {
 	cleanup, cancel := execution.CleanupContext(ctx)
 	defer cancel()
-	return releaseWithin(cleanup, ports, workspace)
-}
-
-func releaseWithin(ctx context.Context, ports Ports, w *language.Workspace) error {
-	return execution.StartCleanup(func() error { return ports.Workspaces.Release(ctx, w) }).Wait(ctx)
+	err := execution.StartCleanup(func() error { return ports.Workspaces.Release(cleanup, w) }).Wait(cleanup)
+	// Close admission before another worker can finish publishing progress
+	// and take more work. In-flight scenarios retain the assessment context.
+	if err != nil && halt != nil {
+		halt()
+	}
+	return err
 }
