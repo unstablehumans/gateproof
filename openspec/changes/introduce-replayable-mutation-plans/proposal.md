@@ -30,4 +30,4 @@ None.
 
 Track S owns planning, replay and workspace provisioning. The prerequisite `share-dependency-cache-across-gates` is archived. Coordinate engine ports and app composition with Core and validation fixtures with the language module owners before implementation. Preserve the existing module, native execution, evaluator, Phase 2 reporting and Web API contracts. No new dependencies, flags, settings, statuses or report fields.
 
-The separate implementation PR will cover internal mutation, engine and app wiring, workspace safety and Go integration tests. Publish paired Linux measurements there, including native executor copies. Coordinate with Track D on the English and Russian concepts and troubleshooting pages for CLI and Web users encountering input drift or incomplete replay. No UI change.
+The separate implementation PR will cover internal mutation, engine and app wiring, workspace safety and Go integration tests. Coordinate with Track D on the English and Russian concepts and troubleshooting pages for CLI and Web users encountering input drift or incomplete replay. No UI change.

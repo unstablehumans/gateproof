@@ -32,4 +32,5 @@
 
 - [ ] 5.1 Run all 24 built-ins through the existing catalog reference, pinned scanner, native scan, flow, sensitive data and concurrency controls. Compare applicable results, evidence, verdicts and coverage to parent controls with one and multiple workers.
 - [ ] 5.2 Verify Local and Remote Git capture isolation after original input changes, CLI and backend parity, and no credentials in workspaces or reports. Run repository Go CI including race, integration, pinned lint and security checks.
-- [ ] 5.3 Run the paired Linux matrix from the design against 7eb57cc and the candidate. Publish both SHAs, fixtures, cache conditions, phase timings, memory, disk, peak copies and cumulative I/O including nested native copies. Derive limits from the reference and resolve breaches before merge. Attach comparison, test and bilingual guide evidence to the implementation PR and rerun strict OpenSpec validation.
+
+Attach test results and bilingual guide evidence to the implementation PR and rerun strict OpenSpec validation before merge.

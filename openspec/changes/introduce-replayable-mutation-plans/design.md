@@ -20,7 +20,7 @@ A successful `go mod download` can rewrite `go.mod` or add checksums to `go.sum`
 
 ### Account for nested copies
 
-During preparation or validation the caller workspace stays live while the executor holds its own copy. A validating worker can therefore occupy two full trees even before it acquires a gate workspace. Include both in peak occupancy and count each creation in cumulative I/O, including copies pending cleanup. S01 retains this isolation and measures the cost.
+During preparation or validation the caller workspace stays live while the executor holds its own copy. A validating worker can therefore occupy two full trees even before it acquires a gate workspace. S01 keeps these copies isolated and releases them after use.
 
 For S04, account for every physical copy in the shared slot and disk limits. A caller holding the last slot cannot wait for an internal copy. Arrange a handoff or recreate the disposable input after releasing the caller workspace. Prove progress with one slot during preparation and validation while preserving isolation and cleanup. The pool design belongs to S04.
 
@@ -47,17 +47,9 @@ Check context before allocations, writes and command launch. Preserve completed 
 ## Risks / Trade-offs
 
 - Offline gates can expose incomplete dependency metadata → document the failing phase and how to prepare a complete trusted revision before rerunning. Cover CLI and Web in both languages.
-- Full verification costs reads → compare it with the existing per-gate directory walk. Cumulative writes still include every clean copy. No throughput improvement is assumed.
-- Parallel workers can retain multiple maps → retain current worker limits and measure memory separately from disk. No disk budget or pool in S01.
-
-### Linux comparison protocol
-
-In the implementation PR, build the pre-S01 reference (`7eb57cc`) and candidate separately. Run matched pairs on identical exported inputs, alternating execution order and restoring equivalent cache state before each run. Publish both measurements, derived numeric limits and regression analysis before merge. Record both full commit SHAs, unprivileged Linux host, filesystem, tool versions, fixture sizes and digests, gates, selected scenarios and cache reset procedure. Include a fixed GateProof export as a real-project control alongside the synthetic fixtures. Use many small files, fewer large files and a monorepo with a small target within acquisition limits. Capture the full repository. Compare one and four workers, cold and warm caches separately, with at least five runs per cell.
-
-Record end-to-end, capture, queue wait, workspace creation, validation, gate and cleanup durations, peak simultaneous copies, peak disk occupancy, cumulative bytes copied and peak resident memory. Include internal executor copies in the totals and report their contribution separately. Separate assessment storage from persistent caches. Use matched external tracing or test instrumentation on both builds, document sampling and distinguish unobservable values from zero.
-
-For each cell and measured duration, peak disk and RSS, set the review limit to the reference median plus the greater of three reference median absolute deviations and one measurement resolution unit. Compare candidate medians. Require no increase in peak copy count or cumulative project bytes copied for identical successful workloads, no verdict differences and exactly one generation and full validation per valid scenario. Report breaches, repeat noisy cells and resolve regressions before acceptance. Derive numeric limits from reference runs alone.
+- Exact replay verification reads each tree. Every clean copy still writes the selected files. S01 makes no throughput guarantee.
+- Parallel workers can retain multiple maps. Keep the existing worker limits. S04 owns the disk budget and workspace pool.
 
 ## Migration Plan
 
-After planning approval and merge, replace the internal port and its fakes together in a separate implementation PR. Run the existing controls and comparison matrix before rollout. Revert that implementation PR to restore the previous copy path if necessary. No persisted data or API migration is required.
+After planning approval and merge, replace the internal port and its fakes together in a separate implementation PR. Run the existing controls across all 24 scenarios with one and multiple workers before rollout. Revert that implementation PR to restore the previous copy path if necessary. No persisted data or API migration is required.
