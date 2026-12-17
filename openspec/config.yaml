@@ -23,6 +23,11 @@ context: |
   for decisions and trade-offs. Verify current behavior against the code
   and archived specifications before designing the next increment.
 
+  Before planning or implementing Track T (T01-T02), read
+  docs/product/target-selection-roadmap.md and
+  docs/developer/target-selection-architecture.md.
+  Confirm the milestone and prerequisites against code and archived specs.
+
   Product scope:
     Deterministic defect injection for evaluating
     existing development quality gates.
