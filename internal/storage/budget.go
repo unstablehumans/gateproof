@@ -23,6 +23,7 @@ type key struct{}
 func WithBudget(ctx context.Context, b *Budget) context.Context {
 	return context.WithValue(ctx, key{}, b)
 }
+
 func From(ctx context.Context) *Budget { b, _ := ctx.Value(key{}).(*Budget); return b }
 
 type Budget struct {
@@ -33,18 +34,27 @@ type Budget struct {
 	ceiling, block, device int64
 	slots                  int
 	free                   func() int64
+	observe                observation
 	owners                 map[*Charge]bool
 	queue                  []*Charge
 	changed                chan struct{}
 	stopped                bool
+	done                   chan struct{}
 }
 type Charge struct {
 	b              *Budget
 	reserved, used int64
+	retired        bool
 }
 
 func New(parent string, slots int, limit int64) (*Budget, error) {
-	free, block, device := volume(parent)
+	return newBudget(parent, slots, limit, volume)
+}
+
+type observation func(string) (int64, int64, int64)
+
+func newBudget(parent string, slots int, limit int64, observe observation) (*Budget, error) {
+	free, block, device := observe(parent)
 	if limit == 0 {
 		limit = Maximum
 	}
@@ -52,25 +62,33 @@ func New(parent string, slots int, limit int64) (*Budget, error) {
 	if slots < 1 || limit <= Margin || block <= 0 || device < 0 {
 		return nil, ErrLimit
 	}
-	return &Budget{ceiling: limit, block: block, device: device, slots: slots, free: func() int64 {
-		n, k, d := volume(parent)
+	available := func() int64 {
+		n, k, d := observe(parent)
 		if k != block || d != device {
 			return -1
 		}
 		return n
-	}, owners: make(map[*Charge]bool), changed: make(chan struct{})}, nil
+	}
+	return &Budget{
+		observe: observe, ceiling: limit, block: block, device: device, slots: slots,
+		free: available, owners: make(map[*Charge]bool),
+		changed: make(chan struct{}), done: make(chan struct{}),
+	}, nil
 }
+
 func (b *Budget) Ceiling() int64 { return b.ceiling }
+
 func (b *Budget) Check(path string) error {
 	if b == nil {
 		return nil
 	}
-	_, k, d := volume(path)
+	_, k, d := b.observe(path)
 	if k != b.block || d != b.device {
 		return b.Fail(ErrLimit)
 	}
 	return nil
 }
+
 func (b *Budget) Estimate(size int64) (int64, error) {
 	block := int64(4096)
 	if b != nil {
@@ -81,6 +99,7 @@ func (b *Budget) Estimate(size int64) (int64, error) {
 	}
 	return (1 + (size+block-1)/block) * block, nil
 }
+
 func (b *Budget) NewCharge() *Charge {
 	if b == nil {
 		return nil
@@ -91,6 +110,7 @@ func (b *Budget) NewCharge() *Charge {
 	b.owners[c] = false
 	return c
 }
+
 func (c *Charge) Size() int64 {
 	if c == nil {
 		return 0
@@ -99,6 +119,7 @@ func (c *Charge) Size() int64 {
 	defer c.b.mu.Unlock()
 	return c.reserved
 }
+
 func (c *Charge) Entry(size int64) error {
 	if c == nil {
 		return nil
@@ -109,8 +130,26 @@ func (c *Charge) Entry(size int64) error {
 	}
 	return c.Add(n)
 }
-func (b *Budget) wake()       { close(b.changed); b.changed = make(chan struct{}) }
-func (b *Budget) stop() error { b.stopped = true; b.wake(); return ErrLimit }
+
+func (b *Budget) wake() { close(b.changed); b.changed = make(chan struct{}) }
+
+func (b *Budget) stop() error {
+	if !b.stopped {
+		b.stopped = true
+		close(b.done)
+		b.wake()
+	}
+	return ErrLimit
+}
+
+// Done broadcasts admission failure to every active command supervisor.
+func (b *Budget) Done() <-chan struct{} {
+	if b == nil {
+		return nil
+	}
+	return b.done
+}
+
 func (b *Budget) Fail(err error) error {
 	if b == nil || (!errors.Is(err, ErrLimit) && !errors.Is(err, syscall.ENOSPC) && !errors.Is(err, syscall.EDQUOT)) {
 		return err
@@ -119,6 +158,7 @@ func (b *Budget) Fail(err error) error {
 	defer b.mu.Unlock()
 	return errors.Join(err, b.stop())
 }
+
 func (b *Budget) Close() {
 	if b != nil {
 		b.mu.Lock()
@@ -151,6 +191,7 @@ func (b *Budget) room() (int64, int64, int) {
 	now := min(fixed-active, after-remaining)
 	return now, min(fixed, after+min(active-remaining, math.MaxInt64-available)), slots
 }
+
 func (c *Charge) Add(n int64) error {
 	if c == nil {
 		return nil
@@ -164,6 +205,7 @@ func (c *Charge) Add(n int64) error {
 	c.reserved += n
 	return b.check()
 }
+
 func (b *Budget) check() error {
 	if now, _, _ := b.room(); now < 0 || b.stopped {
 		return b.stop()
@@ -171,6 +213,7 @@ func (b *Budget) check() error {
 	b.wake()
 	return nil
 }
+
 func (c *Charge) update(n int64) error {
 	b := c.b
 	b.mu.Lock()
@@ -181,6 +224,7 @@ func (c *Charge) update(n int64) error {
 	c.used = n
 	return b.check()
 }
+
 func (c *Charge) Materialize(info os.FileInfo) error {
 	if c == nil {
 		return nil
@@ -195,6 +239,7 @@ func (c *Charge) Materialize(info os.FileInfo) error {
 	c.used += n
 	return b.check()
 }
+
 func (c *Charge) Observe(paths ...string) error {
 	if c == nil {
 		return nil
@@ -209,6 +254,7 @@ func (c *Charge) Observe(paths ...string) error {
 	}
 	return c.update(total)
 }
+
 func (c *Charge) Release(err error) error {
 	if c == nil {
 		return err
@@ -217,14 +263,19 @@ func (c *Charge) Release(err error) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if err != nil {
+		c.retired = true
 		_ = b.stop()
 		return err
+	}
+	if c.retired {
+		return nil
 	}
 	delete(b.owners, c)
 	c.reserved, c.used = 0, 0
 	b.wake()
 	return nil
 }
+
 func (b *Budget) Acquire(ctx context.Context, size int64) (*Charge, error) {
 	if b == nil {
 		return nil, nil
@@ -286,6 +337,7 @@ func (b *Budget) ReserveCaches(paths ...string) error {
 	b.paths = paths
 	return b.cache.Add(256 << 20)
 }
+
 func (b *Budget) ObserveCaches() error {
 	if b.cache == nil {
 		return nil

@@ -23,6 +23,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/language/golang"
 	"github.com/unstablehumans/gateproof/internal/report"
 	"github.com/unstablehumans/gateproof/internal/source"
+	"github.com/unstablehumans/gateproof/internal/storage"
 	"github.com/unstablehumans/gateproof/internal/workspace"
 )
 
@@ -160,6 +161,11 @@ func TestRaceControls(t *testing.T) {
 			t.Error(err)
 		}
 	}()
+	budget, err := storage.New(root, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager.Bind(budget)
 	args := []string{"test", "-race", "-trimpath", "-json", "-count=1", "./..."}
 	executor := native.Executor{Workspaces: manager, Scratch: root, Translator: a.translator, Timeout: 2 * time.Minute, OutputBytes: 1 << 20, PrepareHome: golang.PrepareHome,
 		Policy: native.Policy{Trusted: true, Warn: func(string) error { return nil }, Commands: []native.Command{{Internal: true, Program: "go", Path: goPath, Arguments: args}}}}
@@ -175,6 +181,9 @@ func TestRaceControls(t *testing.T) {
 			t.Fatal(err)
 		}
 		out := executor.Run(t.Context(), execution.Request{Internal: true, Program: "go", Arguments: args, Workspace: w, Env: map[string]string{"CGO_ENABLED": "1", "CC": cc, "GOCACHE": cache, "GOPROXY": "off", "GOTOOLCHAIN": "local", "GOWORK": "off"}})
+		if err := manager.Release(t.Context(), w); err != nil {
+			t.Fatal(err)
+		}
 		if out.Err != nil || clean != (out.ExitCode == 0) {
 			t.Fatalf("race check clean=%v failed: %v exit %d %s %s", clean, out.Err, out.ExitCode, out.Stderr, out.Stdout)
 		}

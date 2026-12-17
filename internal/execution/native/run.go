@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/unstablehumans/gateproof/internal/storage"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
 	"github.com/unstablehumans/gateproof/internal/execution"
+	"github.com/unstablehumans/gateproof/internal/storage"
 )
 
 // capture shares a single budget across two independently drained pipes.
@@ -124,9 +124,22 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 	scratch, err := os.MkdirTemp(e.Scratch, "command-")
 	if err != nil {
 		out.Err = execution.ErrStart
+		if errors.Is(storage.From(ctx).Fail(err), storage.ErrLimit) {
+			out.Err = storage.ErrLimit
+		}
+		return
+	}
+	identity, err := os.Lstat(scratch)
+	if err != nil || !identity.IsDir() {
+		storage.From(ctx).Close()
+		out.Err = execution.ErrCleanup
 		return
 	}
 	removeScratch = func() error {
+		current, err := os.Lstat(scratch)
+		if err != nil || !os.SameFile(identity, current) {
+			return execution.ErrCleanup
+		}
 		if err := execution.RemoveTree(scratch); err != nil {
 			return execution.ErrCleanup
 		}
@@ -137,11 +150,16 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 		out.Err = err
 		return
 	}
-	if e.PrepareHome != nil && e.PrepareHome(filepath.Join(scratch, "home")) != nil {
-		out.Err = execution.ErrStart
-		return
+	if e.PrepareHome != nil {
+		if err = e.PrepareHome(filepath.Join(scratch, "home")); err != nil {
+			out.Err = execution.ErrStart
+			if errors.Is(storage.From(ctx).Fail(err), storage.ErrLimit) {
+				out.Err = storage.ErrLimit
+			}
+			return
+		}
 	}
-	observe := func() error { return e.Workspaces.ObserveCommand(owner, scratch) }
+	observe := func() error { return e.Workspaces.ObserveCommand(owner, scratch, identity) }
 	if err := observe(); err != nil {
 		out.Err = err
 		return
@@ -154,6 +172,9 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 		defer ticker.Stop()
 		for {
 			select {
+			case <-storage.From(ctx).Done():
+				cancel(storage.ErrLimit)
+				return
 			case <-finished:
 				return
 			case <-ticker.C:

@@ -19,6 +19,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/i18n"
 	"github.com/unstablehumans/gateproof/internal/language"
 	"github.com/unstablehumans/gateproof/internal/language/golang"
+	"github.com/unstablehumans/gateproof/internal/storage"
 	copies "github.com/unstablehumans/gateproof/internal/workspace"
 )
 
@@ -364,7 +365,7 @@ func TestNativeToolsVersionFailuresNameVersions(t *testing.T) {
 	}
 }
 
-func localGoExecutor(t *testing.T, privateRoot string) execution.Executor {
+func localGoExecutor(t *testing.T, privateRoot string, files map[string]string) (*language.Workspace, execution.Executor) {
 	t.Helper()
 	manager, err := copies.New(privateRoot, "")
 	if err != nil {
@@ -388,7 +389,25 @@ func localGoExecutor(t *testing.T, privateRoot string) execution.Executor {
 			t.Errorf("temporary files remain: %v %v", entries, err)
 		}
 	})
-	return &native.Executor{PrepareHome: golang.PrepareHome, Policy: policy, Translator: tr, Scratch: privateRoot, Workspaces: manager, Timeout: 2 * time.Minute, OutputBytes: 1 << 20}
+	budget, err := storage.New(privateRoot, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager.Bind(budget)
+	data := make(map[string][]byte, len(files))
+	for k, v := range files {
+		data[k] = []byte(v)
+	}
+	w, err := manager.Create(t.Context(), data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := manager.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return w, &native.Executor{PrepareHome: golang.PrepareHome, Policy: policy, Translator: tr, Scratch: privateRoot, Workspaces: manager, Timeout: 2 * time.Minute, OutputBytes: 1 << 20}
 }
 
 func TestGoDependencyInputsFailClosed(t *testing.T) {
@@ -419,13 +438,13 @@ func TestGoDependencyInputsFailClosed(t *testing.T) {
 
 func TestNativeToolsUsesVendorTree(t *testing.T) {
 	root := t.TempDir()
-	w := workspace(t, map[string]string{
+	w, nativeExec := localGoExecutor(t, root, map[string]string{
 		"go.mod":                            "module example.org/vendorfixture\n\ngo 1.24\n\nrequire example.org/local v1.0.0\n",
 		"lib.go":                            "package fixture\nimport \"example.org/local\"\nvar _ = local.Value\n",
 		"vendor/modules.txt":                "# example.org/local v1.0.0\n## explicit; go 1.24\nexample.org/local\n",
 		"vendor/example.org/local/local.go": "package local\nfunc Value() int { return 1 }\n",
 	})
-	p := golang.NativeTools{Executor: localGoExecutor(t, root), Proxy: "off"}
+	p := golang.NativeTools{Executor: nativeExec, Proxy: "off"}
 	if issues, err := p.Check(t.Context(), w, language.Target{}); err != nil || len(issues) != 0 {
 		t.Fatalf("vendored Check() = %#v, %v", issues, err)
 	}
@@ -448,11 +467,11 @@ func TestNativeToolsRejectsEscapingLocalReplacementBeforeExecution(t *testing.T)
 
 func TestNativeToolsMissingDependencyFailsOffline(t *testing.T) {
 	root := t.TempDir()
-	w := workspace(t, map[string]string{
+	w, nativeExec := localGoExecutor(t, root, map[string]string{
 		"go.mod": "module example.org/offline\n\ngo 1.24\n\nrequire example.org/unavailable v1.0.0\n",
 		"lib.go": "package offline\nimport _ \"example.org/unavailable\"\n",
 	})
-	p := golang.NativeTools{Executor: localGoExecutor(t, root), Proxy: "off"}
+	p := golang.NativeTools{Executor: nativeExec, Proxy: "off"}
 	_, err := p.Check(t.Context(), w, language.Target{})
 	if err == nil || !strings.Contains(err.Error(), "unclassified diagnostics") && !strings.Contains(err.Error(), "reliable diagnostics") {
 		t.Fatalf("Check() error = %v", err)
@@ -522,6 +541,7 @@ func TestNativeToolsDiagnosticsMapToWorkspaceAndMutation(t *testing.T) {
 		{name: "issued absolute root", addedName: "{issued}/" + added, existingName: "{issued}/" + existing},
 		{name: "foreign generation", addedName: "{restored}/" + added, rejected: true},
 		{name: "lookalike prefix", addedName: "{issued}-sibling/" + added, rejected: true},
+		{name: "relative traversal", addedName: "injected/../injected/added.go", rejected: true},
 		{name: "parent traversal", addedName: "{issued}/" + moduleDir + "/injected/../injected/added.go", rejected: true},
 		{name: "dot component", addedName: "{issued}/./" + added, rejected: true},
 		{name: "empty component", addedName: "{issued}//" + added, rejected: true},

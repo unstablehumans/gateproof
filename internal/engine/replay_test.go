@@ -16,6 +16,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/gates"
 	"github.com/unstablehumans/gateproof/internal/language"
 	"github.com/unstablehumans/gateproof/internal/report"
+	"github.com/unstablehumans/gateproof/internal/storage"
 )
 
 type writingApplicability struct{}
@@ -190,5 +191,27 @@ func TestSilentFixDoesNotScore(t *testing.T) {
 	r := engine.Run(t.Context(), twoGates(), p)
 	if runner.calls != 4 || r.Scenarios[0].Verdict != evaluator.VerdictMissed {
 		t.Fatal(r)
+	}
+}
+
+type exhaustedReplay struct{ *fakeWorkspaceManager }
+
+func (m exhaustedReplay) Allocate(ctx context.Context, snap domain.Snapshot) (*language.Workspace, error) {
+	if len(m.created) == 4 {
+		return nil, storage.ErrLimit
+	}
+	return m.fakeWorkspaceManager.Allocate(ctx, snap)
+}
+
+func TestExhaustionDuringReplayIsFatal(t *testing.T) {
+	p, rec, _, _, m := testPorts(t)
+	p.Workspaces = exhaustedReplay{m}
+	r := engine.Run(t.Context(), twoGates(), p)
+	if !errors.Is(r.Err, storage.ErrLimit) || r.State != domain.StateFailed || len(r.Scenarios) != 1 || r.Scenarios[0].Verdict != evaluator.VerdictError || len(m.released) != 4 {
+		t.Fatalf("incorrect partial results: %+v", r)
+	}
+	events := strings.Join(rec.events, " ")
+	if strings.Count(events, "gate:") != 2 || strings.Count(events, "validate:") != 1 {
+		t.Fatal(events)
 	}
 }

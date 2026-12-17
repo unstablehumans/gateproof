@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	disk "github.com/unstablehumans/gateproof/internal/storage"
 	"io"
 	"os"
 	"os/signal"
@@ -25,6 +24,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/execution/native"
 	"github.com/unstablehumans/gateproof/internal/report"
 	"github.com/unstablehumans/gateproof/internal/source"
+	disk "github.com/unstablehumans/gateproof/internal/storage"
 )
 
 const maxInput = 16 << 20

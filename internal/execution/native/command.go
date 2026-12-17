@@ -2,6 +2,7 @@ package native
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/execution"
+	"github.com/unstablehumans/gateproof/internal/storage"
 )
 
 func workingDirectory(r execution.Request) (string, error) {
@@ -66,6 +68,9 @@ func command(ctx context.Context, r execution.Request, c Command, scratch string
 	for key, name := range map[string]string{"HOME": "home", "TMPDIR": "tmp", "XDG_CACHE_HOME": "cache"} {
 		path := filepath.Join(scratch, name)
 		if err := os.Mkdir(path, 0700); err != nil {
+			if errors.Is(storage.From(ctx).Fail(err), storage.ErrLimit) {
+				return nil, storage.ErrLimit
+			}
 			return nil, execution.ErrStart
 		}
 		env = append(env, key+"="+path)

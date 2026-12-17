@@ -3,12 +3,14 @@ package workspace
 import (
 	"context"
 	"errors"
+	"os"
+	"strings"
+	"sync"
+
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/language"
 	"github.com/unstablehumans/gateproof/internal/storage"
-	"strings"
-	"sync"
 )
 
 type lease struct {
@@ -25,14 +27,22 @@ type additionsKey struct{}
 func WithAdditions(ctx context.Context, added map[string][]byte) context.Context {
 	return context.WithValue(ctx, additionsKey{}, added)
 }
+
 func (m *Manager) Bind(b *storage.Budget) {
 	m.budget = b
 	m.leases = make(map[*language.Workspace]*lease)
 }
+
 func (m *Manager) cost(s domain.Snapshot, added map[string][]byte) int64 {
-	size := int64(4096)
+	size, err := m.budget.Estimate(0)
+	if err != nil {
+		return -1
+	}
 	if v, ok := s.View.(interface{ WorkspaceBytes() int64 }); ok {
 		size = v.WorkspaceBytes()
+		if size <= 0 || size > storage.Maximum {
+			return -1
+		}
 	} else if s.View != nil {
 		return -1
 	}
@@ -51,6 +61,7 @@ func (m *Manager) cost(s domain.Snapshot, added map[string][]byte) int64 {
 	}
 	return size + storage.Growth
 }
+
 func (m *Manager) acquire(ctx context.Context, s domain.Snapshot) (*language.Workspace, error) {
 	m.mu.Lock()
 	if m.closing {
@@ -84,11 +95,13 @@ func (m *Manager) acquire(ctx context.Context, s domain.Snapshot) (*language.Wor
 	}
 	return w, nil
 }
+
 func (m *Manager) lookup(w *language.Workspace) *lease {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.leases[w]
 }
+
 func (m *Manager) Release(ctx context.Context, w *language.Workspace) error {
 	l := m.lookup(w)
 	if l == nil {
@@ -119,12 +132,7 @@ func (m *Manager) Release(ctx context.Context, w *language.Workspace) error {
 func (m *Manager) Transfer(ctx context.Context, w *language.Workspace) (*language.Workspace, func(context.Context) error, error) {
 	l := m.lookup(w)
 	if l == nil {
-		if m.budget != nil {
-			return nil, nil, ErrStorage
-		}
-		// Standalone tools can receive an externally owned, read-only fixture.
-		copy, err := m.Copy(ctx, w)
-		return copy, func(cleanup context.Context) error { return m.Release(cleanup, copy) }, err
+		return nil, nil, ErrStorage
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -147,7 +155,7 @@ func (m *Manager) Transfer(ctx context.Context, w *language.Workspace) (*languag
 		if err := m.releasePhysical(cleanup, g); err != nil {
 			return l.charge.Release(err)
 		}
-		if err := ctx.Err(); err != nil {
+		if err := context.Cause(ctx); err != nil {
 			return err
 		}
 		if err := l.charge.Observe(); err != nil {
@@ -187,7 +195,7 @@ func (m *Manager) Capacity(s domain.Snapshot) int {
 
 // ObserveCommand measures disjoint command roots while the supervisor owns
 // the generation. The caller joins the sampler before starting disposal.
-func (m *Manager) ObserveCommand(w *language.Workspace, scratch string) error {
+func (m *Manager) ObserveCommand(w *language.Workspace, scratch string, identity os.FileInfo) error {
 	if m == nil || m.budget == nil {
 		return nil
 	}
@@ -197,5 +205,8 @@ func (m *Manager) ObserveCommand(w *language.Workspace, scratch string) error {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return errors.Join(l.charge.Observe(l.current.Root(), scratch), m.budget.ObserveCaches())
+	m.mu.Lock()
+	item := m.owned[l.current]
+	m.mu.Unlock()
+	return errors.Join(l.charge.ObserveCommand(item.path, item.identity, scratch, identity), m.budget.ObserveCaches())
 }

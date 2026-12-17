@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	disk "github.com/unstablehumans/gateproof/internal/storage"
 	"net/http"
 	"path"
 	"regexp"
@@ -22,6 +21,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/language"
 	"github.com/unstablehumans/gateproof/internal/report"
 	"github.com/unstablehumans/gateproof/internal/source"
+	disk "github.com/unstablehumans/gateproof/internal/storage"
 	"github.com/unstablehumans/gateproof/internal/workspace"
 )
 
@@ -206,6 +206,14 @@ func (s *Server) review(ctx context.Context, input setup, ref string, inspect, r
 		}
 		ref = input.Revision
 	}
+	budget, err := disk.New(s.o.Root, max(1, s.o.ScenarioConcurrency), s.o.StorageLimit)
+	if err != nil {
+		return nil, unavailable
+	}
+	parentCharge := budget.NewCharge()
+	if parentCharge.Entry(0) != nil {
+		return nil, unavailable
+	}
 	storage, err := newLaunchStorage(s.o.Root)
 	if err != nil {
 		if errors.Is(err, execution.ErrCleanup) {
@@ -221,8 +229,7 @@ func (s *Server) review(ctx context.Context, input setup, ref string, inspect, r
 			result, fail = nil, cleanupFailure()
 		}
 	}()
-	budget, err := disk.New(storage.dir, max(1, s.o.ScenarioConcurrency), s.o.StorageLimit)
-	if err != nil || budget.NewCharge().Entry(0) != nil {
+	if parentCharge.Materialize(storage.identity) != nil {
 		return nil, unavailable
 	}
 	if job != nil {

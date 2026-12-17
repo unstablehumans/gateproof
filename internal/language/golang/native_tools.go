@@ -383,7 +383,7 @@ func diagnosticPath(issuedRoot, moduleDir, name string) (string, error) {
 		return full, nil
 	}
 	name = strings.TrimPrefix(name, "./")
-	if path.IsAbs(name) || filepath.VolumeName(name) != "" {
+	if !domain.ValidPath(name) || name == "." || filepath.VolumeName(name) != "" {
 		return "", language.ErrEscapesWorkspace
 	}
 	full := path.Join(moduleDir, name)

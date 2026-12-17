@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	disk "github.com/unstablehumans/gateproof/internal/storage"
 	"io"
 	"os"
 	"os/exec"
@@ -26,6 +25,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/execution/lease"
 	"github.com/unstablehumans/gateproof/internal/execution/native"
 	"github.com/unstablehumans/gateproof/internal/source"
+	disk "github.com/unstablehumans/gateproof/internal/storage"
 )
 
 func TestMain(m *testing.M) {

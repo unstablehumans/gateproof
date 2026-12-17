@@ -72,6 +72,8 @@ func New(parent, source string) (*Manager, error) {
 func NewAssessment(parent, source string) (*Manager, string, error) {
 	return NewBoundAssessment(parent, source, nil)
 }
+
+// NewBoundAssessment reserves parent metadata before creating the private run directory.
 func NewBoundAssessment(parent, source string, b *storage.Budget) (*Manager, string, error) {
 	m, err := New(parent, source)
 	if err != nil {
@@ -90,7 +92,7 @@ func NewBoundAssessment(parent, source string, b *storage.Budget) (*Manager, str
 	}
 	info, err := os.Lstat(root)
 	if err != nil {
-		return nil, "", errors.Join(err, execution.StartCleanup(func() error { return os.Remove(root) }).Wait(context.Background()))
+		return nil, "", errors.Join(err, charge.Release(execution.StartCleanup(func() error { return os.Remove(root) }).Wait(context.Background())))
 	}
 	m.parent, m.parentIdentity, m.privateParent = root, info, info
 	m.parentCharge = charge
@@ -111,17 +113,6 @@ func (m *Manager) Allocate(ctx context.Context, snapshot domain.Snapshot) (*lang
 		return m.acquire(ctx, snapshot)
 	}
 	return m.allocate(ctx, snapshot.WalkIndependent)
-}
-
-// Copy creates a disposable workspace from the caller's current inputs.
-func (m *Manager) Copy(ctx context.Context, current *language.Workspace) (*language.Workspace, error) {
-	return m.allocate(ctx, func(ctx context.Context, visit func(string, int64, io.Reader) error) error {
-		return walkInputs(ctx, current, func(dir *os.Root, base, name string, info os.FileInfo) error {
-			return withInput(dir, base, info, func(r io.Reader) error {
-				return visit(name, info.Size(), r)
-			})
-		})
-	})
 }
 
 // Create creates an independent workspace from an in-memory fixture.
@@ -284,7 +275,9 @@ func (m *Manager) closeContext(ctx context.Context) error {
 		m.budget.Close()
 	}
 	m.mu.Unlock()
-	m.creating.Wait()
+	if err := execution.StartCleanup(func() error { m.creating.Wait(); return nil }).Wait(ctx); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	owned := make([]*language.Workspace, 0, len(m.owned))
 	for w := range m.leases {

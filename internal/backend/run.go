@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/unstablehumans/gateproof/internal/storage"
 	"log/slog"
 	"slices"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/report"
+	"github.com/unstablehumans/gateproof/internal/storage"
 )
 
 type Result = report.Report

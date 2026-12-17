@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/unstablehumans/gateproof/internal/execution"
+	"github.com/unstablehumans/gateproof/internal/storage"
 	"github.com/unstablehumans/gateproof/internal/workspace"
 )
 
@@ -23,6 +24,21 @@ func TestCaptureHelper(t *testing.T) {
 		return
 	}
 	switch os.Args[3] {
+	case "grow":
+		f, err := os.Create("generated")
+		if err != nil {
+			os.Exit(90)
+		}
+		chunk := []byte(strings.Repeat("x", 1<<20))
+		for range 68 {
+			if _, err = f.Write(chunk); err != nil {
+				os.Exit(91)
+			}
+		}
+		if f.Close() != nil {
+			os.Exit(92)
+		}
+		time.Sleep(30 * time.Second)
 	case "repair":
 		marker, err := os.ReadFile("extra/added")
 		if err != nil || string(marker) != "mutation" {
@@ -259,12 +275,16 @@ func TestInternalCommandDiscardsManifestRepairs(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Workspaces = manager
-	if err := r.Workspace.WriteFile("go.mod", []byte("original"), 0600); err != nil {
+	budget, err := storage.New(parent, 1, 0)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Workspace.WriteFile("extra/added", []byte("mutation"), 0600); err != nil {
+	manager.Bind(budget)
+	r.Workspace, err = manager.Create(t.Context(), map[string][]byte{"go.mod": []byte("original"), "extra/added": []byte("mutation")})
+	if err != nil {
 		t.Fatal(err)
 	}
+	issued := r.Workspace.Root()
 	cache := t.TempDir()
 	r.Env = map[string]string{"GOCACHE": cache}
 	out := e.Run(t.Context(), r)
@@ -281,6 +301,12 @@ func TestInternalCommandDiscardsManifestRepairs(t *testing.T) {
 	}
 	if got, err := os.ReadFile(filepath.Join(cache, "marker")); err != nil || string(got) != "cache write" { //nolint:gosec // cache is a fresh test-owned directory
 		t.Fatalf("authorized cache output: %q, %v", got, err)
+	}
+	if issued == r.Workspace.Root() {
+		t.Fatal("command generation was reused")
+	}
+	if err = manager.Close(); err != nil {
+		t.Fatal(err)
 	}
 	if entries, err := os.ReadDir(parent); err != nil || len(entries) != 0 {
 		t.Fatalf("internal copy remains: %v %v", entries, err)
@@ -299,6 +325,15 @@ func TestInternalCommandDoesNotStartAfterUnsafeCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Workspaces = manager
+	budget, err := storage.New(parent, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager.Bind(budget)
+	r.Workspace, err = manager.Create(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Symlink("missing", filepath.Join(r.Workspace.Root(), "unsafe")); err != nil {
 		t.Fatal(err)
 	}
@@ -311,7 +346,41 @@ func TestInternalCommandDoesNotStartAfterUnsafeCopy(t *testing.T) {
 	if !errors.Is(out.Err, execution.ErrStart) || started {
 		t.Fatalf("unsafe copy reached startup: %v, %t", out, started)
 	}
+	if err = manager.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if entries, err := os.ReadDir(parent); err != nil || len(entries) != 0 {
 		t.Fatalf("internal copy remains: %v %v", entries, err)
+	}
+}
+
+func TestCommandOverrunStopsBeforeDisposal(t *testing.T) {
+	e, r := captureFixture(t, "grow")
+	b, err := storage.New(e.Scratch, 1, storage.Margin+storage.Growth+(1<<20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := storage.WithBudget(t.Context(), b)
+	m, root, err := workspace.NewBoundAssessment(e.Scratch, "", b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Workspaces, e.Scratch = m, root
+	r.Workspace, err = m.Create(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := e.Run(ctx, r)
+	if !errors.Is(got.Err, storage.ErrLimit) || errors.Is(got.Err, execution.ErrTimeout) {
+		t.Fatalf("expected early storage stop, got %v", got.Err)
+	}
+	if err = m.Release(ctx, r.Workspace); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = m.Create(ctx, nil); !errors.Is(err, storage.ErrLimit) {
+		t.Fatal(err)
+	}
+	if err = m.Close(); err != nil {
+		t.Fatal(err)
 	}
 }

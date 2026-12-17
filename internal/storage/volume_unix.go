@@ -18,7 +18,7 @@ func volume(path string) (int64, int64, int64) {
 }
 func allocated(info os.FileInfo, dev int64) int64 {
 	st, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || int64(st.Dev) != dev || st.Blocks < 0 || st.Blocks > math.MaxInt64/512 {
+	if !ok || st.Dev != syscallDevice(dev) || st.Blocks < 0 || st.Blocks > math.MaxInt64/512 {
 		return -1
 	}
 	return st.Blocks * 512

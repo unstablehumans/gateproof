@@ -126,3 +126,38 @@ func TestCeilingGrowthAndShrinkage(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestVolumePolicy(t *testing.T) {
+	for _, tc := range []struct{ free, limit, want int64 }{
+		{100 << 30, 0, 4 << 30}, {2 << 30, 0, 2 << 30}, {2 << 30, 1 << 30, 1 << 30}, {-1, 0, 0}, {100 << 30, -1, 0}, {Margin, 0, 0},
+	} {
+		free := tc.free
+		b, err := newBudget("root", 2, tc.limit, func(path string) (int64, int64, int64) {
+			if path == "other" {
+				return free, 4096, 2
+			}
+			return free, 4096, 1
+		})
+		if tc.want == 0 {
+			if !errors.Is(err, ErrLimit) {
+				t.Fatal(tc, err)
+			}
+			continue
+		}
+		if err != nil || b.Ceiling() != tc.want {
+			t.Fatal(tc, err)
+		}
+		for _, item := range []struct{ n, want int64 }{{0, 4096}, {1, 8192}, {4096, 8192}, {4097, 12288}} {
+			if n, e := b.Estimate(item.n); e != nil || n != item.want {
+				t.Fatal(n, e)
+			}
+		}
+		free = 100 << 30
+		if b.Capacity(tc.want-Margin) != 1 {
+			t.Fatal("growth raised initial ceiling")
+		}
+		if err = b.Check("other"); !errors.Is(err, ErrLimit) {
+			t.Fatal(err)
+		}
+	}
+}

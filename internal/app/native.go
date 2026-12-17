@@ -2,8 +2,6 @@ package app
 
 import (
 	"context"
-
-	"github.com/unstablehumans/gateproof/internal/storage"
 	"path/filepath"
 	"slices"
 	"time"
@@ -14,6 +12,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/gates"
 	"github.com/unstablehumans/gateproof/internal/language"
 	"github.com/unstablehumans/gateproof/internal/language/golang"
+	"github.com/unstablehumans/gateproof/internal/storage"
 	"github.com/unstablehumans/gateproof/internal/workspace"
 )
 

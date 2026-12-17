@@ -3,7 +3,6 @@ package backend
 import (
 	"context"
 	"errors"
-	"github.com/unstablehumans/gateproof/internal/storage"
 	"log/slog"
 	"os"
 
@@ -11,6 +10,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/execution/lease"
 	"github.com/unstablehumans/gateproof/internal/source"
+	"github.com/unstablehumans/gateproof/internal/storage"
 )
 
 // launchStorage acquires the parent before opening the source. It is
