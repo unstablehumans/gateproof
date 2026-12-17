@@ -7,14 +7,20 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"time"
 
 	"github.com/unstablehumans/gateproof/internal/execution"
 )
 
-// Child runs a trusted mode of this executable. File 3 is an ownership
-// lease, file 4 signals parent loss. Neither goes to the actual tool.
-func Child(ctx context.Context, mode string, lease *os.File, in io.Reader, out io.Writer, tool *exec.Cmd, extra *os.File) error {
+// RunChild starts the assessment runner with the leased parent's path.
+func RunChild(ctx context.Context, lease *os.File, parent string, in io.Reader, out io.Writer) error {
+	return runChild(ctx, lease, in, out, nil, nil, "runner", parent, strconv.Itoa(os.Getpid()))
+}
+
+// runChild passes the ownership lease as file 3 and the parent control
+// pipe as file 4. Neither reaches the actual tool.
+func runChild(ctx context.Context, lease *os.File, in io.Reader, out io.Writer, tool *exec.Cmd, extra *os.File, args ...string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return execution.ErrStart
@@ -24,10 +30,7 @@ func Child(ctx context.Context, mode string, lease *os.File, in io.Reader, out i
 		return execution.ErrStart
 	}
 	defer func() { _ = control.Close(); _ = stop.Close() }()
-	if mode != "runner" && mode != "guard" {
-		return execution.ErrDenied
-	}
-	cmd := exec.CommandContext(ctx, exe, mode) //nolint:gosec // G204: only this executable with a fixed internal mode
+	cmd := exec.CommandContext(ctx, exe, args...) //nolint:gosec // G204: only this executable with a fixed internal mode
 	if err := configureGroup(cmd); err != nil {
 		return err
 	}
@@ -103,7 +106,7 @@ func guarded(ctx context.Context, lease *os.File, cmd *exec.Cmd, stdout, stderr 
 	}
 	defer func() { _ = r.Close() }()
 	cmd.Stderr = stderr
-	err = Child(ctx, "guard", lease, nil, stdout, cmd, w)
+	err = runChild(ctx, lease, nil, stdout, cmd, w, "guard")
 	_ = w.Close()
 	var o outcome
 	if err != nil || json.NewDecoder(r).Decode(&o) != nil || o.Cleanup {

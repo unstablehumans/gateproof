@@ -25,6 +25,7 @@ Implementation roadmap: `docs/product/implementation-roadmap.md`.
 | `internal/engine` | Assessment lifecycle: the state machine with an explicit transition table, the orchestration skeleton over ports, bounded parallel scenario scheduling and typed progress events. Performs no process execution and no filesystem access beyond workspace helpers. |
 | `internal/evaluator` | Evidence-based judgment as pure logic: evidence matching with baseline subtraction, verdict determination, metrics. |
 | `internal/execution` | Language-neutral command requests, outcomes and failure categories. |
+| `internal/execution/lease` | Directory leases that retain private launch storage through child exit. |
 | `internal/execution/native` | Trusted host execution and process supervision. |
 | `internal/gates` | Gate model with declared success and blocking criteria, the adapter contract, result and findings models, normalization. |
 | `internal/i18n` | Translator over embedded `en`/`ru` bundles with stable dotted keys; English default and fallback. |
@@ -219,10 +220,16 @@ provide no race evidence.
 
 ## Project capture
 
-`internal/source` reads the current or specified directory through a rooted
-filesystem. The trusted caller supplies a positive path selector for source
-and support files. The root `.gateproof.yaml` is eligible automatically.
-Selected regular files include modified and untracked working bytes.
+`internal/source` opens a session over a rooted local directory or a
+pinned Git revision. The session can read the root `.gateproof.yaml`
+before capture. The trusted caller supplies a positive path selector for
+source and support files. The root configuration remains eligible
+automatically. If an early configuration read conflicts with the captured
+file or its absence, capture fails. Local capture streams the selected
+regular files into private disk storage outside the checkout and includes
+modified and untracked working bytes. The local revision binds the selected
+paths and their contents. The sealed capture exposes checked read-only
+streams and survives edits or removal of the checkout after capture.
 For example, selecting Go sources in a tree with `main.go`, `pkg/new.go`,
 `.gateproof.yaml`, `.env.local` and `.git/config` yields the first three.
 
@@ -326,10 +333,14 @@ The trusted caller can restrict exact hostnames. Each connection checks
 all addresses before dialing a validated public IP with hostname TLS
 verification. URL credentials, redirects, local transports, ambient proxies
 and credential helpers are excluded. The provider requests a shallow pack
-where supported, verifies the pack checksum and resolves the captured tree
-in memory. Transfer and expansion budgets apply independently. No checkout,
-hook, external filter or submodule fetch occurs. Private access is outside
-this provider.
+where supported. It checks cumulative transfer bytes across advertisements
+and the upload response while streaming, verifies the pack checksum and
+object IDs, and resolves Git delta chains on disk. Expansion counts
+inflated entries, reconstructed bodies and selected file occurrences.
+It streams the selected tree into the sealed capture and removes Git
+scratch storage before handing it off. No checkout, hook, external filter
+or submodule fetch occurs. The CLI uses public repositories. The trusted
+Web service can supply read-only credentials for repositories it approves.
 
 ## Go projects
 
@@ -348,10 +359,11 @@ resolution runs during discovery.
 A non-nil `engine.Assessment.Project` selects configuration-driven
 preparation. `internal/app` supplies the registries through the same engine
 ports as detection. Explicit configuration is validated before capture.
-Caller ceilings and explicit timeouts apply during acquisition.
-Default configuration comes from the resulting snapshot. Its assessment
-timeout counts the time already spent acquiring that snapshot. The engine
-retains the revision, effective settings and detected target facts.
+Caller ceilings and explicit timeouts apply during acquisition. Without
+explicit configuration, a checked early read supplies the default settings.
+Its timeout counts from acquisition start. Capture retains the same
+configuration bytes or fails. The engine retains the revision, effective
+settings and detected target facts.
 The report projects only public settings. Raw arguments, patterns, command
 streams and free-form tool diagnostics stay out of the public model.
 
@@ -415,22 +427,23 @@ cancellation, expiry, authorization failure and cleanup.
 
 ## Workspace Copy Lifecycle
 
-The engine passes captured file bytes to `internal/workspace.Manager`. A
-manager is scoped to one assessment and allocates each workspace beneath a
-private parent outside the local source tree. For a remote source, the source
-path is empty. Each allocation is a distinct directory with owner-only
-permissions. Files are created exclusively and contain copied bytes, so writes
-made by preparation, mutation or a gate cannot flow back to the source or a
-sibling run. Portable relative paths are validated before creation, and
-symlinks and non-regular entries are rejected while reading snapshots.
+The engine borrows the sealed capture and passes it to
+`internal/workspace.Manager`. Each allocation is a distinct private directory
+beneath an assessment parent outside the local source tree. The manager
+chooses and checks the destination, creates files exclusively and copies
+the bytes with a 64 KiB buffer. Verification compares capture and workspace
+streams through EOF and checks the complete file set, including disjoint
+scenario additions. Relative paths, root identity, links and non-regular
+entries are checked before use.
 
 The manager owns only handles it issued. `Release` removes one allocation and
 is idempotent. `Close` retries cleanup for every allocation still owned after
 an earlier release failure. Callers must invoke `Close` during assessment
 finalization. The engine verifies the preparation tree against the capture and
 releases it before baseline gates. Each baseline gate gets the original
-capture. Internal native commands run on disposable copies. Their writes
-to manifests or checksums stay private while authorized caches persist.
+capture. Internal native commands stream the current workspace, including
+applied additions, into a disposable copy. Their writes to manifests or
+checksums stay private while authorized caches persist.
 
 After baseline success, each applicable scenario freezes ordered additions
 bound to the capture, target and versioned scenario. The worker applies
@@ -574,14 +587,21 @@ its approved `.git` URL. Acquisition always uses the operator entry.
 The submitted URL remains part of the review binding.
 Basic access, if provisioned, must already be read-only
 and scoped at the Git service. Only the server performs Git reads. The
-runner receives the pinned snapshot over a private pipe, never the
-operator document or session. The gate allowlist does not isolate native
+runner receives lease information, revision and manifest digest over a
+private pipe. It opens the fixed snapshot child of the leased directory,
+checks identity and verifies the manifest and file streams. The pipe
+carries control data only. The gate allowlist does not isolate native
 code. Use only reviewed repositories, revisions, tools and dependencies.
 
 The execution-free review checks target names, scope and commands with
-the engine. Validation and launch each fetch one pinned snapshot. Review
-IDs bind the owner, inputs and effective setup. Admission and replay share
-one lock. Time in acquisition and the queue consumes the run budget.
+the engine. Inspection and validation close their captures after reading
+the setup facts. Review IDs bind the owner, inputs and effective setup.
+Launch fetches the pinned revision again and transfers ownership of its
+capture to one admitted job. The backend attempts cleanup on rejection,
+cancellation and runner failure. It records any cleanup failure before
+returning the admission decision or publishing terminal status.
+Admission and replay share one lock. Time in acquisition and the queue
+consumes the run budget.
 Up to four captures may run concurrently. Defaults are one runner, two
 pending jobs, 64 sessions, 32 unused reviews and 16 jobs per session.
 The policy also sets `scenario_workers`, the per-assessment scenario

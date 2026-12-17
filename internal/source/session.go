@@ -27,7 +27,23 @@ func (s *session) ReadConfig(ctx context.Context) ([]byte, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}
-	data, ok, err := s.read(s.ctx)
+	var readCtx context.Context
+	var cancel context.CancelFunc
+	if deadline, ok := ctx.Deadline(); ok {
+		readCtx, cancel = context.WithDeadline(s.ctx, deadline)
+	} else {
+		readCtx, cancel = context.WithCancel(s.ctx)
+	}
+	defer cancel()
+	stop := context.AfterFunc(ctx, cancel)
+	defer stop()
+	data, ok, err := s.read(readCtx)
+	if canceled := errors.Join(ctx.Err(), readCtx.Err()); canceled != nil {
+		if errors.Is(err, ErrCleanup) {
+			canceled = errors.Join(canceled, ErrCleanup)
+		}
+		return nil, false, canceled
+	}
 	if err != nil {
 		return nil, false, s.failure(err)
 	}
@@ -35,8 +51,9 @@ func (s *session) ReadConfig(ctx context.Context) ([]byte, bool, error) {
 		return nil, false, ErrUnsafe
 	}
 	s.checked, s.present, s.config = true, ok, bytes.Clone(data)
-	return data, ok, s.ctx.Err()
+	return data, ok, nil
 }
+
 func (s *session) Capture(ctx context.Context) (domain.Snapshot, error) {
 	if s.used || s.closed {
 		return domain.Snapshot{}, ErrUnsafe
@@ -60,12 +77,13 @@ func (s *session) Capture(ctx context.Context) (domain.Snapshot, error) {
 		return domain.Snapshot{}, errors.Join(s.failure(err), ctx.Err())
 	}
 	snap, err := s.stage.Seal(s.ctx, revision)
-	if err != nil {
+	if err = errors.Join(err, ctx.Err(), s.ctx.Err()); err != nil {
 		return domain.Snapshot{}, err
 	}
 	s.stage = nil
 	return snap, nil
 }
+
 func (s *session) Close() error {
 	if !s.closed {
 		s.closed = true
@@ -77,6 +95,7 @@ func (s *session) Close() error {
 	}
 	return s.closeErr
 }
+
 func captureOnce(ctx context.Context, s domain.Session, err error) (domain.Snapshot, error) {
 	if err != nil {
 		return domain.Snapshot{}, err
@@ -87,6 +106,7 @@ func captureOnce(ctx context.Context, s domain.Session, err error) (domain.Snaps
 	}
 	return snap, nil
 }
+
 func (c *capture) createScratch() (*os.File, error) {
 	return c.stage.root.OpenFile("objects", os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
 }

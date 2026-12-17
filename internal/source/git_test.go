@@ -226,11 +226,7 @@ func TestGitCapturesSecretShapedContent(t *testing.T) {
 	})
 
 	snap, err := g.Capture(t.Context())
-	t.Cleanup(func() {
-		if e := snap.Close(); e != nil {
-			t.Error(e)
-		}
-	})
+	CloseFixture(t, snap)
 	if err != nil {
 		t.Fatalf("capture failed on secret-shaped content: %v", err)
 	}
@@ -248,11 +244,7 @@ func TestRemote(t *testing.T) {
 				g.Ref = id
 			}
 			snap, err := g.Capture(t.Context())
-			t.Cleanup(func() {
-				if e := snap.Close(); e != nil {
-					t.Error(e)
-				}
-			})
+			CloseFixture(t, snap)
 			if !refs.closed {
 				t.Fatal("refs left open")
 			}
@@ -361,11 +353,7 @@ func TestMovedRefAndExcludedGitEntries(t *testing.T) {
 				return tr.RoundTrip(req)
 			})
 			got, err := g.Capture(t.Context())
-			t.Cleanup(func() {
-				if e := got.Close(); e != nil {
-					t.Error(e)
-				}
-			})
+			CloseFixture(t, got)
 			if err != nil || len(wants) != 1 || !strings.Contains(wants[0], "want "+id) || got.Revision != id {
 				t.Fatal(err, wants)
 			}
@@ -384,11 +372,7 @@ func TestRemoteCredentialLikeNames(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			g, _, _, _ := remoteFixture(t, name)
 			snap, err := g.Capture(t.Context())
-			t.Cleanup(func() {
-				if e := snap.Close(); e != nil {
-					t.Error(e)
-				}
-			})
+			CloseFixture(t, snap)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -424,6 +408,7 @@ func TestAuthorizedGit(t *testing.T) {
 				t.Fatal("unapproved request")
 			}
 			snap, err := g.CaptureAuthorized(t.Context(), access)
+			CloseFixture(t, snap)
 			if err != nil || snap.Revision != id || calls != 2 || strings.Contains(string(FixtureFiles(t, snap)["go.mod"]), "synthetic-only") {
 				t.Fatal(err, calls)
 			}
@@ -440,11 +425,7 @@ func TestCumulativeTransfer(t *testing.T) {
 		b.Reader = bytes.NewReader(pack)
 		g.Policy.MaxTransfer = int64(len(adv)+len(pack)) + extra
 		snap, err := g.Capture(t.Context())
-		t.Cleanup(func() {
-			if e := snap.Close(); e != nil {
-				t.Error(e)
-			}
-		})
+		CloseFixture(t, snap)
 		if (extra == 0 && err != nil) || (extra < 0 && !errors.Is(err, ErrLimit)) {
 			t.Fatal(extra, err)
 		}

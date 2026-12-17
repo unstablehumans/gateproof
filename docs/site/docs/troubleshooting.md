@@ -66,6 +66,23 @@ command and records `ERROR` for the gate. Other gates may still detect
 the defect. Check access to temporary storage and retry. Confirm that
 every gate for the scenario finished without an execution error.
 
+## Temporary storage is unavailable or cleanup failed {#storage}
+
+- **CLI** — Check free space and write access in the system temporary
+  directory. On Linux and macOS, set `TMPDIR` to an existing private
+  writable directory outside the project if you need a different volume.
+  For a local scan, keep the checkout available until capture finishes.
+- **Web** — Ask the server operator to check write access and disk space
+  for both Git acquisition and working copies. Choose **Check status**
+  for an existing run. After an unsuccessful launch, inspect the project
+  again, validate the configuration and confirm the reviewed SHA before
+  retrying.
+
+If cleanup failed, wait until the run and its commands have stopped.
+Ask the operator or the owner of the temporary directory to check it for
+leftover assessment data before retrying. Keep any available report for
+diagnosis and verify that the next assessment reaches a terminal status.
+
 ## The report is missing or will not open {#results}
 
 **Access ended** in Web? A saved copy still works. Without one, an

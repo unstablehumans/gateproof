@@ -117,7 +117,9 @@ func (g Git) Capture(ctx context.Context) (domain.Snapshot, error) {
 	s, err := g.Open(ctx)
 	return captureOnce(ctx, s, err)
 }
+
 func (g Git) Open(ctx context.Context) (domain.Session, error) { return g.open(ctx, Repository{}) }
+
 func (g Git) open(ctx context.Context, access Repository) (domain.Session, error) {
 	base, err := g.endpoint()
 	if err != nil {
@@ -149,6 +151,7 @@ func (g Git) open(ctx context.Context, access Repository) (domain.Session, error
 		return pack.revision.String(), release()
 	}}, nil
 }
+
 func (g Git) fetch(c *capture, base string, access Repository, scratch *os.File) (*decodedPack, error) {
 	transport := g.transport
 	if transport == nil {
@@ -330,6 +333,7 @@ func (g Git) CaptureAuthorized(ctx context.Context, access Repository) (domain.S
 	s, err := g.OpenAuthorized(ctx, access)
 	return captureOnce(ctx, s, err)
 }
+
 func (g Git) OpenAuthorized(ctx context.Context, access Repository) (domain.Session, error) {
 	if g.URL != access.URL || (access.User == "") != (access.Password == "") || strings.Contains(access.User, ":") {
 		return nil, ErrUnsafe

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/unstablehumans/gateproof/internal/domain"
+	"github.com/unstablehumans/gateproof/internal/execution/lease"
 )
 
 func TestSpentDeadline(t *testing.T) {
@@ -220,4 +221,35 @@ func TestCleanupFailureBeforeTerminalReport(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCleanupWaitsForInheritedLease(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		storage, err := newLaunchStorage(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		lease, err := lease.Own(storage.dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- storage.close() }()
+		synctest.Wait()
+		select {
+		case err := <-done:
+			_ = lease.Close()
+			t.Fatalf("cleanup returned with a live lease: %v", err)
+		default:
+		}
+		if err := lease.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(storage.dir); !os.IsNotExist(err) {
+			t.Fatalf("parent survived lease drain: %v", err)
+		}
+	})
 }

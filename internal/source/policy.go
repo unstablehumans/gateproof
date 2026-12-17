@@ -83,12 +83,16 @@ func (c *capture) entry(name string, dir bool) (bool, error) {
 
 func (c *capture) failure(err error) error {
 	if cause := c.ctx.Err(); cause != nil {
+		if errors.Is(err, ErrCleanup) {
+			return errors.Join(cause, ErrCleanup)
+		}
 		return cause
 	}
 	if c.MaxTransfer < 0 {
 		return ErrLimit
 	}
-	if errors.Is(err, ErrRef) || errors.Is(err, ErrCleanup) || errors.Is(err, ErrLimit) || errors.Is(err, ErrUnsafe) {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
+		errors.Is(err, ErrRef) || errors.Is(err, ErrCleanup) || errors.Is(err, ErrLimit) || errors.Is(err, ErrUnsafe) {
 		return err
 	}
 	return ErrRead

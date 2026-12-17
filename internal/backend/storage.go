@@ -8,6 +8,8 @@ import (
 
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/execution"
+	"github.com/unstablehumans/gateproof/internal/execution/lease"
+	"github.com/unstablehumans/gateproof/internal/source"
 )
 
 // launchStorage acquires the parent before opening the source. It is
@@ -52,6 +54,20 @@ func (l *launchStorage) close() error {
 	ctx, cancel := execution.CleanupContext(context.Background())
 	defer cancel()
 	return execution.StartCleanup(func() error {
+		leaseCtx, stop := context.WithTimeout(context.Background(), 2*execution.CleanupWindow)
+		defer stop()
+		lease, err := lease.Wait(leaseCtx, l.dir)
+		if errors.Is(err, os.ErrNotExist) {
+			return l.snapshot.Close()
+		}
+		if err != nil {
+			return errors.Join(err, source.AbandonOwner(l.snapshot))
+		}
+		defer func() { _ = lease.Close() }()
+		info, err := lease.Stat()
+		if err != nil || !os.SameFile(info, l.identity) {
+			return errors.Join(execution.ErrCleanup, source.AbandonOwner(l.snapshot))
+		}
 		return errors.Join(l.snapshot.Close(), removeParent(l.dir, l.identity))
 	}).Wait(ctx)
 }

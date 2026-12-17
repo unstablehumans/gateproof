@@ -25,6 +25,7 @@ func (l Local) Capture(ctx context.Context) (domain.Snapshot, error) {
 	s, err := l.Open(ctx)
 	return captureOnce(ctx, s, err)
 }
+
 func (l Local) Open(ctx context.Context) (domain.Session, error) {
 	original, err := filepath.Abs(l.LocalRoot())
 	if err != nil {
@@ -96,11 +97,11 @@ func (c *capture) walk(root *os.Root, dir string) (result error) {
 	if err := c.ctx.Err(); err != nil {
 		return err
 	}
-	before, err := root.Lstat(dir)
+	before, err := root.Lstat(".")
 	if err != nil || !before.IsDir() {
 		return ErrUnsafe
 	}
-	d, err := root.OpenFile(dir, os.O_RDONLY|nonblock, 0)
+	d, err := root.OpenFile(".", os.O_RDONLY|nonblock, 0)
 	if err != nil {
 		return err
 	}
@@ -126,13 +127,13 @@ func (c *capture) walk(root *os.Root, dir string) (result error) {
 			if !include || de.Type()&os.ModeSymlink != 0 {
 				continue
 			}
-			info, err := root.Lstat(name)
+			info, err := root.Lstat(de.Name())
 			if err != nil {
 				return err
 			}
 			switch {
 			case info.IsDir() && de.IsDir():
-				if err = c.walk(root, name); err != nil {
+				if err = c.walkChild(root, name, info); err != nil {
 					return err
 				}
 			case info.Mode().IsRegular():
@@ -144,11 +145,31 @@ func (c *capture) walk(root *os.Root, dir string) (result error) {
 	}
 }
 
+// Pin each directory separately. A concurrent rename must never redirect
+// a selected descendant into a pruned sibling such as .git.
+func (c *capture) walkChild(parent *os.Root, name string, before os.FileInfo) error {
+	base := path.Base(name)
+	child, err := parent.OpenRoot(base)
+	if err != nil {
+		return ErrUnsafe
+	}
+	opened, err := child.Stat(".")
+	if err != nil || !os.SameFile(opened, before) {
+		return errors.Join(ErrUnsafe, cleanup(child.Close()))
+	}
+	err = c.walk(child, name)
+	current, e := parent.Lstat(base)
+	if e != nil || !os.SameFile(current, before) {
+		err = errors.Join(err, ErrUnsafe)
+	}
+	return errors.Join(err, cleanup(child.Close()))
+}
+
 func (c *capture) readLocal(root *os.Root, name string, before os.FileInfo) (result error) {
 	if before.Size() > c.MaxBytes {
 		return ErrLimit
 	}
-	f, err := root.OpenFile(name, os.O_RDONLY|nonblock, 0)
+	f, err := root.OpenFile(path.Base(name), os.O_RDONLY|nonblock, 0)
 	if err != nil {
 		return err
 	}
@@ -160,8 +181,18 @@ func (c *capture) readLocal(root *os.Root, name string, before os.FileInfo) (res
 	if !singleLink(f, info) {
 		return nil
 	}
+	if info.Size() != before.Size() {
+		return ErrUnsafe
+	}
 	c.MaxBytes -= info.Size()
-	return c.stage.Add(c.ctx, name, f, info.Size())
+	if err = c.stage.Add(c.ctx, name, f, info.Size()); err != nil {
+		return err
+	}
+	current, err := root.Lstat(path.Base(name))
+	if err != nil || !os.SameFile(current, info) || current.Size() != info.Size() || !singleLink(f, current) {
+		return ErrUnsafe
+	}
+	return nil
 }
 
 // LocalRoot identifies the original project for working-copy overlap checks.

@@ -8,6 +8,8 @@ import (
 	"slices"
 )
 
+// Session resolves one source. Close releases acquisition resources even when
+// Capture fails. The caller owns a successful snapshot independently.
 type Session interface {
 	ReadConfig(context.Context) ([]byte, bool, error)
 	Capture(context.Context) (Snapshot, error)
@@ -42,6 +44,7 @@ func (s Snapshot) Walk(ctx context.Context, visit func(string, int64, io.Reader)
 	}
 	return ctx.Err()
 }
+
 func (s Snapshot) ReadConfig(ctx context.Context) ([]byte, bool, error) {
 	if s.View != nil {
 		return s.View.ReadConfig(ctx)
@@ -49,6 +52,7 @@ func (s Snapshot) ReadConfig(ctx context.Context) ([]byte, bool, error) {
 	b, ok := s.Files[".gateproof.yaml"]
 	return bytes.Clone(b), ok, ctx.Err()
 }
+
 func (s Snapshot) Close() error {
 	if s.View != nil {
 		return s.View.Close()
@@ -60,4 +64,5 @@ func (s Snapshot) Close() error {
 type Prepared struct{ Snapshot }
 
 func (p Prepared) Capture(ctx context.Context) (Snapshot, error) { return p.Snapshot, ctx.Err() }
-func (Prepared) Close() error                                    { return nil }
+
+func (Prepared) Close() error { return nil }

@@ -50,11 +50,7 @@ func TestLocalCapture(t *testing.T) {
 	selectFile := func(s string) bool { return s != "ignored.dat" }
 	l := source.Local{Dir: dir, Policy: source.Policy{Include: selectFile}}
 	a, err := l.Capture(t.Context())
-	t.Cleanup(func() {
-		if e := a.Close(); e != nil {
-			t.Error(e)
-		}
-	})
+	source.CloseFixture(t, a)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,11 +62,7 @@ func TestLocalCapture(t *testing.T) {
 	l.Dir = ""
 	put(t, dir, "ignored.dat", "ignored")
 	b, err := l.Capture(t.Context())
-	t.Cleanup(func() {
-		if e := b.Close(); e != nil {
-			t.Error(e)
-		}
-	})
+	source.CloseFixture(t, b)
 	if err != nil || b.Revision != a.Revision || string(source.FixtureFiles(t, b)["main.go"]) != "main.go" {
 		t.Fatal(b, err)
 	}
@@ -80,21 +72,13 @@ func TestLocalCapture(t *testing.T) {
 	}
 	l.Dir = other
 	c, err := l.Capture(t.Context())
-	t.Cleanup(func() {
-		if e := c.Close(); e != nil {
-			t.Error(e)
-		}
-	})
+	source.CloseFixture(t, c)
 	if err != nil || c.Revision != a.Revision {
 		t.Fatal(c, err)
 	}
 	put(t, other, "main.go", "edited")
 	d, err := l.Capture(t.Context())
-	t.Cleanup(func() {
-		if e := d.Close(); e != nil {
-			t.Error(e)
-		}
-	})
+	source.CloseFixture(t, d)
 	if err != nil || d.Revision == c.Revision {
 		t.Fatal(d, err)
 	}
@@ -102,11 +86,7 @@ func TestLocalCapture(t *testing.T) {
 		t.Fatal(err)
 	}
 	e, err := l.Capture(t.Context())
-	t.Cleanup(func() {
-		if e := e.Close(); e != nil {
-			t.Error(e)
-		}
-	})
+	source.CloseFixture(t, e)
 	if err != nil || e.Revision == d.Revision {
 		t.Fatal(e, err)
 	}
@@ -120,11 +100,7 @@ func TestCaptureFailsClosed(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			p.Include = func(string) bool { return true }
 			got, err := (source.Local{Dir: dir, Policy: p}).Capture(t.Context())
-			t.Cleanup(func() {
-				if e := got.Close(); e != nil {
-					t.Error(e)
-				}
-			})
+			source.CloseFixture(t, got)
 			if err == nil || source.FixtureFiles(t, got) != nil {
 				t.Fatal(got, err)
 			}
@@ -140,11 +116,7 @@ func TestCaptureFailsClosed(t *testing.T) {
 	// material: captured, never analyzed.
 	put(t, dir, "token.go", "-----BEGIN "+"PRIVATE KEY-----\ngp-synthetic")
 	got, err := l.Capture(t.Context())
-	t.Cleanup(func() {
-		if e := got.Close(); e != nil {
-			t.Error(e)
-		}
-	})
+	source.CloseFixture(t, got)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,11 +144,7 @@ func TestLocalCredentialLikeNames(t *testing.T) {
 		put(t, dir, name, "fixture")
 	}
 	snap, err := (source.Local{Dir: dir, Policy: source.Policy{Include: func(string) bool { return true }}}).Capture(t.Context())
-	t.Cleanup(func() {
-		if e := snap.Close(); e != nil {
-			t.Error(e)
-		}
-	})
+	source.CloseFixture(t, snap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,11 +170,7 @@ func TestSuspectedSecretContentIsCaptured(t *testing.T) {
 	put(t, dir, "main.go", "package main")
 	put(t, dir, name, content)
 	snap, err := (source.Local{Dir: dir, Policy: source.Policy{Include: func(string) bool { return true }}}).Capture(t.Context())
-	t.Cleanup(func() {
-		if e := snap.Close(); e != nil {
-			t.Error(e)
-		}
-	})
+	source.CloseFixture(t, snap)
 	if err != nil {
 		t.Fatalf("capture failed on secret-shaped content: %v", err)
 	}

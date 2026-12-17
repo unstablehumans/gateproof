@@ -1,18 +1,23 @@
 package source
 
 import (
-	"github.com/unstablehumans/gateproof/internal/domain"
 	"io"
 	"testing"
+
+	"github.com/unstablehumans/gateproof/internal/domain"
 )
 
-func FixtureFiles(t *testing.T, s domain.Snapshot) map[string][]byte {
+func CloseFixture(t *testing.T, s domain.Snapshot) {
 	t.Helper()
 	t.Cleanup(func() {
 		if err := s.Close(); err != nil {
 			t.Error(err)
 		}
 	})
+}
+
+func FixtureFiles(t *testing.T, s domain.Snapshot) map[string][]byte {
+	t.Helper()
 	if s.View == nil {
 		return nil
 	}

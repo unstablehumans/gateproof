@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,6 +22,8 @@ import (
 	"github.com/unstablehumans/gateproof/internal/backend"
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/engine"
+	"github.com/unstablehumans/gateproof/internal/execution/lease"
+	"github.com/unstablehumans/gateproof/internal/execution/native"
 	"github.com/unstablehumans/gateproof/internal/source"
 )
 
@@ -71,7 +74,7 @@ func nativeFixture(t *testing.T, body string) (backend.Runner, backend.Job, stri
 			return nil, err
 		}
 		defer func() {
-			if err := release(parent); err != nil {
+			if err := releaseOwned(parent, nil); err != nil {
 				t.Error(err)
 			}
 		}()
@@ -80,7 +83,7 @@ func nativeFixture(t *testing.T, body string) (backend.Runner, backend.Job, stri
 			return nil, err
 		}
 		defer func() { _ = job.Snapshot.Close() }()
-		lease, err := own(parent)
+		lease, err := lease.Own(parent)
 		if err != nil {
 			return nil, err
 		}
@@ -214,6 +217,36 @@ func testDirectory(t *testing.T) string {
 }
 
 func TestParentLoss(t *testing.T) {
+	if os.Getenv("GP_TEST_PARTIAL_INPUT") == "1" {
+		dir, err := os.MkdirTemp(".", "job-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir, err = filepath.Abs(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lease, err := lease.Own(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = lease.Close() }()
+		reader, writer := io.Pipe()
+		defer func() { _ = writer.Close() }()
+		go func() {
+			if _, err := io.WriteString(writer, "{"); err != nil {
+				t.Error(err)
+			}
+			if err := os.WriteFile("pids.root", []byte(dir), 0600); err != nil {
+				t.Error(err)
+			}
+		}()
+		if err := native.RunChild(t.Context(), lease, dir, reader, io.Discard); err == nil {
+			t.Error("partial runner request succeeded")
+		}
+		return
+	}
+
 	if os.Getenv("GP_TEST_PID_FILE") == "1" {
 		dirPath, err := os.Getwd()
 		if err != nil {
@@ -232,6 +265,44 @@ func TestParentLoss(t *testing.T) {
 		}
 		return
 	}
+	t.Run("partial-control-input", func(t *testing.T) {
+		dir := testDirectory(t)
+		cmd := exec.CommandContext(t.Context(), "./self", "-test.run=^TestParentLoss$")
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GP_TEST_PARTIAL_INPUT=1")
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = cmd.Process.Kill() }()
+		cutoff := time.Now().Add(10 * time.Second)
+		var parent string
+		for {
+			data, _ := os.ReadFile(filepath.Join(dir, "pids.root"))
+			parent = string(data)
+			if filepath.IsAbs(parent) {
+				break
+			}
+			if time.Now().After(cutoff) {
+				t.Fatal("runner did not receive partial input")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if err := cmd.Process.Kill(); err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Wait(); err == nil {
+			t.Fatal("abrupt exit succeeded")
+		}
+		for {
+			if _, err := os.Lstat(parent); os.IsNotExist(err) {
+				break
+			}
+			if time.Now().After(cutoff) {
+				t.Fatal("runner retained orphaned directory after a partial request")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	})
 	for _, target := range []string{"runner", "server", "interrupt"} {
 		t.Run(target, func(t *testing.T) {
 			dir := testDirectory(t)
@@ -344,6 +415,7 @@ func TestServiceReport(t *testing.T) {
 	run, j, dir := nativeFixture(t, "exit 0")
 	b, _ := fixture(t, func(ctx context.Context, job backend.Job, publish func(backend.Update)) (*backend.Result, error) {
 		job.Commands = j.Commands
+		job.Explicit = j.Explicit
 		return run(ctx, job, publish)
 	})
 	b.call("POST", "session", nil, 201)

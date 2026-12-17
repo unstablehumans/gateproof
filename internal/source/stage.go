@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -16,6 +15,7 @@ import (
 	"sync"
 
 	"github.com/unstablehumans/gateproof/internal/domain"
+	"github.com/unstablehumans/gateproof/internal/execution"
 )
 
 const configName = ".gateproof.yaml"
@@ -52,7 +52,7 @@ type stage struct {
 	buf              []byte
 }
 
-var ErrCleanup = errors.New("source: cleanup failed")
+var ErrCleanup = execution.ErrCleanup
 
 func cleanup(err error) error {
 	if err != nil {
@@ -60,6 +60,7 @@ func cleanup(err error) error {
 	}
 	return nil
 }
+
 func newStage(ctx context.Context, original string) (*stage, error) {
 	parent, fixed := ctx.Value(parentKey{}).(string)
 	if !fixed {
@@ -73,15 +74,14 @@ func newStage(ctx context.Context, original string) (*stage, error) {
 	if err != nil {
 		return nil, ErrUnsafe
 	}
-	if original != "" {
-		rel, e := filepath.Rel(original, parent)
-		if e != nil || rel == "." || filepath.IsLocal(rel) {
-			return nil, ErrUnsafe
-		}
-	}
 	pi, err := os.Stat(parent)
-	if err != nil {
+	if err != nil || !pi.IsDir() {
 		return nil, ErrUnsafe
+	}
+	if original != "" {
+		if err := outsideSource(parent, pi, original); err != nil {
+			return nil, err
+		}
 	}
 	dir := filepath.Join(parent, "snapshot")
 	if fixed {
@@ -95,11 +95,19 @@ func newStage(ctx context.Context, original string) (*stage, error) {
 	s := &stage{dir: dir, buf: make([]byte, chunk)}
 	s.info, err = os.Lstat(dir)
 	if err != nil || !s.info.IsDir() {
-		return nil, ErrUnsafe
+		// There is no trustworthy identity with which to remove the directory.
+		return nil, errors.Join(ErrUnsafe, ErrCleanup)
 	}
 	s.descriptor.Parent = identity(pi)
 	s.descriptor.Root = identity(s.info)
 	s.root, err = os.OpenRoot(dir)
+	if err == nil {
+		var pinned os.FileInfo
+		pinned, err = s.root.Stat(".")
+		if err == nil && !os.SameFile(pinned, s.info) {
+			err = ErrUnsafe
+		}
+	}
 	if err == nil {
 		err = s.root.Mkdir("files", 0700)
 	}
@@ -108,7 +116,42 @@ func newStage(ctx context.Context, original string) (*stage, error) {
 	}
 	return s, nil
 }
-func (s *stage) Close() error {
+
+// Compare identities because path spelling can differ for the same directory
+// on case-insensitive filesystems, even after resolving symbolic links.
+func outsideSource(parent string, info os.FileInfo, original string) error {
+	source, err := os.Stat(original)
+	if err != nil || !source.IsDir() {
+		return ErrUnsafe
+	}
+	for {
+		if os.SameFile(info, source) {
+			return ErrUnsafe
+		}
+		ancestor := filepath.Dir(parent)
+		if parent == ancestor {
+			return nil
+		}
+		parent = ancestor
+		info, err = os.Stat(parent)
+		if err != nil || !info.IsDir() {
+			return ErrUnsafe
+		}
+	}
+}
+
+// AbandonOwner releases local handles when a runner lease cannot be
+// reacquired. Startup recovery owns removal once that lease drains.
+func AbandonOwner(snapshot domain.Snapshot) error {
+	if s, ok := snapshot.View.(*stage); ok {
+		return s.close(false)
+	}
+	return snapshot.Close()
+}
+
+func (s *stage) Close() error { return s.close(true) }
+
+func (s *stage) close(remove bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -118,7 +161,7 @@ func (s *stage) Close() error {
 	if s.root != nil {
 		s.closeErr = cleanup(s.root.Close())
 	}
-	if !s.borrowed {
+	if remove && !s.borrowed {
 		info, err := os.Lstat(s.dir)
 		if err != nil || !os.SameFile(info, s.info) {
 			s.closeErr = ErrCleanup
@@ -140,6 +183,7 @@ func (r checkedReader) Read(b []byte) (int, error) {
 	}
 	return r.r.Read(b[:min(len(b), chunk)])
 }
+
 func (s *stage) Add(ctx context.Context, name string, r io.Reader, size int64) error {
 	if size < 0 || !domain.ValidPath(name) || name == "." {
 		return ErrUnsafe
@@ -166,6 +210,7 @@ func (s *stage) Add(ctx context.Context, name string, r io.Reader, size int64) e
 	s.entries = append(s.entries, entry{name, size, [32]byte(h.Sum(nil)), identity(info)})
 	return ctx.Err()
 }
+
 func (s *stage) Seal(ctx context.Context, revision string) (domain.Snapshot, error) {
 	slices.SortFunc(s.entries, func(a, b entry) int { return strings.Compare(a.Name, b.Name) })
 	f, err := s.root.OpenFile("manifest", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
@@ -175,13 +220,19 @@ func (s *stage) Seal(ctx context.Context, revision string) (domain.Snapshot, err
 	h := sha256.New()
 	enc := json.NewEncoder(io.MultiWriter(f, h))
 	for _, item := range s.entries {
+		if err = ctx.Err(); err != nil {
+			break
+		}
 		if err = enc.Encode(item); err != nil {
 			break
 		}
 	}
 	n, e := f.Seek(0, io.SeekCurrent)
 	if errors.Join(err, e, f.Close()) != nil {
-		return domain.Snapshot{}, ErrRead
+		return domain.Snapshot{}, errors.Join(ErrRead, ctx.Err())
+	}
+	if !s.current() {
+		return domain.Snapshot{}, ErrUnsafe
 	}
 	s.descriptor.Revision = revision
 	s.descriptor.Length = n
@@ -200,6 +251,7 @@ func Describe(s domain.Snapshot) (Descriptor, error) {
 	}
 	return tree.descriptor, nil
 }
+
 func Borrow(ctx context.Context, parent string, d Descriptor) (domain.Snapshot, error) {
 	pi, err := os.Lstat(parent)
 	if err != nil || !pi.IsDir() || identity(pi) != d.Parent {
@@ -215,6 +267,10 @@ func Borrow(ctx context.Context, parent string, d Descriptor) (domain.Snapshot, 
 		return domain.Snapshot{}, ErrRead
 	}
 	s := &stage{dir: dir, info: info, root: root, descriptor: d, borrowed: true}
+	pinned, err := root.Stat(".")
+	if err != nil || !os.SameFile(pinned, info) {
+		return domain.Snapshot{}, errors.Join(ErrUnsafe, s.Close())
+	}
 	if err = s.readManifest(ctx); err == nil {
 		err = s.Walk(ctx, func(_ string, _ int64, r io.Reader) error { _, e := io.Copy(io.Discard, r); return e })
 	}
@@ -223,86 +279,161 @@ func Borrow(ctx context.Context, parent string, d Descriptor) (domain.Snapshot, 
 	}
 	return domain.Snapshot{Revision: d.Revision, View: s}, nil
 }
+
 func (s *stage) readManifest(ctx context.Context) (err error) {
-	f, err := s.root.OpenFile("manifest", os.O_RDONLY|nonblock, 0)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	const name = "manifest"
+	f, info, err := s.openRegular(name)
 	if err != nil {
-		return ErrUnsafe
+		return err
 	}
 	defer func() { err = errors.Join(err, cleanup(f.Close())) }()
-	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() != s.descriptor.Length {
+	if info.Size() != s.descriptor.Length {
 		return ErrUnsafe
 	}
 	h := sha256.New()
-	if _, err = io.Copy(h, checkedReader{ctx, f}); err != nil || [32]byte(h.Sum(nil)) != s.descriptor.Digest {
-		return ErrUnsafe
-	}
-	dec := json.NewDecoder(io.NewSectionReader(f, 0, info.Size()))
+	r := &io.LimitedReader{R: checkedReader{ctx, f}, N: s.descriptor.Length}
+	dec := json.NewDecoder(io.TeeReader(r, h))
+	var entries []entry
 	last := ""
 	for {
 		var e entry
 		if err = dec.Decode(&e); err == io.EOF {
-			return nil
+			break
 		}
 		if err != nil || e.Name <= last || !domain.ValidPath(e.Name) || e.Name == "." || e.Size < 0 {
-			return ErrUnsafe
+			return errors.Join(ErrUnsafe, ctx.Err())
 		}
 		last = e.Name
-		s.entries = append(s.entries, e)
+		entries = append(entries, e)
 	}
-}
-func (s *stage) visit(ctx context.Context, item entry, visit func(string, int64, io.Reader) error) (err error) {
-	p := "files/" + item.Name
-	f, err := s.root.OpenFile(p, os.O_RDONLY|nonblock, 0)
-	if err != nil {
+	if r.N != 0 || [32]byte(h.Sum(nil)) != s.descriptor.Digest {
 		return ErrUnsafe
 	}
+	var extra [1]byte
+	if n, e := (checkedReader{ctx, f}).Read(extra[:]); n != 0 || e != io.EOF {
+		return errors.Join(ErrUnsafe, ctx.Err())
+	}
+	if !s.matchesRegular(name, f, info) {
+		return ErrUnsafe
+	}
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	s.entries = entries
+	return nil
+}
+
+func (s *stage) openRegular(name string) (*os.File, os.FileInfo, error) {
+	info, err := s.root.Lstat(name)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, nil, ErrUnsafe
+	}
+	f, err := s.root.OpenFile(name, os.O_RDONLY|nonblock, 0)
+	if err != nil {
+		return nil, nil, ErrUnsafe
+	}
+	if !s.matchesRegular(name, f, info) {
+		return nil, nil, errors.Join(ErrUnsafe, cleanup(f.Close()))
+	}
+	return f, info, nil
+}
+
+func (s *stage) matchesRegular(name string, f *os.File, before os.FileInfo) bool {
+	opened, err := f.Stat()
+	if err != nil || !opened.Mode().IsRegular() || !singleLink(f, opened) ||
+		!os.SameFile(opened, before) || opened.Size() != before.Size() {
+		return false
+	}
+	current, err := s.root.Lstat(name)
+	return err == nil && current.Mode().IsRegular() && current.Size() == before.Size() && os.SameFile(current, opened)
+}
+
+func (s *stage) visit(ctx context.Context, item entry, visit func(string, int64, io.Reader) error) (err error) {
+	p := "files/" + item.Name
+	f, info, err := s.openRegular(p)
+	if err != nil {
+		return err
+	}
 	defer func() { err = errors.Join(err, cleanup(f.Close())) }()
-	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() || !singleLink(f, info) || identity(info) != item.ID || info.Size() != item.Size {
+	if identity(info) != item.ID || info.Size() != item.Size {
 		return ErrUnsafe
 	}
 	h := sha256.New()
-	r := io.TeeReader(checkedReader{ctx, f}, h)
+	limited := &io.LimitedReader{R: checkedReader{ctx, f}, N: item.Size}
+	r := io.TeeReader(limited, h)
 	if err = visit(item.Name, item.Size, r); err != nil {
 		return err
 	}
 	var b [1]byte
-	if n, e := r.Read(b[:]); n != 0 || e != io.EOF || [32]byte(h.Sum(nil)) != item.Digest {
+	if n, e := (checkedReader{ctx, f}).Read(b[:]); limited.N != 0 || n != 0 || e != io.EOF ||
+		[32]byte(h.Sum(nil)) != item.Digest || !s.matchesRegular(p, f, info) {
 		return errors.Join(ErrUnsafe, ctx.Err())
 	}
 	return nil
 }
+
+func (s *stage) current() bool {
+	info, err := os.Lstat(s.dir)
+	return err == nil && os.SameFile(info, s.info)
+}
+
+// Reject extra files and links without buffering an entire directory.
+func (s *stage) countFiles(ctx context.Context, dir string, remaining *int) (err error) {
+	f, err := s.root.OpenFile(dir, os.O_RDONLY|nonblock, 0)
+	if err != nil {
+		return ErrUnsafe
+	}
+	defer func() { err = errors.Join(err, cleanup(f.Close())) }()
+	for {
+		if err = ctx.Err(); err != nil {
+			return err
+		}
+		batch, e := f.ReadDir(64)
+		if e == io.EOF {
+			return nil
+		}
+		if e != nil {
+			return ErrUnsafe
+		}
+		for _, de := range batch {
+			switch {
+			case de.IsDir():
+				if err = s.countFiles(ctx, path.Join(dir, de.Name()), remaining); err != nil {
+					return err
+				}
+			case de.Type().IsRegular() && *remaining > 0:
+				*remaining--
+			default:
+				return ErrUnsafe
+			}
+		}
+	}
+}
+
 func (s *stage) Walk(ctx context.Context, visit func(string, int64, io.Reader) error) error {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.closed {
 		return ErrUnsafe
 	}
-	info, err := os.Lstat(s.dir)
-	if err != nil || !os.SameFile(info, s.info) {
+	if !s.current() {
 		return ErrUnsafe
 	}
-	count := 0
-	err = fs.WalkDir(s.root.FS(), "files", func(_ string, de fs.DirEntry, e error) error {
-		if e != nil || !de.IsDir() && !de.Type().IsRegular() {
-			return ErrUnsafe
-		}
-		if !de.IsDir() {
-			count++
-		}
-		return ctx.Err()
-	})
-	if err != nil || count != len(s.entries) {
+	remaining := len(s.entries)
+	if err := s.countFiles(ctx, "files", &remaining); err != nil || remaining != 0 {
 		return errors.Join(err, ErrUnsafe)
 	}
 	for _, item := range s.entries {
-		if err = s.visit(ctx, item, visit); err != nil {
+		if err := s.visit(ctx, item, visit); err != nil {
 			return err
 		}
 	}
 	return ctx.Err()
 }
+
 func (s *stage) ReadConfig(ctx context.Context) ([]byte, bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

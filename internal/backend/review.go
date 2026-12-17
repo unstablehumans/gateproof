@@ -387,6 +387,7 @@ func (s *Server) prepare(ctx context.Context, w http.ResponseWriter, r *http.Req
 	s.mu.Lock()
 	now := time.Now()
 	switch {
+	case f == cleanupUnavailable:
 	case !v.prune(now):
 		f = lost
 	case !now.Before(cutoff):
@@ -522,6 +523,9 @@ func (s *Server) launch(ctx context.Context, v *session, in launch) (int, object
 // Preserve policy denial precedence for changed input without reserving it.
 func (s *Server) changedLaunch(ctx context.Context, v *session, in launch) (int, object, *failure) {
 	_, f := s.review(ctx, in.Setup, "", false, false, &Job{})
+	if f == cleanupUnavailable {
+		return 0, nil, f
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !v.prune(time.Now()) {

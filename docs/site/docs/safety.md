@@ -42,6 +42,23 @@ Keep credentials out of URLs, arguments and YAML. If access fails,
 [check the source and ref](./troubleshooting.md#source) before you
 [retry setup](./assessment.md#source).
 
+## Allow space for a scan {#storage}
+
+Keep a local checkout available and avoid editing it while GateProof
+captures it. Once capture finishes, the gates use that snapshot even
+if the checkout changes or moves.
+
+Allow temporary disk space for the snapshot and each active working
+copy. Go dependency downloads and validation can use an extra working
+copy while the original working copy is still present. Git acquisition
+also needs space for pack processing.
+Local and Git scans use the CLI host's temporary storage. Web reviews
+and scans use the server's storage. The server releases review
+captures after checking the project and job captures when the run
+ends. Report retention is separate.
+
+[Recover from temporary storage or cleanup errors](./troubleshooting.md#storage).
+
 ## Protect project data and reports {#privacy}
 
 **Web** fetches the source on the server. If you choose **Use my YAML**,
