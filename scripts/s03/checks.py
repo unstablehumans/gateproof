@@ -35,7 +35,11 @@ def check_local_pruning(events):
     assert not siblings, siblings
 
 
-def workspace_writes(events):
+def workspace_writes(events, *, instrumented=True):
+    if not instrumented:
+        # The plain sweep driver times its copy but has no Manager probes.
+        assert not any(e["Kind"] in ("create", "release") for e in events)
+        return None, None
     created = [e for e in events if e["Kind"] == "create"]
     copies = {e["Path"]: e["Bytes"] for e in created}
     discarded = [e["Path"] for e in events if e["Kind"] == "release"]

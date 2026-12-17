@@ -110,7 +110,7 @@ def execute(binary, env):
         assert live >= 0
         peak = max(peak, live)
     assert live == 0
-    workspace_bytes, native_bytes = workspace_writes(events)
+    workspace_bytes, native_bytes = workspace_writes(events, instrumented=binary.endswith("-on"))
     if binary.endswith('-on'):
         staged = [e for e in events if e["Kind"] == "snapshot"]
         assert len(staged) == len(selected)
@@ -236,6 +236,7 @@ def cell(mode, workers, cache, comparison="regression", reference_run=None):
             for span in (e for e in sample["events"] if e["Kind"] == "internal"):
                 assert any(span["Path"] == e["Path"] and span["Start"] <= e["Start"] <= e["End"] <= span["End"]
                            for e in copies)
+    print("summary", name, json.dumps({k: [v[0], v[1], v[3], v[4]] for k, v in summary.items()}))
     with (out / "summary.jsonl").open("a") as f:
         print(json.dumps([name, summary]), file=f)
     return summary, pairs[0][reference]

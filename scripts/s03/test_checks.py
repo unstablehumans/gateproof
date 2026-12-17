@@ -21,6 +21,12 @@ class ChecksTest(unittest.TestCase):
         with self.assertRaises(AssertionError):
             workspace_writes(creates + release[:1] + [native])
 
+    def test_plain_driver_span_has_no_workspace_probe(self):
+        span = [{"Kind": "internal", "Path": "a"}]
+        self.assertEqual(workspace_writes(span, instrumented=False), (None, None))
+        with self.assertRaises(AssertionError):
+            workspace_writes(span, instrumented=True)
+
     def test_sibling_open_is_rejected_even_without_any_stage_write(self):
         with self.assertRaises(AssertionError):
             check_local_pruning([{"Kind": "local_directory", "Path": "sibling"}])
