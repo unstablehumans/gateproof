@@ -157,7 +157,7 @@ func (r *blockingRunner) mutatedScenario(w *language.Workspace) string {
 	count := 0
 	for name := range files {
 		dir, base := path.Split(name)
-		if dir == "mutations/" {
+		if dir == "project/mutations/" {
 			count++
 			id = strings.TrimSuffix(base, ".tl")
 		}
@@ -217,9 +217,9 @@ func waitForResultReleasing(t *testing.T, done <-chan engine.Result, runner *blo
 // leaves no run or completion event for unstarted scenarios.
 func TestRunInterruptionWithSeveralScenariosInFlight(t *testing.T) {
 	for _, tc := range []struct {
-		name       string
-		cause      error
-		wantState  domain.AssessmentState
+		name        string
+		cause       error
+		wantState   domain.AssessmentState
 		wantVerdict evaluator.Verdict
 	}{
 		{"cancellation", context.Canceled, domain.StateCancelled, evaluator.VerdictCancelled},
@@ -305,23 +305,26 @@ func containsAll(haystack []string, needles ...string) bool {
 	return true
 }
 
-// scenarioReleaseFailer fails the first release of a workspace holding the
+// scenarioReleaseFailer fails the second release of a workspace holding the
 // given scenario's mutation, deterministically targeting that scenario
 // regardless of worker completion order.
 type scenarioReleaseFailer struct {
 	*fakeWorkspaceManager
 	scenario string
-	failed   bool
+	releases int
 }
 
 func (m *scenarioReleaseFailer) Release(ctx context.Context, w *language.Workspace) error {
 	if err := m.fakeWorkspaceManager.Release(ctx, w); err != nil {
 		return err
 	}
-	if m.failed || !workspaceHasMutation(w, m.scenario) {
+	if !workspaceHasMutation(w, m.scenario) {
 		return nil
 	}
-	m.failed = true
+	m.releases++
+	if m.releases != 2 {
+		return nil
+	}
 	return fs.ErrPermission
 }
 
@@ -330,7 +333,7 @@ func workspaceHasMutation(w *language.Workspace, scenario string) bool {
 	if err != nil {
 		return false
 	}
-	_, ok := files["mutations/"+scenario+".tl"]
+	_, ok := files["project/mutations/"+scenario+".tl"]
 	return ok
 }
 
@@ -579,4 +582,65 @@ func TestRunDefaultScenarioConcurrencyIsSequential(t *testing.T) {
 			t.Errorf("max in-flight scenarios from events = %d, want 1", got)
 		}
 	})
+}
+
+// Hold S-1's failing release until S-2 owns the serialized progress stream.
+// The release context closes when the engine has received the cleanup result.
+type delayedRelease struct {
+	*fakeWorkspaceManager
+	failAt      int
+	ready       chan struct{}
+	fail        chan struct{}
+	cleanupDone <-chan struct{}
+}
+
+func (m *delayedRelease) Release(ctx context.Context, w *language.Workspace) error {
+	if err := m.fakeWorkspaceManager.Release(ctx, w); err != nil {
+		return err
+	}
+	if workspaceHasMutation(w, "s-2") {
+		<-m.ready
+	}
+	if workspaceHasMutation(w, "s-1") {
+		m.failAt--
+		if m.failAt == 0 {
+			m.cleanupDone = ctx.Done()
+			close(m.ready)
+			<-m.fail
+			return fs.ErrPermission
+		}
+	}
+	return nil
+}
+
+func TestCleanupHaltsAdmissionBeforeProgress(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		failAt int
+	}{{"validation", 1}, {"gate", 2}} {
+		t.Run(tc.name, func(t *testing.T) {
+			ports, _, _, _, m := testPorts(t)
+			release := &delayedRelease{fakeWorkspaceManager: m, failAt: tc.failAt, ready: make(chan struct{}), fail: make(chan struct{})}
+			ports.Workspaces = release
+			ports.ScenarioConcurrency = 2
+			events := &progressLog{}
+			ports.Progress = engine.NewPublisher(events, observe(func(e engine.ProgressEvent) {
+				if e.Kind == engine.ProgressScenarioCompleted && e.ScenarioID == "S-2" {
+					close(release.fail)
+					<-release.cleanupDone
+				}
+			}))
+			got := engine.Run(t.Context(), scenariosOf("S-1", "S-2", "S-3"), ports)
+			if got.State != domain.StateFailed || !errors.Is(got.Err, execution.ErrCleanup) {
+				t.Fatalf("state=%s err=%v", got.State, got.Err)
+			}
+			if ids := events.startedIDs(); len(ids) != 2 || !containsAll(ids, "S-1", "S-2") {
+				t.Fatalf("unexpected admissions: %v", ids)
+			}
+			if len(got.Scenarios) != 2 || got.Scenarios[0].Verdict != evaluator.VerdictError ||
+				len(got.Scenarios[0].GateRuns) != tc.failAt-1 || got.Scenarios[1].Verdict != evaluator.VerdictMissed {
+				t.Fatalf("unexpected partial results: %+v", got.Scenarios)
+			}
+		})
+	}
 }

@@ -141,37 +141,34 @@ func (a fakeApplicability) Applicable(
 	return language.Applicability{Applicable: a.applicable, Reason: a.reason}, nil
 }
 
-// fakeMutator applies the scenario's implementation files for real and
+// fakePlanner freezes the test implementation files and
 // records its calls. It is safe for concurrent use.
-type fakeMutator struct {
+type fakePlanner struct {
 	recorder *recorder
 	mu       sync.Mutex
 	calls    []string
+	validate mutation.Validator
 }
 
-func (m *fakeMutator) Mutate(
-	_ context.Context,
-	scenario catalog.Scenario,
-	target language.Target,
-	workspace *language.Workspace,
-) (language.ValidationResult, error) {
+func (m *fakePlanner) Generate(_ context.Context, scenario catalog.Scenario, b mutation.Binding) (*mutation.Plan, error) {
 	m.recorder.add("mutate:" + scenario.ID)
 	m.mu.Lock()
 	m.calls = append(m.calls, scenario.ID)
 	m.mu.Unlock()
 
-	implementation, ok := scenario.ImplementationFor(target.Language)
-	if !ok {
-		return language.ValidationResult{}, nil
-	}
-	operations := make([]mutation.AddFile, 0, len(implementation.Files))
+	implementation, _ := scenario.ImplementationFor(b.Target.Language)
+	var ops []mutation.AddFile
 	for _, file := range implementation.Files {
-		operations = append(operations, mutation.AddFile{Path: file.Path, Content: file.Content})
+		ops = append(ops, mutation.AddFile{Path: file.Path, Content: file.Content})
 	}
-	if err := mutation.Apply(workspace, operations); err != nil {
-		return language.ValidationResult{}, err
+	validate := m.validate
+	if validate == nil {
+		validate = func(_ context.Context, _ *language.Workspace, _ language.Target, _ language.Mutation) (language.ValidationResult, error) {
+			m.recorder.add("validate:" + scenario.ID)
+			return language.ValidationResult{DefectPresent: true}, nil
+		}
 	}
-	return language.ValidationResult{DefectPresent: true, Issues: []language.ValidationIssue{}}, nil
+	return mutation.NewPlan(b, ops, validate)
 }
 
 func testScenario(id string) catalog.Scenario {
@@ -206,7 +203,7 @@ func testGate(name string) gates.Gate {
 	}
 }
 
-func testPorts(t *testing.T) (engine.Ports, *recorder, *fakeGateRunner, *fakeMutator, *fakeWorkspaceManager) {
+func testPorts(t *testing.T) (engine.Ports, *recorder, *fakeGateRunner, *fakePlanner, *fakeWorkspaceManager) {
 	t.Helper()
 
 	rec := &recorder{}
@@ -222,9 +219,9 @@ func testPorts(t *testing.T) (engine.Ports, *recorder, *fakeGateRunner, *fakeMut
 		Gates:         runner,
 		Detector:      fakeDetector{targets: []language.Target{{ID: "demo", Language: domain.LanguageID("testlang"), Path: "project"}}},
 		Applicability: fakeApplicability{applicable: true},
-		Mutator:       &fakeMutator{recorder: rec},
+		Planner:       &fakePlanner{recorder: rec},
 	}
-	mutator := ports.Mutator.(*fakeMutator)
+	mutator := ports.Planner.(*fakePlanner)
 	return ports, rec, runner, mutator, manager
 }
 
@@ -391,7 +388,7 @@ func (r *isolationRunner) RunGate(
 		if err != nil {
 			r.t.Fatalf("reader gate failed: %v", err)
 		}
-		mutationSeen, err := workspace.Exists("mutations/secret-001.tl")
+		mutationSeen, err := workspace.Exists("project/mutations/secret-001.tl")
 		if err != nil {
 			r.t.Fatalf("reader gate failed: %v", err)
 		}
@@ -443,8 +440,8 @@ func TestRunIsolatesScenarioWorkspaces(t *testing.T) {
 		t.Fatalf("state = %v, want COMPLETED (err: %v)", result.State, result.Err)
 	}
 
-	// Workspace layout: baseline base, baseline gate snapshots, then per
-	// scenario a mutated base and its gate snapshots.
+	// Workspace layout: preparation, baseline gates, then validation
+	// and independent replay for each scenario gate.
 	expectedCreations := 1 + len(assessment.Gates) + len(assessment.Scenarios)*(1+len(assessment.Gates))
 	if len(manager.created) != expectedCreations {
 		t.Fatalf(
@@ -491,20 +488,20 @@ func TestRunIsolatesScenarioWorkspaces(t *testing.T) {
 	// The first scenario's mutation files are absent from the second
 	// scenario's base and snapshot; its own files are present.
 	for _, workspace := range []*language.Workspace{secondScenarioBase, secondScenarioSnapshot} {
-		exists, err := workspace.Exists("mutations/secret-001.tl")
+		exists, err := workspace.Exists("project/mutations/secret-001.tl")
 		if err != nil {
 			t.Fatalf("inspect %s: %v", workspace.Root(), err)
 		}
 		if exists {
 			t.Errorf("first scenario's mutation file leaked into %s", workspace.Root())
 		}
-		if exists, err := workspace.Exists("mutations/secret-002.tl"); err != nil {
+		if exists, err := workspace.Exists("project/mutations/secret-002.tl"); err != nil {
 			t.Fatalf("inspect %s: %v", workspace.Root(), err)
 		} else if !exists {
 			t.Errorf("second scenario's mutation file missing from %s", workspace.Root())
 		}
 	}
-	if exists, _ := firstScenarioBase.Exists("mutations/secret-001.tl"); !exists {
+	if exists, _ := firstScenarioBase.Exists("project/mutations/secret-001.tl"); !exists {
 		t.Error("first scenario's mutation file missing from its own workspace")
 	}
 }
@@ -602,7 +599,9 @@ func TestRunReportsNotApplicableScenarios(t *testing.T) {
 func TestRunReportsInvalidMutations(t *testing.T) {
 	ports, _, runner, mutator, _ := testPorts(t)
 	runner.results = map[string]gates.Result{}
-	ports.Mutator = &invalidatingMutator{recorder: mutator.recorder}
+	mutator.validate = func(context.Context, *language.Workspace, language.Target, language.Mutation) (language.ValidationResult, error) {
+		return language.ValidationResult{}, nil
+	}
 	assessment := engine.Assessment{
 		Gates:     []gates.Gate{testGate("lint")},
 		Scenarios: []catalog.Scenario{testScenario("SECRET-001")},
@@ -617,24 +616,6 @@ func TestRunReportsInvalidMutations(t *testing.T) {
 	if len(scenarioRun.GateRuns) != 0 {
 		t.Errorf("gates ran for an invalid mutation, want none")
 	}
-}
-
-// invalidatingMutator fails validation.
-type invalidatingMutator struct {
-	recorder *recorder
-}
-
-func (m *invalidatingMutator) Mutate(
-	_ context.Context,
-	scenario catalog.Scenario,
-	_ language.Target,
-	_ *language.Workspace,
-) (language.ValidationResult, error) {
-	m.recorder.add("mutate:" + scenario.ID)
-	return language.ValidationResult{
-		DefectPresent: false,
-		Issues:        []language.ValidationIssue{},
-	}, nil
 }
 
 func TestRunCancelledDuringLastScenarioGates(t *testing.T) {

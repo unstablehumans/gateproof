@@ -209,6 +209,7 @@ func TestCatalogNativeScan(t *testing.T) {
 	}{
 		{"default", ".", "", 20, evaluator.VerdictUnknown},
 		{"extended", "services/api", "selection: {profile: extended}", 24, evaluator.VerdictUnknown},
+		{"extended-parallel", "services/api", "selection: {profile: extended}", 24, evaluator.VerdictUnknown},
 		{"sibling", "services/api", selection, 1, evaluator.VerdictNotApplicable},
 		{"unresolvable", "services/api", selection, 0, evaluator.VerdictUnknown},
 		{"incompatible", "services/api", selection, 1, evaluator.VerdictInvalid},
@@ -219,6 +220,10 @@ func TestCatalogNativeScan(t *testing.T) {
 		{"empty", ".", "selection: {profile: standard, include: {ids: [CONC-001]}}", 0, evaluator.VerdictUnknown},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			opts := opts
+			if tt.name == "extended-parallel" {
+				opts.ScenarioConcurrency = 4
+			}
 			dir := t.TempDir()
 			doc := fmt.Sprintf(`version: 1
 targets:

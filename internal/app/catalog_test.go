@@ -16,12 +16,14 @@ import (
 
 	"github.com/unstablehumans/gateproof/internal/catalog"
 	"github.com/unstablehumans/gateproof/internal/config"
+	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/engine"
 	"github.com/unstablehumans/gateproof/internal/evaluator"
 	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/gates"
 	"github.com/unstablehumans/gateproof/internal/language"
 	"github.com/unstablehumans/gateproof/internal/language/golang"
+	"github.com/unstablehumans/gateproof/internal/mutation"
 	"github.com/unstablehumans/gateproof/internal/workspace"
 )
 
@@ -109,7 +111,19 @@ func renderReference(t *testing.T, s catalog.Scenario, root string) map[string]s
 	if err != nil || !applies.Applicable {
 		t.Fatal(applies, err)
 	}
-	result, err := ports.Mutator.Mutate(t.Context(), s, target, w)
+	base, err := workspace.Files(t.Context(), w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding := mutation.Binding{Capture: mutation.NewCapture(domain.Snapshot{Revision: "fixture", Files: base}), Target: target, ScenarioID: s.ID, Version: s.Version}
+	plan, err := ports.Planner.Generate(t.Context(), s, binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := plan.Apply(t.Context(), w, binding); err != nil {
+		t.Fatal(err)
+	}
+	result, err := plan.Validate(t.Context(), w)
 	if err != nil || !result.DefectPresent || result.Invalid || len(result.Issues) > 0 {
 		t.Fatal(result, err)
 	}

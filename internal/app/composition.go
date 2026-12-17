@@ -6,8 +6,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"io/fs"
-	"path"
 	"regexp"
 
 	"github.com/unstablehumans/gateproof/internal/catalog"
@@ -108,7 +106,7 @@ func (a *App) EnginePorts(
 		Gates:         gateRunner,
 		Detector:      registryDetector{registry: a.languages},
 		Applicability: registryApplicability{registry: a.languages},
-		Mutator:       registryMutator{registry: a.languages},
+		Planner:       registryPlanner{registry: a.languages},
 		Progress:      progress,
 	}
 }
@@ -167,24 +165,17 @@ func (a registryApplicability) Applicable(
 	return module.EvaluateApplicability(ctx, workspace, target, implementation.Applicability)
 }
 
-// registryMutator renders and applies a scenario's implementation and
-// validates the mutation through the responsible module.
-type registryMutator struct {
-	registry *language.Registry
-}
+// registryPlanner resolves and renders the selected implementation once.
+type registryPlanner struct{ registry *language.Registry }
 
-// Mutate resolves the scenario's implementation, renders its templates
-// with deterministic data (including synthetic secrets), applies them
-// add-only and validates the result through the module.
-func (m registryMutator) Mutate(
-	ctx context.Context,
-	scenario catalog.Scenario,
-	target language.Target,
-	workspace *language.Workspace,
-) (language.ValidationResult, error) {
+func (m registryPlanner) Generate(ctx context.Context, scenario catalog.Scenario, b mutation.Binding) (*mutation.Plan, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	target := b.Target
 	implementation, ok := scenario.ImplementationFor(target.Language)
 	if !ok {
-		return language.ValidationResult{}, fmt.Errorf(
+		return nil, fmt.Errorf(
 			"app: scenario %q has no implementation for language %q",
 			scenario.ID,
 			string(target.Language),
@@ -192,7 +183,7 @@ func (m registryMutator) Mutate(
 	}
 	module, err := m.registry.Get(target.Language)
 	if err != nil {
-		return language.ValidationResult{}, err
+		return nil, err
 	}
 
 	data := mutation.Data{
@@ -203,43 +194,9 @@ func (m registryMutator) Mutate(
 	}
 	operations, err := mutation.Render(implementation.Files, data)
 	if err != nil {
-		return language.ValidationResult{}, fmt.Errorf("app: render scenario %q: %w", scenario.ID, err)
+		return nil, fmt.Errorf("app: render scenario %q: %w", scenario.ID, err)
 	}
-	// Scenario paths are declared relative to the selected target's root;
-	// anchor them so the mutation lands inside the assessed module.
-	for i := range operations {
-		operations[i].Path = path.Join(target.Path, operations[i].Path)
-	}
-	if err := mutation.Apply(workspace, operations); err != nil {
-		return language.ValidationResult{}, fmt.Errorf("app: apply scenario %q: %w", scenario.ID, err)
-	}
-
-	added := make([]string, 0, len(operations))
-	for _, operation := range operations {
-		added = append(added, operation.Path)
-	}
-	mutationContext := language.Mutation{
-		Files:       added,
-		DefectCheck: defectCheck(operations),
-	}
-	return module.ValidateMutation(ctx, workspace, target, mutationContext)
-}
-
-// defectCheck returns the defect-presence check for applied operations:
-// every added file exists with its rendered content.
-func defectCheck(operations []mutation.AddFile) func(fs.FS) error {
-	return func(files fs.FS) error {
-		for _, operation := range operations {
-			data, err := fs.ReadFile(files, operation.Path)
-			if err != nil {
-				return fmt.Errorf("app: defect file %q: %w", operation.Path, err)
-			}
-			if string(data) != operation.Content {
-				return fmt.Errorf("app: defect file %q content mismatch", operation.Path)
-			}
-		}
-		return nil
-	}
+	return mutation.NewPlan(b, operations, module.ValidateMutation)
 }
 
 // secretRefPattern matches {{.Secrets.Name}} references in templates.

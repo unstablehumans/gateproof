@@ -35,6 +35,12 @@ any policy refusal. After validation, check the target and gates under
 
 ## The run stops before injection {#baseline}
 
+If the CLI or Web reports `FAILED` during dependency preparation, check
+module availability and local `replace` paths. Temporary edits to `go.mod`
+and `go.sum` during downloads never reach baseline gates. If Go reports
+a missing checksum, verify dependencies in a trusted copy, save the
+reviewed changes in the project and rerun on the updated revision.
+
 `BASELINE_FAILED` means a gate failed on the unchanged copy. No defect
 was injected. Under **Baseline**, find the unsuccessful gate and check
 its exit code and errors.
@@ -54,6 +60,11 @@ timeout, compare the gate and [assessment limits](./configuration.md#limits).
 For a gate error, check tool availability and whether the adapter can
 read its output. Correct the cause and retry. Confirm the affected
 scenario now has a [reliable verdict](./reports.md#verdicts).
+
+If GateProof cannot reproduce the validated files exactly, it skips that
+command and records `ERROR` for the gate. Other gates may still detect
+the defect. Check access to temporary storage and retry. Confirm that
+every gate for the scenario finished without an execution error.
 
 ## The report is missing or will not open {#results}
 

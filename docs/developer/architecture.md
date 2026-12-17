@@ -33,7 +33,7 @@ Implementation roadmap: `docs/product/implementation-roadmap.md`.
 | `internal/language/golang` | Go manifest discovery, toolchain facts, dependency preparation, applicability and mutation checks. |
 | `internal/language/testlang` | The synthetic language module used by architecture tests. |
 | `internal/workspace` | Private working copies, contained materialization and release. |
-| `internal/mutation` | Deterministic template rendering, synthetic secrets, and add-only mutation application. |
+| `internal/mutation` | Deterministic template rendering, synthetic secrets and immutable add-only plans with checked replay. |
 | `internal/report` | The versioned assessment report model built from engine results, with terminal, JSON and standalone HTML renderings. Gate arguments never enter the report. |
 
 ## Boundary Rules
@@ -391,8 +391,8 @@ do not launch tools.
 Gate-local failures leave subsequent gates eligible. An unsuccessful
 baseline prevents mutations. Selected scenarios execute under bounded
 parallelism: a dispatcher offers scenarios to at most the configured
-number of workers in selection order, each scenario keeps its own
-isolated workspace with sequential gates, and runs are recorded in
+number of workers in selection order, each worker runs its scenario gates
+sequentially in independent workspaces, and runs are recorded in
 selection order regardless of completion order. The concurrency limit
 comes from the trusted caller and defaults to sequential execution.
 Progress emission stays serialized, so subscribers see one event at a
@@ -427,13 +427,22 @@ symlinks and non-regular entries are rejected while reading snapshots.
 The manager owns only handles it issued. `Release` removes one allocation and
 is idempotent. `Close` retries cleanup for every allocation still owned after
 an earlier release failure. Callers must invoke `Close` during assessment
-finalization. The engine's per-gate snapshot helper delegates reads to
-`workspace.Files`, then asks the manager for a fresh workspace, preserving
-baseline, scenario and per-gate isolation.
+finalization. The engine verifies the preparation tree against the capture and
+releases it before baseline gates. Each baseline gate gets the original
+capture. Internal native commands run on disposable copies. Their writes
+to manifests or checksums stay private while authorized caches persist.
+
+After baseline success, each applicable scenario freezes ordered additions
+bound to the capture, target and versioned scenario. The worker applies
+them in a fresh workspace, checks the file set and bytes, invokes language
+validation once and checks the tree again. It releases that workspace
+before acquiring a fresh capture for each gate. Replay uses exclusive
+creation and verifies exact contents before launch. A mismatch gives that
+gate ERROR without evidence. Subsequent gates remain independent.
 
 Cleanup deliberately ignores parent cancellation and gets an independent
 five-second deadline. Command scratch and the internal tool copy share
-one window. Final baseline release and manager shutdown share another.
+one window. Each operation releases its own workspace before the next allocation.
 A blocked filesystem call can finish in the background. The caller
 receives a cleanup timeout and stops scheduling work. Another release of
 the same copy waits on the existing removal, so a retry cannot race it.
