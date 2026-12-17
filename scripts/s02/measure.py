@@ -10,6 +10,14 @@ import sys
 import tempfile
 import time
 
+def checksum(path):
+    digest = hashlib.sha256()
+    with path.open('rb') as f:
+        while block := f.read(65536):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def process_tree(pid):
     total = 0
     queue = {pid}
@@ -19,7 +27,8 @@ def process_tree(pid):
         visited.add(child)
         try:
             root = Path('/proc',str(child))
-            total += int((root/'statm').read_text().split()[1]) * os.sysconf('SC_PAGE_SIZE')
+            if child != pid:
+                total += int((root/'statm').read_text().split()[1]) * os.sysconf('SC_PAGE_SIZE')
             for task in (root/'task').iterdir():
                 queue.update(int(c) for c in (task/'children').read_text().split() if int(c) not in visited)
         except (ProcessLookupError,FileNotFoundError):
@@ -51,10 +60,10 @@ def disk(root):
 
 def execute(binary, env):
     with tempfile.TemporaryFile() as log:
-        proc = subprocess.Popen(["./" + binary, "-test.run=^TestPair$"], env=env, stdout=log)
+        proc = subprocess.Popen(["./launch", "./" + binary, "-test.run=^TestPair$"], env=env, stdout=log)
         rss = blocks = 0
         while True:
-            pid, status, usage = os.wait4(proc.pid, os.WNOHANG)
+            pid, status = os.waitpid(proc.pid, os.WNOHANG)
             if pid:
                 proc.returncode = os.waitstatus_to_exitcode(status)
                 break
@@ -68,7 +77,10 @@ def execute(binary, env):
         if proc.returncode:
             raise RuntimeError(lines[:3000])
         result = json.loads(lines.splitlines()[0])
+        maxrss, read_blocks, written_blocks = map(int, lines.splitlines()[-1].split())
     result.pop('tool_time')
+    parent_hwm = result.pop('parent_hwm')
+    tools_hwm = result.pop('tools_hwm')
     events = result.pop('events')
     normalized = json.loads(json.dumps(result), object_hook=lambda obj: {k:v for k,v in obj.items() if k != 'duration'})
     assert normalized['revision'] == manifest[provider + '_revision']
@@ -106,8 +118,8 @@ def execute(binary, env):
             assert all(s['verdict']=='MISSED' and not s['evidence'] and all(g['successful'] and not g['findings'] for g in s['gates']) for s in normalized['scenarios'])
             assert [s['id'] for s in normalized['scenarios']] == ['REL-001','REL-002']
     return dict(result=normalized, events=events, times=times, peak=peak, writes=writes,
-                parent=usage.ru_maxrss*1024, tree=rss, disk=blocks,
-                read_blocks=usage.ru_inblock, written_blocks=usage.ru_oublock,
+                parent=maxrss*1024, parent_only=parent_hwm, tools=tools_hwm, tree=rss, disk=blocks,
+                read_blocks=read_blocks, written_blocks=written_blocks,
                 cache=disk(env['GOCACHE'])+disk(env['GOMODCACHE']))
 
 
@@ -157,7 +169,7 @@ def cell(mode, workers, cache):
             assert plain['result']==pairs[0][side]['result']
     record(name+'/copies',max(p['B']['peak'] for p in pairs),max(p['A']['peak'] for p in pairs))
     summary={}
-    for k in [*pairs[0]['A']['times'],'parent','tree','cache']:
+    for k in [*pairs[0]['A']['times'],'parent','parent_only','tools','tree','cache']:
         def get(r):
             return r[k] if k in r else r['times'][k]
         x,y=[[get(p[s]) for p in pairs] for s in 'AB']
@@ -186,9 +198,9 @@ for current in ([f'bytes-{n}' for n in ('128k','1m','2m')]+[f'metadata-{n}' for 
     manifest=json.loads((fixture/'manifest.json').read_text())
     shutil.copy(fixture/'manifest.json',out/(current+'.json'))
     for filename in ('info-refs','git-upload-pack'):
-        assert hashlib.sha256((fixture/filename).read_bytes()).hexdigest()==manifest[filename.replace('-','_')+'_sha256']
+        assert checksum(fixture/filename)==manifest[filename.replace('-','_')+'_sha256']
     for filename,meta in manifest['files'].items():
-        assert hashlib.sha256((fixture/'checkout'/filename).read_bytes()).hexdigest()==meta['sha256']
+        assert checksum(fixture/'checkout'/filename)==meta['sha256']
     server=subprocess.Popen(['./A-on','-test.run=^TestServePairs$'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
     try:
         address=server.stdout.readline().strip()
