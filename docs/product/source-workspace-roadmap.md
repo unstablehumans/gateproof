@@ -17,6 +17,10 @@ continue to govern assessment behavior and development workflow.
 
 ## Sequence
 
+Read the [Track S target architecture](../developer/source-workspace-architecture.md)
+for the assessment lifecycle, ownership rules, design decisions and
+verification points for each change.
+
 Start after the archived [dependency cache change](../../openspec/changes/archive/2026-12-17-share-dependency-cache-across-gates/proposal.md).
 Keep one Track S change active from planning through archive. Each change
 needs a separate approved and merged OpenSpec planning PR before its

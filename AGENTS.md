@@ -10,6 +10,13 @@ Before making changes, read:
 - `docs/product/implementation-roadmap.md`
 - `openspec/config.yaml`
 
+Before planning or implementing Track S (S01–S04), also read the
+[source and workspace roadmap](docs/product/source-workspace-roadmap.md)
+and [target architecture](docs/developer/source-workspace-architecture.md).
+Check the current milestone against the code and archived specifications.
+The interface sketches illustrate responsibilities and leave exact signatures
+to each change's design.
+
 ## Development Workflow
 
 All product functionality must be implemented through OpenSpec changes.

@@ -16,6 +16,13 @@ context: |
   Read both documents before proposing,
   designing or implementing any change.
 
+  Before planning or implementing Track S (S01-S04), also read
+  docs/product/source-workspace-roadmap.md and
+  docs/developer/source-workspace-architecture.md.
+  Use the roadmap for scope and dependencies and the target architecture
+  for decisions and trade-offs. Verify current behavior against the code
+  and archived specifications before designing the next increment.
+
   Product scope:
     Deterministic defect injection for evaluating
     existing development quality gates.
