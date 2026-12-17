@@ -15,6 +15,10 @@ jobs:
       matrix:
         provider: [local, git]
         shape: [many-small, few-large, monorepo, sweeps]
+        cache: [cold, warm]
+        exclude:
+          - shape: sweeps
+            cache: warm
     steps:
       - uses: actions/checkout@v5
         with:
@@ -38,11 +42,14 @@ jobs:
           lscpu
           go version
           df -h "$RUNNER_TEMP"
+      - name: Test source lifecycle on Linux
+        if: matrix.shape == 'sweeps'
+        run: go test -race -tags integration ./internal/source
       - name: Run paired acceptance checks
         run: |
-          bash scripts/s02/run.sh "${{ matrix.provider }}" "${{ matrix.shape }}"
+          bash scripts/s02/run.sh "${{ matrix.provider }}" "${{ matrix.shape }}" "${{ matrix.cache }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pairs-${{ matrix.provider }}-${{ matrix.shape }}
+          name: pairs-${{ matrix.provider }}-${{ matrix.shape }}-${{ matrix.cache }}
           path: ${{ runner.temp }}/evidence

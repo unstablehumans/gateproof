@@ -26,7 +26,7 @@ def process_tree(pid):
             continue
     return total
 
-provider, shape = sys.argv[1:]
+provider, shape, cache_group = sys.argv[1:]
 out = Path("evidence")
 rows = []
 issues = []
@@ -102,9 +102,12 @@ def execute(binary, env):
             spans = [e for e in events if e['Kind']=='scenario']
             assert len(spans)==2 and len([e for e in events if e['Kind']=='validation'])==2
             assert (max(e['Start'] for e in spans)<min(e['End'] for e in spans)) == (env['WORKERS']=='2')
+            assert all(g['successful'] and not g['findings'] for g in normalized['baseline'])
+            assert all(s['verdict']=='MISSED' and not s['evidence'] and all(g['successful'] and not g['findings'] for g in s['gates']) for s in normalized['scenarios'])
             assert [s['id'] for s in normalized['scenarios']] == ['REL-001','REL-002']
     return dict(result=normalized, events=events, times=times, peak=peak, writes=writes,
                 parent=usage.ru_maxrss*1024, tree=rss, disk=blocks,
+                read_blocks=usage.ru_inblock, written_blocks=usage.ru_oublock,
                 cache=disk(env['GOCACHE'])+disk(env['GOMODCACHE']))
 
 
@@ -143,6 +146,7 @@ def cell(mode, workers, cache):
         pair={s:run(s,mode,workers,cache,i) for s in ('AB' if i%2==0 else 'BA')}
         a,b=pair['A'],pair['B']
         assert a['result']==b['result']
+        assert sorted(e['Bytes'] for e in a['events'] if e['Kind']=='create')==sorted(e['Bytes'] for e in b['events'] if e['Kind']=='create')
         assert a['writes'].get('create')==b['writes'].get('create')
         pairs.append(pair)
     for side in 'AB':
@@ -165,6 +169,13 @@ def cell(mode, workers, cache):
             record(name+'/'+k,median(y),limit)
     with (out/'summary.jsonl').open('a') as f:
         print(json.dumps([name,summary]),file=f)
+    if mode=='scan':
+        for side in 'AB':
+            sample=pairs[0][side]
+            counts={k: sum(e['Kind']==k for e in sample['events']) for k in ('create','internal','release')}
+            assert counts['internal']>0 and counts['create']==counts['release']
+            print('evidence',name,side,counts,sample['writes'],'peak',sample['peak'])
+        print('medians',name,json.dumps({k: v[:2] for k,v in summary.items()}))
     return summary
 
 
@@ -174,6 +185,8 @@ for current in ([f'bytes-{n}' for n in ('128k','1m','2m')]+[f'metadata-{n}' for 
     os.environ['FIXTURE']=str(fixture)
     manifest=json.loads((fixture/'manifest.json').read_text())
     shutil.copy(fixture/'manifest.json',out/(current+'.json'))
+    for filename in ('info-refs','git-upload-pack'):
+        assert hashlib.sha256((fixture/filename).read_bytes()).hexdigest()==manifest[filename.replace('-','_')+'_sha256']
     for filename,meta in manifest['files'].items():
         assert hashlib.sha256((fixture/'checkout'/filename).read_bytes()).hexdigest()==meta['sha256']
     server=subprocess.Popen(['./A-on','-test.run=^TestServePairs$'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
@@ -183,7 +196,7 @@ for current in ([f'bytes-{n}' for n in ('128k','1m','2m')]+[f'metadata-{n}' for 
             for mode in ('capture','copy','verify','internal'):
                 sweeps[current,mode]=cell(mode,1,'cold')['parent']
         else:
-            for cache in ('cold','warm'):
+            for cache in [cache_group]:
                 serial=cell('scan',1,cache)['request']
                 parallel=cell('scan',2,cache)['request']
                 record(cache+'/inverse_speedup',parallel[1]/serial[1],parallel[0]/serial[0]/.8)

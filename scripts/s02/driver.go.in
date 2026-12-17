@@ -1,85 +1,116 @@
 package source
 
 import (
- "context"
- "encoding/json"
- "fmt"
- "net/http"
- "net/http/httptest"
- "os"
- "strconv"
- "testing"
- "time"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strconv"
+	"testing"
+	"time"
 
- "github.com/unstablehumans/gateproof/internal/app"
- "github.com/unstablehumans/gateproof/internal/engine"
- "github.com/unstablehumans/gateproof/internal/domain"
- "github.com/unstablehumans/gateproof/internal/report"
- "github.com/unstablehumans/gateproof/internal/workspace"
- "github.com/unstablehumans/gateproof/internal/s02probe"
+	"github.com/unstablehumans/gateproof/internal/app"
+	"github.com/unstablehumans/gateproof/internal/domain"
+	"github.com/unstablehumans/gateproof/internal/engine"
+	"github.com/unstablehumans/gateproof/internal/report"
+	"github.com/unstablehumans/gateproof/internal/s02probe"
+	"github.com/unstablehumans/gateproof/internal/workspace"
 )
 
 func TestServePairs(t *testing.T) {
- dir:=os.Getenv("FIXTURE")
- server:=httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
- name:="info-refs";if r.Method=="POST"{name="git-upload-pack"}
- http.ServeFile(w,r,dir+"/"+name)
- }))
- defer server.Close()
- fmt.Println(server.Listener.Addr())
- var b [1]byte
- os.Stdin.Read(b[:])
+	dir := os.Getenv("FIXTURE")
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := "info-refs"
+		if r.Method == "POST" {
+			name = "git-upload-pack"
+		}
+		http.ServeFile(w, r, dir+"/"+name)
+	}))
+	defer server.Close()
+	fmt.Println(server.Listener.Addr())
+	var b [1]byte
+	os.Stdin.Read(b[:])
 }
 
 func TestPair(t *testing.T) {
- ctx:=context.Background()
- check:=func(e error){if e!=nil{t.Fatal(e)}}
- dir:=os.Getenv("FIXTURE")
- parent:=os.Getenv("WORK")
- pol:=Policy{Include:func(string)bool{return true}}
- local:=Local{Dir:dir+"/checkout",Policy:pol}
- // The httptest TLS certificate is static. Use the same trusted fixture
- // transport, redirecting its address to the separate server process.
- trust:=httptest.NewTLSServer(nil);defer trust.Close()
- git:=Git{URL:FixtureURL,Policy:pol,transport:fixtureTransport{trust}}
- remote:=os.Getenv("PROVIDER")=="git"
- var src engine.SourceProvider=local
- if remote{src=git}
- mode:=os.Getenv("MODE")
- workers,_:=strconv.Atoi(os.Getenv("WORKERS"))
- data:=map[string]any{}
- if mode=="scan"{
- a,err:=app.New();check(err)
- done:=s02probe.Start("request")
- result:=a.Scan(ctx,app.ScanOptions{Source:src,Parent:parent,ScenarioConcurrency:workers,Warn:func(string)error{return nil}},engine.Publisher{})
- done()
- check(result.Err)
- if len(result.Scenarios)!=2||len(result.Baseline)!=2{t.Fatalf("%v %v %v",result.State,result.Baseline,result.Scenarios)}
- for _,sc:=range result.Scenarios{if sc.Validation==nil||!sc.Validation.DefectPresent||len(sc.GateRuns)!=2{t.Fatalf("%+v",sc)}}
- r:=report.Build(result,"paired",0)
- data["revision"]=result.Revision;data["scenarios"]=r.Scenarios;data["metrics"]=r.Metrics;data["baseline"]=r.Baseline
- }else{
- done:=s02probe.Start("capture")
- snap,err:=src.(interface{Capture(context.Context)(domain.Snapshot,error)}).Capture(ctx);check(err)
- done()
- data["revision"]=snap.Revision
- if mode!="capture"{
- m,err:=workspace.New(parent,"");check(err)
- w,err:=m.Create(ctx,snap.CopyFiles());check(err)
- if mode=="verify"{check(workspace.Verify(ctx,w,snap.Files,nil))}
- if mode=="internal"{
- finish:=s02probe.Start("internal")
- files,err:=workspace.Files(ctx,w);check(err)
- inner,err:=m.Create(ctx,files);check(err)
- finish()
- check(m.Release(ctx,inner))
- }
- check(m.Release(ctx,w));check(m.Close())
- }
- // CLOSE_SNAPSHOT
- }
- data["events"]=s02probe.Events
- data["tool_time"]=time.Now().Unix()
- encoded,err:=json.Marshal(data);check(err)
- fmt.Println(string(encoded))
+	ctx := context.Background()
+	check := func(e error) {
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	dir := os.Getenv("FIXTURE")
+	parent := os.Getenv("WORK")
+	pol := Policy{Include: func(string) bool { return true }}
+	local := Local{Dir: dir + "/checkout", Policy: pol}
+	// The httptest TLS certificate is static. Use the same trusted fixture
+	// transport, redirecting its address to the separate server process.
+	trust := httptest.NewTLSServer(nil)
+	defer trust.Close()
+	git := Git{URL: FixtureURL, Policy: pol, transport: fixtureTransport{trust}}
+	remote := os.Getenv("PROVIDER") == "git"
+	var src engine.SourceProvider = local
+	if remote {
+		src = git
+	}
+	mode := os.Getenv("MODE")
+	workers, _ := strconv.Atoi(os.Getenv("WORKERS"))
+	data := map[string]any{}
+	if mode == "scan" {
+		a, err := app.New()
+		check(err)
+		done := s02probe.Start("request")
+		result := a.Scan(ctx, app.ScanOptions{Source: src, Parent: parent, ScenarioConcurrency: workers, Warn: func(string) error { return nil }}, engine.Publisher{})
+		done()
+		check(result.Err)
+		if len(result.Scenarios) != 2 || len(result.Baseline) != 2 {
+			t.Fatalf("%v %v %v", result.State, result.Baseline, result.Scenarios)
+		}
+		for _, sc := range result.Scenarios {
+			if sc.Validation == nil || !sc.Validation.DefectPresent || len(sc.GateRuns) != 2 {
+				t.Fatalf("%+v", sc)
+			}
+		}
+		r := report.Build(result, "paired", 0)
+		data["revision"] = result.Revision
+		data["scenarios"] = r.Scenarios
+		data["metrics"] = r.Metrics
+		data["baseline"] = r.Baseline
+	} else {
+		done := s02probe.Start("capture")
+		snap, err := src.(interface {
+			Capture(context.Context) (domain.Snapshot, error)
+		}).Capture(ctx)
+		check(err)
+		done()
+		data["revision"] = snap.Revision
+		if mode != "capture" {
+			m, err := workspace.New(parent, "")
+			check(err)
+			w, err := m.Create(ctx, snap.CopyFiles())
+			check(err)
+			if mode == "verify" {
+				check(workspace.Verify(ctx, w, snap.Files, nil))
+			}
+			if mode == "internal" {
+				finish := s02probe.Start("internal")
+				files, err := workspace.Files(ctx, w)
+				check(err)
+				inner, err := m.Create(ctx, files)
+				check(err)
+				finish()
+				check(m.Release(ctx, inner))
+			}
+			check(m.Release(ctx, w))
+			check(m.Close())
+		}
+		// CLOSE_SNAPSHOT
+	}
+	data["events"] = s02probe.Events
+	data["tool_time"] = time.Now().Unix()
+	encoded, err := json.Marshal(data)
+	check(err)
+	fmt.Println(string(encoded))
 }

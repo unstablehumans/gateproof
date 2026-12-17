@@ -1,22 +1,49 @@
 package s02probe
-import ("sync";"time";"os";"path/filepath";"syscall";"io/fs")
-type Event struct{Kind string;Start,End,Bytes int64}
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sync"
+	"syscall"
+	"time"
+)
+
+type Event struct {
+	Kind              string
+	Start, End, Bytes int64
+}
+
 var Events []Event
 var mu sync.Mutex
-var epoch=time.Now()
-func Now()int64{return time.Since(epoch).Nanoseconds()}
-func Record(name string,start,n int64){
- e:=Event{name,start,Now(),n}
- mu.Lock();Events=append(Events,e);mu.Unlock()
+var epoch = time.Now()
+
+func Now() int64 { return time.Since(epoch).Nanoseconds() }
+func Record(name string, start, n int64) {
+	e := Event{name, start, Now(), n}
+	mu.Lock()
+	Events = append(Events, e)
+	mu.Unlock()
 }
-func Start(name string)func(){start:=Now();return func(){Record(name,start,0)}}
-func Disk(){
- if os.Getenv("SPACE")==""{return}
- var size int64
- seen:=map[[2]uint64]bool{}
- filepath.WalkDir(os.Getenv("WORK"),func(p string,d fs.DirEntry,err error)error{
- if err==nil{if i,e:=d.Info();e==nil{v:=i.Sys().(*syscall.Stat_t);k:=[2]uint64{uint64(v.Dev),uint64(v.Ino)};if !seen[k]{seen[k]=true;size+=v.Blocks*512}}}
- return nil
- })
- Record("disk",Now(),size)
+func Start(name string) func() { start := Now(); return func() { Record(name, start, 0) } }
+func Disk() {
+	if os.Getenv("SPACE") == "" {
+		return
+	}
+	var size int64
+	seen := map[[2]uint64]bool{}
+	filepath.WalkDir(os.Getenv("WORK"), func(p string, d fs.DirEntry, err error) error {
+		if err == nil {
+			if i, e := d.Info(); e == nil {
+				v := i.Sys().(*syscall.Stat_t)
+				k := [2]uint64{uint64(v.Dev), uint64(v.Ino)}
+				if !seen[k] {
+					seen[k] = true
+					size += v.Blocks * 512
+				}
+			}
+		}
+		return nil
+	})
+	Record("disk", Now(), size)
 }

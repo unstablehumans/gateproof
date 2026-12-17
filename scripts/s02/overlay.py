@@ -25,7 +25,12 @@ def edit(name, changes, probe=True):
 
 driver = (here / 'driver.go.in').read_text()
 if candidate:
-    driver = driver.replace('m.Create(ctx,snap.CopyFiles())','m.Allocate(ctx,snap)').replace('snap.Files,nil','snap,nil').replace('files,err:=workspace.Files(ctx,w);check(err)\n inner,err:=m.Create(ctx,files)','inner,err:=m.Copy(ctx,w)').replace('// CLOSE_SNAPSHOT','check(snap.Close())')
+    driver = driver.replace('m.Create(ctx, snap.CopyFiles())', 'm.Allocate(ctx, snap)')
+    driver = driver.replace('snap.Files, nil', 'snap, nil')
+    start = driver.index('files, err := workspace.Files(ctx, w)')
+    end = driver.index('m.Create(ctx, files)', start) + len('m.Create(ctx, files)')
+    driver = driver[:start] + 'inner, err := m.Copy(ctx, w)' + driver[end:]
+    driver = driver.replace('// CLOSE_SNAPSHOT', 'check(snap.Close())')
 put('source/s02_test.go', driver)
 put('s02probe/events.go', (here / 'probe.go.in').read_text())
 edit('source/fixture_integration.go', [('import (','import (\n"os"'), ('f.server.Listener.Addr().String()', 'os.Getenv("TLS_ADDRESS")')], False)
@@ -37,7 +42,7 @@ if instrument:
         around('gateResult, runErr := ports.Gates.RunGate(ctx, gate, gateWorkspace)','gate'),
         around('result, err = in.plan.Validate(ctx, w)','validation'),
         ('indices := make(chan int)', 'ready:=s02probe.Now();indices := make(chan int)'),
-        ('scenario := inventory[i].Scenario', 's02probe.Record("queue",ready,0);scenario := inventory[i].Scenario'),
+        ('scenario := inventory[i].Scenario', 'if i<limit{s02probe.Record("queue",s02probe.Now(),0)}else{s02probe.Record("queue",ready,0)};scenario := inventory[i].Scenario'),
         around('run := runScenario(ctx, ports, progress, assessment, inventory[i], target, capture, baselineByGate, halt)','scenario'),
         ('finish := func(state domain.AssessmentState, err error) Result {','finish := func(state domain.AssessmentState, err error) Result {\ndefer s02probe.Start("cleanup")()')])
     anchor = 'copy, err := e.Workspaces.Copy(ctx, r.Workspace)' if candidate else 'files, err := workspace.Files(ctx, r.Workspace)'
