@@ -12,6 +12,10 @@ The release track (P1–P3) and Product Documentation (D) cover work deferred
 from v0.1.0. Both can start after the MVP changes are archived. They may
 run in parallel with each other and with independent product tracks.
 
+[Track T — Target selection](target-selection-roadmap.md) builds on completed
+Track S and covers shared Go modules, common target gates and directory
+selection in CLI and Web.
+
 ## Track D — Product Documentation
 
 Help users run an assessment, interpret the evidence and improve their

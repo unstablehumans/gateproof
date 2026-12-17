@@ -17,6 +17,11 @@ Check the current milestone against the code and archived specifications.
 The interface sketches illustrate responsibilities and leave exact signatures
 to each change's design.
 
+Before planning or implementing Track T (T01–T02), read the
+[target selection roadmap](docs/product/target-selection-roadmap.md)
+and [target selection architecture](docs/developer/target-selection-architecture.md).
+Check the current milestone against the code and archived specifications.
+
 ## Development Workflow
 
 All product functionality must be implemented through OpenSpec changes.
