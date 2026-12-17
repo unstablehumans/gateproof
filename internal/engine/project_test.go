@@ -313,8 +313,8 @@ func TestPreparationInterrupt(t *testing.T) {
 
 type linkedWorkspace struct{ *fakeWorkspaceManager }
 
-func (l linkedWorkspace) Create(ctx context.Context, files map[string][]byte) (*language.Workspace, error) {
-	w, err := l.fakeWorkspaceManager.Create(ctx, files)
+func (l linkedWorkspace) Allocate(ctx context.Context, snap domain.Snapshot) (*language.Workspace, error) {
+	w, err := l.fakeWorkspaceManager.Allocate(ctx, snap)
 	if err != nil {
 		return nil, err
 	}
@@ -454,4 +454,35 @@ func TestPreserveExplicitSettingsOnCaptureFailure(t *testing.T) {
 	if got.State != domain.StateFailed || got.Settings == nil || got.Settings.Locale != "ru" || got.Settings.Format != "json" || len(got.Inventory) != 1 || got.Inventory[0].Decision != nil {
 		t.Errorf("lost prepared facts after failed capture: %+v", got)
 	}
+}
+
+type failingSession struct {
+	domain.Prepared
+	captured, closed bool
+}
+
+func (s *failingSession) Open(context.Context) (domain.Session, error) { return s, nil }
+func (s *failingSession) Capture(ctx context.Context) (domain.Snapshot, error) {
+	s.captured = true
+	return s.Prepared.Capture(ctx)
+}
+func (s *failingSession) Close() error { s.closed = true; return errors.New("release failed") }
+func TestInvalidDefaultClosesBeforeCapture(t *testing.T) {
+	p, _, _ := projectPorts(t, "bad")
+	s := &failingSession{}
+	p.Source = s
+	result := engine.Run(t.Context(), engine.Assessment{Project: &engine.Project{}}, p)
+	if !s.closed || s.captured || result.Err == nil || !strings.Contains(result.Err.Error(), "release failed") {
+		t.Fatal(s, result.Err)
+	}
+}
+
+func (s stoppedSource) Open(ctx context.Context) (domain.Session, error) {
+	snap, err := s.Capture(ctx)
+	return domain.Prepared{Snapshot: snap}, err
+}
+
+func (s deadlineSource) Open(ctx context.Context) (domain.Session, error) {
+	snap, err := s.Capture(ctx)
+	return domain.Prepared{Snapshot: snap}, err
 }

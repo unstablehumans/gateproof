@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/unstablehumans/gateproof/internal/execution"
-	"github.com/unstablehumans/gateproof/internal/workspace"
 )
 
 // capture shares a single budget across two independently drained pipes.
@@ -94,15 +93,15 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 			out.Err = execution.ErrDenied
 			return
 		}
-		files, err := workspace.Files(ctx, r.Workspace)
+		copy, err := e.Workspaces.Copy(ctx, r.Workspace)
 		if err != nil {
 			out.Err = execution.ErrStart
-			return
-		}
-		copy, err := e.Workspaces.Create(ctx, files)
-		if err != nil {
-			out.Err = execution.ErrStart
-			if errors.Is(err, execution.ErrCleanup) {
+			if ctx.Err() != nil {
+				out.Err = context.Cause(ctx)
+			}
+			if errors.Is(err, execution.ErrCleanupTimeout) {
+				out.Err = errors.Join(out.Err, execution.ErrCleanupTimeout)
+			} else if errors.Is(err, execution.ErrCleanup) {
 				out.Err = errors.Join(out.Err, execution.ErrCleanup)
 			}
 			return

@@ -4,6 +4,7 @@ package source
 
 import (
 	"context"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -41,15 +42,19 @@ type recordingPorts struct {
 	active int
 }
 
-func (r *recordingPorts) Create(_ context.Context, files map[string][]byte) (*language.Workspace, error) {
+func (r *recordingPorts) Allocate(ctx context.Context, snapshot domain.Snapshot) (*language.Workspace, error) {
 	w, err := language.OpenWorkspace(r.t.TempDir())
 	if err != nil {
 		return nil, err
 	}
-	for name, data := range files {
-		if err := w.WriteFile(name, data, 0600); err != nil {
-			return nil, err
+	if err = snapshot.Walk(ctx, func(name string, _ int64, r io.Reader) error {
+		b, e := io.ReadAll(r)
+		if e != nil {
+			return e
 		}
+		return w.WriteFile(name, b, 0600)
+	}); err != nil {
+		return nil, err
 	}
 	r.active++
 	return w, nil
@@ -82,8 +87,17 @@ type changingLocal struct {
 	t *testing.T
 }
 
-func (l changingLocal) Capture(ctx context.Context) (domain.Snapshot, error) {
-	snap, err := l.Local.Capture(ctx)
+type changingSession struct {
+	domain.Session
+	changingLocal
+}
+
+func (l changingLocal) Open(ctx context.Context) (domain.Session, error) {
+	s, e := l.Local.Open(ctx)
+	return changingSession{s, l}, e
+}
+func (l changingSession) Capture(ctx context.Context) (domain.Snapshot, error) {
+	snap, err := l.Session.Capture(ctx)
 	if err == nil {
 		for _, file := range []string{"go.mod", ".gateproof.yaml"} {
 			if e := os.WriteFile(filepath.Join(l.Dir, file), []byte("changed"), 0600); e != nil {

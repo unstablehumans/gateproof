@@ -54,14 +54,14 @@ func TestRejectDependencyWrites(t *testing.T) {
 
 type orderedCopies struct{ *fakeWorkspaceManager }
 
-func (m orderedCopies) Create(ctx context.Context, files map[string][]byte) (*language.Workspace, error) {
+func (m orderedCopies) Allocate(ctx context.Context, snap domain.Snapshot) (*language.Workspace, error) {
 	if len(m.created) != len(m.released) {
 		m.t.Error("previous operation still holds workspace")
 	}
-	if len(files) != 1 || string(files["project/testlang.project"]) != "demo\n" {
+	if len(snap.Files) != 1 || string(snap.Files["project/testlang.project"]) != "demo\n" {
 		m.t.Error("expected original capture")
 	}
-	return m.fakeWorkspaceManager.Create(ctx, files)
+	return m.fakeWorkspaceManager.Allocate(ctx, snap)
 }
 
 func TestOneCopyPerOperation(t *testing.T) {
@@ -79,8 +79,8 @@ type faultyReplay struct {
 	cause  error
 }
 
-func (m faultyReplay) Create(ctx context.Context, files map[string][]byte) (*language.Workspace, error) {
-	w, err := m.fakeWorkspaceManager.Create(ctx, files)
+func (m faultyReplay) Allocate(ctx context.Context, snap domain.Snapshot) (*language.Workspace, error) {
+	w, err := m.fakeWorkspaceManager.Allocate(ctx, snap)
 	// Preparation, two baseline gates and validation precede the first replay.
 	if err == nil && len(m.created) == 5 {
 		if m.cancel != nil {

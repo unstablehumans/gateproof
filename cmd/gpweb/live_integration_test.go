@@ -22,6 +22,11 @@ import (
 
 func privateGit(t *testing.T, repo source.Repository) (*httptest.Server, string) {
 	t.Helper()
+	return privateGitWithPayload(t, repo, 0)
+}
+
+func privateGitWithPayload(t *testing.T, repo source.Repository, size int64) (*httptest.Server, string) {
+	t.Helper()
 	dir := t.TempDir()
 	git := func(cmd *exec.Cmd) *exec.Cmd {
 		cmd.Dir = dir
@@ -41,7 +46,20 @@ func privateGit(t *testing.T, repo source.Repository) (*httptest.Server, string)
 			t.Fatal(err)
 		}
 	}
-	run(exec.CommandContext(t.Context(), "git", "add", "go.mod", "sample.go"))
+	if size > 0 {
+		f, err := os.Create(filepath.Join(dir, "synthetic.dat"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Truncate(size); err != nil {
+			_ = f.Close()
+			t.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(exec.CommandContext(t.Context(), "git", "add", "."))
 	run(exec.CommandContext(t.Context(), "git", "-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "commit", "-m", "fixture"))
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		user, password, ok := r.BasicAuth()
@@ -80,11 +98,11 @@ func TestLiveWeb(t *testing.T) {
 	if _, err := source.CaptureFixture(t.Context(), ts, source.Repository{URL: private.URL}, revision); err == nil {
 		t.Fatal("missing authentication accepted")
 	}
-	acquire := func(ctx context.Context, repo source.Repository, ref string) (domain.Snapshot, error) {
+	acquire := func(ctx context.Context, repo source.Repository, ref string) (domain.Session, error) {
 		if repo.URL == private.URL {
-			return source.CaptureFixture(ctx, ts, repo, ref)
+			return source.OpenFixture(ctx, ts, repo, ref)
 		}
-		return capture(ctx, repo, ref)
+		return openSource(ctx, repo, ref)
 	}
 	regular := liveService(t, private, acquire, 900, 86400)
 	short := liveService(t, private, acquire, 5, 60)
@@ -96,7 +114,7 @@ func TestLiveWeb(t *testing.T) {
 		t.Error(err)
 	}
 }
-func liveService(t *testing.T, private source.Repository, acquire func(context.Context, source.Repository, string) (domain.Snapshot, error), ttl, retention int) string {
+func liveService(t *testing.T, private source.Repository, acquire func(context.Context, source.Repository, string) (domain.Session, error), ttl, retention int) string {
 	t.Helper()
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {

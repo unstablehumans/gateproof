@@ -2,7 +2,6 @@ package workspace
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -10,39 +9,18 @@ import (
 	"github.com/unstablehumans/gateproof/internal/language"
 )
 
-// Files returns an independent copy of regular file contents in w. Links and
-// special files are rejected so a snapshot cannot import data from elsewhere.
+// Files reads a workspace into memory for test fixture assertions.
 func Files(ctx context.Context, w *language.Workspace) (map[string][]byte, error) {
-	if w == nil {
-		return nil, fmt.Errorf("workspace: nil workspace")
-	}
-	root, err := w.OpenRoot()
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = root.Close() }()
 	files := map[string][]byte{}
-	err = fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if entry.IsDir() {
+	err := walkInputs(ctx, w, func(dir *os.Root, base, name string, info os.FileInfo) error {
+		return withInput(dir, base, info, func(r io.Reader) error {
+			data, err := io.ReadAll(r)
+			if err != nil {
+				return err
+			}
+			files[name] = data
 			return nil
-		}
-		f, err := OpenRegular(root, name)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = f.Close() }()
-		data, err := io.ReadAll(f)
-		if err != nil {
-			return err
-		}
-		files[name] = data
-		return nil
+		})
 	})
 	if err != nil {
 		return nil, err

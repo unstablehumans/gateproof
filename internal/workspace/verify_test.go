@@ -1,8 +1,10 @@
 package workspace
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -19,7 +21,7 @@ func TestVerifyTree(t *testing.T) {
 	added := map[string][]byte{"dir/test": []byte("marker")}
 	check := func(want bool) {
 		t.Helper()
-		err := Verify(t.Context(), w, files, added)
+		err := verify(t.Context(), w, fixtureFiles(files), added)
 		if (err == nil) != want {
 			t.Fatalf("Verify = %v, want valid=%t", err, want)
 		}
@@ -52,7 +54,7 @@ func TestVerifyTree(t *testing.T) {
 	check(false)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := Verify(ctx, w, files, added); !errors.Is(err, context.Canceled) {
+	if err := verify(ctx, w, fixtureFiles(files), added); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }
@@ -71,17 +73,66 @@ func (c *cancelOnRead) Err() error {
 }
 
 func TestCompareInterruptedBetweenChunks(t *testing.T) {
-	dir := t.TempDir()
 	data := []byte("several chunks")
-	if err := os.WriteFile(filepath.Join(dir, "input"), data, 0600); err != nil {
+	if err := compareInput(&cancelOnRead{Context: t.Context()}, bytes.NewReader(data), bytes.NewReader(data), int64(len(data)), make([]byte, 2), make([]byte, 2)); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	root, err := os.OpenRoot(dir)
+}
+
+func fixtureFiles(files map[string][]byte) fileWalk {
+	return func(_ context.Context, visit func(string, int64, io.Reader) error) error {
+		for name, payload := range files {
+			if err := visit(name, int64(len(payload)), bytes.NewReader(payload)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+}
+
+type boundedInput struct {
+	io.Reader
+	t *testing.T
+}
+
+func (r boundedInput) Read(p []byte) (int, error) {
+	if len(p) > 64*1024 {
+		r.t.Fatalf("read request too large: %d bytes", len(p))
+	}
+	return r.Reader.Read(p)
+}
+
+func TestVerifyStreamsAcrossBoundaries(t *testing.T) {
+	w, err := language.OpenWorkspace(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = root.Close() }()
-	if err := compareFile(&cancelOnRead{Context: t.Context()}, root, "input", data, make([]byte, 2)); !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
+	data := bytes.Repeat([]byte{7}, 2*64*1024+1)
+	ref := func(_ context.Context, visit func(string, int64, io.Reader) error) error {
+		return visit("dir/file", int64(len(data)), boundedInput{bytes.NewReader(data), t})
+	}
+	altered := bytes.Clone(data)
+	altered[64*1024] = 8
+	for _, test := range []struct {
+		name    string
+		current []byte
+		valid   bool
+	}{
+		{"matching", data, true},
+		{"short", data[:len(data)-1], false},
+		{"long", append(bytes.Clone(data), 7), false},
+		{"altered", altered, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if err := w.WriteFile("dir/file", test.current, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := verify(t.Context(), w, ref, nil); (err == nil) != test.valid {
+				t.Fatalf("verify = %v, want valid=%t", err, test.valid)
+			}
+		})
+	}
+	if err := verify(t.Context(), w, ref, map[string][]byte{"dir/file": data}); err == nil {
+		t.Fatal("allowed overlapping addition")
 	}
 }

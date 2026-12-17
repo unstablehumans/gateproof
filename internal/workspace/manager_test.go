@@ -1,13 +1,17 @@
 package workspace
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
+	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/execution"
 )
 
@@ -379,5 +383,91 @@ func TestRemovalDeadlineAndConcurrentRetry(t *testing.T) {
 	}
 	if _, err := os.Stat(w.Root()); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("late removal: %v", err)
+	}
+}
+
+func TestStreamedAllocationRejectsSubstitutedRoot(t *testing.T) {
+	parent := t.TempDir()
+	m, err := New(parent, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := m.allocate(t.Context(), func(_ context.Context, visit func(string, int64, io.Reader) error) error {
+		entries, err := os.ReadDir(parent)
+		if err != nil {
+			return err
+		}
+		dir := filepath.Join(parent, entries[0].Name())
+		if err := os.Rename(dir, dir+"-owned"); err != nil {
+			return err
+		}
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			return err
+		}
+		return visit("input", 1, bytes.NewReader([]byte{1}))
+	})
+	if output != nil || !errors.Is(err, execution.ErrCleanup) {
+		t.Fatalf("allocate = %v, %v", output, err)
+	}
+	entries, err := os.ReadDir(parent)
+	if err != nil || len(entries) != 2 {
+		t.Fatalf("preservation: %v, %v", entries, err)
+	}
+	if _, err := os.Stat(filepath.Join(parent, entries[0].Name(), "input")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("wrote to substituted root: %v", err)
+	}
+}
+
+func TestStreamedAllocationReturnsCopyAndCleanupFailures(t *testing.T) {
+	m, err := New(t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.remove = func(string, os.FileInfo) error { return execution.ErrCleanup }
+	output, err := m.allocate(t.Context(), func(_ context.Context, visit func(string, int64, io.Reader) error) error {
+		return visit("short", 2, bytes.NewReader([]byte{1}))
+	})
+	if output != nil || !errors.Is(err, io.ErrUnexpectedEOF) || !errors.Is(err, execution.ErrCleanup) {
+		t.Fatalf("allocate = %v, %v", output, err)
+	}
+	m.remove = removeAllocation
+	if err := m.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := os.ReadDir(m.parent); err != nil || len(entries) != 0 {
+		t.Fatalf("close did not retry failed cleanup: %v, %v", entries, err)
+	}
+}
+
+func TestParallelStreamedAllocations(t *testing.T) {
+	m, err := New(t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := bytes.Repeat([]byte{7}, 3*chunkSize+1)
+	snapshot := domain.Snapshot{Files: map[string][]byte{"nested/file": data, "empty": nil}}
+	for _, marker := range []byte{1, 2, 3} {
+		t.Run(strconv.Itoa(int(marker)), func(t *testing.T) {
+			t.Parallel()
+			w, err := m.Allocate(t.Context(), snapshot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := m.Release(context.Background(), w); err != nil {
+					t.Error(err)
+				}
+			})
+			if err := Verify(t.Context(), w, snapshot, nil); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.WriteFile("nested/file", []byte{marker}, 0600); err != nil {
+				t.Fatal(err)
+			}
+			current, err := w.ReadFile("nested/file")
+			if err != nil || !bytes.Equal(current, []byte{marker}) || data[0] != 7 {
+				t.Fatalf("shared write: %v, %v", current, err)
+			}
+		})
 	}
 }

@@ -22,14 +22,12 @@ import (
 
 // SourceProvider provides the assessed project's file content.
 type SourceProvider interface {
-	// Capture obtains one revision for the entire assessment.
-	Capture(ctx context.Context) (domain.Snapshot, error)
+	Open(ctx context.Context) (domain.Session, error)
 }
 
 // WorkspaceManager creates and releases isolated workspaces.
 type WorkspaceManager interface {
-	// Create returns a new isolated workspace populated with the files.
-	Create(ctx context.Context, files map[string][]byte) (*language.Workspace, error)
+	Allocate(ctx context.Context, snapshot domain.Snapshot) (*language.Workspace, error)
 	// Release releases the workspace and its resources.
 	Release(ctx context.Context, workspace *language.Workspace) error
 }
@@ -172,11 +170,15 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 
 	// Publish the terminal transition only after all resource owners have
 	// attempted cleanup. No deferred release can change an emitted result.
+	var snapshot domain.Snapshot
 	finish := func(state domain.AssessmentState, err error) Result {
 		cleanup, cancel := execution.CleanupContext(ctx)
 		defer cancel()
 		if closer, ok := ports.Workspaces.(io.Closer); ok {
 			err = errors.Join(err, execution.StartCleanup(closer.Close).Wait(cleanup))
+		}
+		if snapshot.View != nil {
+			err = errors.Join(err, execution.StartCleanup(snapshot.Close).Wait(cleanup))
 		}
 		cause := contextCause(ctx)
 		if cause != nil {
@@ -284,7 +286,7 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 }
 
 func prepareInputs(ctx context.Context, assessment *Assessment, ports Ports, snapshot domain.Snapshot, settings *config.Config, result *Result) (err error) {
-	w, err := ports.Workspaces.Create(ctx, snapshot.CopyFiles())
+	w, err := ports.Workspaces.Allocate(ctx, snapshot)
 	if err != nil {
 		return fmt.Errorf("engine: create preparation workspace: %w", err)
 	}
@@ -302,7 +304,7 @@ func prepareInputs(ctx context.Context, assessment *Assessment, ports Ports, sna
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := workspace.Verify(ctx, w, snapshot.Files, nil); err != nil {
+	if err := workspace.Verify(ctx, w, snapshot, nil); err != nil {
 		return fmt.Errorf("engine: dependency inputs: %w", err)
 	}
 	for i := range result.Inventory {
@@ -321,7 +323,7 @@ func prepareInputs(ctx context.Context, assessment *Assessment, ports Ports, sna
 		}
 		entry.Decision = &decision
 	}
-	return workspace.Verify(ctx, w, snapshot.Files, nil)
+	return workspace.Verify(ctx, w, snapshot, nil)
 }
 
 // scheduleScenarios executes the selected scenarios on bounded parallel
@@ -624,7 +626,7 @@ func (in gateInput) create(ctx context.Context, ports Ports) (*language.Workspac
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	w, err := ports.Workspaces.Create(ctx, in.binding.Capture.CopyFiles())
+	w, err := ports.Workspaces.Allocate(ctx, in.binding.Capture.Snapshot())
 	if err != nil {
 		return nil, err
 	}

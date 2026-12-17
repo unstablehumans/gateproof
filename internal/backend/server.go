@@ -43,13 +43,14 @@ type Options struct {
 	Repositories        []source.Repository
 	Commands            []Command
 	Ports               engine.Ports
-	Capture             func(context.Context, source.Repository, string) (domain.Snapshot, error)
+	Open                func(context.Context, source.Repository, string) (domain.Session, error)
 	Run                 Runner
 }
 type object = map[string]any
 type Server struct {
 	o            Options
 	active       int
+	draining     int
 	queue        []*run
 	mu           sync.Mutex
 	sessions     map[string]*session

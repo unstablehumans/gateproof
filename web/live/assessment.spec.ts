@@ -204,13 +204,15 @@ for (const [kind, url, ref] of [
       unexpectedDownloads.push(file.suggestedFilename()),
     );
     if (kind === "private") {
+      await expect
+        .poll(async () =>
+          (await page.request.get(`${origin}/api/v1/capabilities`)).status(),
+        )
+        .toBe(409);
       const session = await page.request.get(`${origin}/api/v1/session`);
       expect(Date.parse((await session.json()).setup_expires_at)).toBeLessThan(
         Date.now(),
       );
-      expect(
-        (await page.request.get(`${origin}/api/v1/capabilities`)).status(),
-      ).toBe(409);
       await screenshots(page, "report");
       await expect(page.getByText("Access ended")).toBeVisible({
         timeout: 65000,

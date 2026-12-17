@@ -140,7 +140,7 @@ func (j *run) progress(u Update) {
 		j.emit("scenario_started", object{"scenario_id": u.Scenario})
 	}
 }
-func (s *Server) admit(v *session, in launch, job Job, review object) (int, object, *failure) {
+func (s *Server) admit(v *session, in launch, job *Job, review object) (int, object, *failure) {
 	key := digest(in)
 	input, effective := digest(in.Setup), digest(review)
 	s.mu.Lock()
@@ -176,13 +176,15 @@ func (s *Server) admit(v *session, in launch, job Job, review object) (int, obje
 	if b.effective != effective || in.Catalog != review["catalog_version"] {
 		return 0, nil, stale
 	}
-	if len(v.runs) >= 16 || s.active+len(s.queue) >= s.o.Workers+s.o.Pending {
+	if len(v.runs) >= 16 || s.active+s.draining+len(s.queue) >= s.o.Workers+s.o.Pending {
 		return 0, nil, &failure{429, "QUEUE_FULL", nil}
 	}
 	delete(v.reviews, in.ID)
 	ctx, stop := context.WithDeadline(v.ctx, job.Deadline)
 	ids, _ := review["scenario_ids"].([]string)
-	j := &run{id: in.ID, request: key, job: &job, ctx: ctx, stop: stop, total: len(ids), selection: ids, changed: make(chan struct{})}
+	queued := *job
+	job.storage, job.Snapshot = nil, domain.Snapshot{}
+	j := &run{id: in.ID, request: key, job: &queued, ctx: ctx, stop: stop, total: len(ids), selection: ids, changed: make(chan struct{})}
 	v.runs[in.ID] = j
 	j.transition(domain.StateQueued)
 	snapshot := j.snapshot()
@@ -203,8 +205,21 @@ func (s *Server) cancel(j *run) {
 		if i := slices.Index(s.queue, j); i >= 0 {
 			s.queue = slices.Delete(s.queue, i, i+1)
 		}
+		job := j.job
 		j.job = nil
-		s.finish(j, interrupted(j.ctx))
+		state := interrupted(j.ctx)
+		s.draining++
+		s.wg.Go(func() {
+			err := job.storage.close()
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if err != nil {
+				slog.Error("assessment storage cleanup failed")
+				j.log("error", "cleanup_failed")
+			}
+			s.finish(j, state)
+			s.draining--
+		})
 	}
 }
 func interrupted(ctx context.Context) domain.AssessmentState {
@@ -237,15 +252,34 @@ func (s *Server) execute(j *run, job Job) {
 		defer s.mu.Unlock()
 		j.progress(u)
 	})
+	cleanupErr := job.storage.close()
+	cleanupFailed := cleanupErr != nil || errors.Is(err, execution.ErrCleanup) || result != nil && result.CleanupFailed
 	var doc []byte
 	state := interrupted(j.ctx)
-	if err == nil && result != nil && result.AssessmentID == j.id && result.State.IsTerminal() {
+	if (err == nil || errors.Is(err, execution.ErrCleanup)) && result != nil && result.AssessmentID == j.id && result.State.IsTerminal() {
+		if cleanupFailed {
+			result.CleanupFailed = true
+			switch {
+			case result.State == domain.StateCancelled || result.State == domain.StateTimeout:
+				// Preserve the runner's recorded interruption.
+			case state == domain.StateCancelled:
+				result.State, result.Err = state, "cancelled"
+			case state == domain.StateTimeout:
+				result.State, result.Err = state, "timeout"
+			default:
+				result.State = domain.StateFailed
+				if result.Err == "" {
+					result.Err = "cleanup"
+				}
+			}
+			result.Incomplete = true
+		}
 		if b, e := json.Marshal(result); e == nil && len(b) <= 64<<20 {
 			doc = b
 			state = result.State
 		}
 	}
-	cleanupFailed := errors.Is(err, execution.ErrCleanup) || result != nil && result.CleanupFailed
+
 	slog.Info("assessment finished", "cleanup_failed", cleanupFailed, "state", state.String(), "report", doc != nil)
 	s.mu.Lock()
 	defer s.mu.Unlock()

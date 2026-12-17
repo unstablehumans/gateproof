@@ -201,3 +201,8 @@ func assertEmpty(t *testing.T, dir string) {
 		t.Fatalf("cleanup: %v %v", files, err)
 	}
 }
+
+func (f fixtureSource) Open(ctx context.Context) (domain.Session, error) {
+	snap, err := f.Capture(ctx)
+	return domain.Prepared{Snapshot: snap}, err
+}

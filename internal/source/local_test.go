@@ -50,18 +50,20 @@ func TestLocalCapture(t *testing.T) {
 	selectFile := func(s string) bool { return s != "ignored.dat" }
 	l := source.Local{Dir: dir, Policy: source.Policy{Include: selectFile}}
 	a, err := l.Capture(t.Context())
+	source.CloseFixture(t, a)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(a.Files) != 3 || string(a.Files["pkg/new.go"]) != "pkg/new.go" || len(a.Revision) != 64 {
+	if len(source.FixtureFiles(t, a)) != 3 || string(source.FixtureFiles(t, a)["pkg/new.go"]) != "pkg/new.go" || len(a.Revision) != 64 {
 		t.Fatal(a)
 	}
-	a.Files["main.go"][0] = 'X'
+	source.FixtureFiles(t, a)["main.go"][0] = 'X'
 	t.Chdir(dir)
 	l.Dir = ""
 	put(t, dir, "ignored.dat", "ignored")
 	b, err := l.Capture(t.Context())
-	if err != nil || b.Revision != a.Revision || string(b.Files["main.go"]) != "main.go" {
+	source.CloseFixture(t, b)
+	if err != nil || b.Revision != a.Revision || string(source.FixtureFiles(t, b)["main.go"]) != "main.go" {
 		t.Fatal(b, err)
 	}
 	other := t.TempDir()
@@ -70,11 +72,13 @@ func TestLocalCapture(t *testing.T) {
 	}
 	l.Dir = other
 	c, err := l.Capture(t.Context())
+	source.CloseFixture(t, c)
 	if err != nil || c.Revision != a.Revision {
 		t.Fatal(c, err)
 	}
 	put(t, other, "main.go", "edited")
 	d, err := l.Capture(t.Context())
+	source.CloseFixture(t, d)
 	if err != nil || d.Revision == c.Revision {
 		t.Fatal(d, err)
 	}
@@ -82,6 +86,7 @@ func TestLocalCapture(t *testing.T) {
 		t.Fatal(err)
 	}
 	e, err := l.Capture(t.Context())
+	source.CloseFixture(t, e)
 	if err != nil || e.Revision == d.Revision {
 		t.Fatal(e, err)
 	}
@@ -95,7 +100,8 @@ func TestCaptureFailsClosed(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			p.Include = func(string) bool { return true }
 			got, err := (source.Local{Dir: dir, Policy: p}).Capture(t.Context())
-			if err == nil || got.Files != nil {
+			source.CloseFixture(t, got)
+			if err == nil || source.FixtureFiles(t, got) != nil {
 				t.Fatal(got, err)
 			}
 		})
@@ -110,11 +116,12 @@ func TestCaptureFailsClosed(t *testing.T) {
 	// material: captured, never analyzed.
 	put(t, dir, "token.go", "-----BEGIN "+"PRIVATE KEY-----\ngp-synthetic")
 	got, err := l.Capture(t.Context())
+	source.CloseFixture(t, got)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if data, ok := got.Files["token.go"]; !ok || !strings.Contains(string(data), "PRIVATE KEY") {
-		t.Fatalf("secret-shaped content must be captured as project material: %v", got.Files)
+	if data, ok := source.FixtureFiles(t, got)["token.go"]; !ok || !strings.Contains(string(data), "PRIVATE KEY") {
+		t.Fatalf("secret-shaped content must be captured as project material: %v", source.FixtureFiles(t, got))
 	}
 	l.Dir = dir + "/missing"
 	if _, err := l.Capture(t.Context()); err == nil {
@@ -137,16 +144,17 @@ func TestLocalCredentialLikeNames(t *testing.T) {
 		put(t, dir, name, "fixture")
 	}
 	snap, err := (source.Local{Dir: dir, Policy: source.Policy{Include: func(string) bool { return true }}}).Capture(t.Context())
+	source.CloseFixture(t, snap)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range keep {
-		if _, ok := snap.Files[name]; !ok {
+		if _, ok := source.FixtureFiles(t, snap)[name]; !ok {
 			t.Errorf("dropped selected file %s", name)
 		}
 	}
 	for _, name := range exclude {
-		if _, ok := snap.Files[name]; ok {
+		if _, ok := source.FixtureFiles(t, snap)[name]; ok {
 			t.Errorf("included sensitive file %s", name)
 		}
 	}
@@ -162,13 +170,14 @@ func TestSuspectedSecretContentIsCaptured(t *testing.T) {
 	put(t, dir, "main.go", "package main")
 	put(t, dir, name, content)
 	snap, err := (source.Local{Dir: dir, Policy: source.Policy{Include: func(string) bool { return true }}}).Capture(t.Context())
+	source.CloseFixture(t, snap)
 	if err != nil {
 		t.Fatalf("capture failed on secret-shaped content: %v", err)
 	}
-	if got := snap.Files[name]; string(got) != content {
+	if got := source.FixtureFiles(t, snap)[name]; string(got) != content {
 		t.Fatalf("captured %q, want the original bytes", got)
 	}
-	if _, ok := snap.Files["main.go"]; !ok {
+	if _, ok := source.FixtureFiles(t, snap)["main.go"]; !ok {
 		t.Error("sibling file missing from the snapshot")
 	}
 }

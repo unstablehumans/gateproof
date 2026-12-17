@@ -12,6 +12,7 @@ import (
 
 	"github.com/unstablehumans/gateproof/internal/config"
 	"github.com/unstablehumans/gateproof/internal/domain"
+	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/gates"
 	"github.com/unstablehumans/gateproof/internal/language"
 )
@@ -83,25 +84,38 @@ func (a *Assessment) capture(ctx context.Context, p Ports, started time.Time) (d
 			defer cancel()
 		}
 	}
-	snapshot, err := p.Source.Capture(ctx)
+	session, err := p.Source.Open(ctx)
 	if err != nil {
 		return domain.Snapshot{}, settings, fmt.Errorf("engine: provide source: %w", err)
 	}
-	if err := ctx.Err(); err != nil {
-		return domain.Snapshot{}, settings, err
-	}
-	if a.Project == nil {
-		return snapshot, nil, nil
-	}
-	if snapshot.Revision == "" {
-		return domain.Snapshot{}, settings, errors.New("engine: missing source identity")
-	}
-	if a.Project.ConfigFile == "" {
-		if err := load(snapshot.Files); err != nil {
-			return domain.Snapshot{}, settings, err
+	var snapshot domain.Snapshot
+	if a.Project != nil && a.Project.ConfigFile == "" {
+		var data []byte
+		var present bool
+		data, present, err = session.ReadConfig(ctx)
+		if err == nil {
+			files := map[string][]byte{}
+			if present {
+				files[config.DefaultFile] = data
+			}
+			err = load(files)
+		}
+		if err == nil && settings.Limits.Timeout > 0 {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithDeadline(ctx, started.Add(settings.Limits.Timeout))
+			defer cancel()
 		}
 	}
-	return snapshot, settings, nil
+	if err == nil && ctx.Err() == nil {
+		snapshot, err = session.Capture(ctx)
+	}
+	cleanup, cancel := execution.CleanupContext(ctx)
+	defer cancel()
+	err = errors.Join(err, execution.StartCleanup(session.Close).Wait(cleanup), ctx.Err())
+	if err == nil && a.Project != nil && snapshot.Revision == "" {
+		err = errors.New("engine: missing source identity")
+	}
+	return snapshot, settings, err
 }
 
 // Eligible matches detected targets to the configured identities without running tools.

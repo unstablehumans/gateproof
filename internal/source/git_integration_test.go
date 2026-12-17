@@ -16,7 +16,8 @@ func TestPublicHTTPS(t *testing.T) {
 	const revision = "62dbbb25e29088dfcce43f67ab3ce4f762f84b63"
 	g := Git{URL: "https://github.com/unstablehumans/gateproof.git", Ref: revision, Policy: Policy{Include: func(p string) bool { return p == "go.mod" }}}
 	snap, err := g.Capture(t.Context())
-	if err != nil || snap.Revision != revision || len(snap.Files["go.mod"]) == 0 {
+	CloseFixture(t, snap)
+	if err != nil || snap.Revision != revision || len(FixtureFiles(t, snap)["go.mod"]) == 0 {
 		t.Fatal(snap.Revision, err)
 	}
 }

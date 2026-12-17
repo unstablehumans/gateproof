@@ -2,7 +2,10 @@ package backend
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +13,7 @@ import (
 	"time"
 
 	"github.com/unstablehumans/gateproof/internal/domain"
+	"github.com/unstablehumans/gateproof/internal/execution/lease"
 )
 
 func TestSpentDeadline(t *testing.T) {
@@ -32,7 +36,7 @@ func TestSpentDeadline(t *testing.T) {
 				s.active = 1
 				deadline = time.Now().Add(20 * time.Millisecond)
 			}
-			code, _, err := s.admit(v, in, Job{ID: in.ID, Started: start, Deadline: deadline}, rev)
+			code, _, err := s.admit(v, in, &Job{ID: in.ID, Started: start, Deadline: deadline}, rev)
 			if err != nil || code != 202 {
 				t.Fatal(code, err)
 			}
@@ -109,6 +113,143 @@ func TestExpiredStreamBatch(t *testing.T) {
 		s.events(w, httptest.NewRequest("GET", "/?after=0", nil), v, j)
 		if strings.Contains(w.Body.String(), "id: 2") {
 			t.Error("expired events delivered after a blocked write")
+		}
+	})
+}
+
+func TestQueuedOwnershipClearsBeforeTerminal(t *testing.T) {
+	s := New(Options{Workers: 0, Pending: 1, Root: t.TempDir(), Run: func(context.Context, Job, func(Update)) (*Result, error) {
+		t.Error("ran a cancelled queued assessment")
+		return nil, nil
+	}})
+	defer s.Close()
+	v := &session{ctx: t.Context(), expires: time.Now().Add(time.Minute), reviews: map[string]binding{}, runs: map[string]*run{}}
+	in := launch{ID: "queued", Catalog: "catalog"}
+	rev := object{"scenario_ids": []string{"x"}, "catalog_version": "catalog"}
+	v.reviews[in.ID] = binding{input: digest(in.Setup), effective: digest(rev), until: v.expires}
+	storage, err := newLaunchStorage(s.o.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := Job{ID: in.ID, Deadline: time.Now().Add(time.Minute), storage: storage}
+	if code, _, failure := s.admit(v, in, &job, rev); code != 202 || failure != nil || job.storage != nil {
+		t.Fatal(code, failure, job.storage)
+	}
+	s.mu.Lock()
+	j := v.runs[in.ID]
+	s.cancel(j)
+	s.mu.Unlock()
+	for {
+		s.mu.Lock()
+		state, changed := j.state, j.changed
+		s.mu.Unlock()
+		if state.IsTerminal() {
+			if state != domain.StateCancelled {
+				t.Fatal(state)
+			}
+			break
+		}
+		select {
+		case <-changed:
+		case <-time.After(time.Second):
+			t.Fatal("cancellation did not finish")
+		}
+	}
+	if _, err := os.Stat(storage.dir); !os.IsNotExist(err) {
+		t.Fatalf("queued storage survived terminal publication: %v", err)
+	}
+}
+
+type closingView struct {
+	domain.View
+	started chan struct{}
+	release chan struct{}
+}
+
+func (v closingView) Close() error {
+	close(v.started)
+	<-v.release
+	return errors.New("synthetic removal failure")
+}
+
+func TestCleanupFailureBeforeTerminalReport(t *testing.T) {
+	for _, interrupted := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, stop := context.WithCancel(t.Context())
+			defer stop()
+			view := closingView{started: make(chan struct{}), release: make(chan struct{})}
+			s := New(Options{Workers: 1, Root: t.TempDir(), Run: func(_ context.Context, job Job, _ func(Update)) (*Result, error) {
+				if interrupted {
+					stop()
+				}
+				return &Result{AssessmentID: job.ID, State: domain.StateCompleted}, nil
+			}})
+			defer s.Close()
+			v := &session{ctx: ctx, expires: time.Now().Add(time.Minute), reviews: map[string]binding{}, runs: map[string]*run{}}
+			in := launch{ID: "finishing", Catalog: "catalog"}
+			rev := object{"scenario_ids": []string{"x"}, "catalog_version": "catalog"}
+			v.reviews[in.ID] = binding{input: digest(in.Setup), effective: digest(rev), until: v.expires}
+			storage, err := newLaunchStorage(s.o.Root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			storage.snapshot = domain.Snapshot{View: view}
+			job := Job{ID: in.ID, Deadline: time.Now().Add(time.Minute), storage: storage}
+			if code, _, failure := s.admit(v, in, &job, rev); code != 202 || failure != nil {
+				t.Fatal(code, failure)
+			}
+			<-view.started
+			s.mu.Lock()
+			j := v.runs[in.ID]
+			pending := !j.state.IsTerminal() && j.doc == nil && j.expires.IsZero()
+			s.mu.Unlock()
+			close(view.release)
+			synctest.Wait()
+			if !pending {
+				t.Error("terminal report was visible during cleanup")
+			}
+			want, wantCause := domain.StateFailed, "cleanup"
+			if interrupted {
+				want, wantCause = domain.StateCancelled, "cancelled"
+			}
+			var r Result
+			if err := json.Unmarshal(j.doc, &r); err != nil || j.state != want || r.State != want || r.Err != wantCause || !r.CleanupFailed || !r.Incomplete {
+				t.Fatalf("cleanup report: public %s, report %s, cause %q, cleanup %v, incomplete %v, decode %v", j.state, r.State, r.Err, r.CleanupFailed, r.Incomplete, err)
+			}
+			if _, err := os.Stat(storage.dir); !os.IsNotExist(err) {
+				t.Fatalf("owned parent survived cleanup: %v", err)
+			}
+		})
+	}
+}
+
+func TestCleanupWaitsForInheritedLease(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		storage, err := newLaunchStorage(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		lease, err := lease.Own(storage.dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- storage.close() }()
+		synctest.Wait()
+		select {
+		case err := <-done:
+			_ = lease.Close()
+			t.Fatalf("cleanup returned with a live lease: %v", err)
+		default:
+		}
+		if err := lease.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(storage.dir); !os.IsNotExist(err) {
+			t.Fatalf("parent survived lease drain: %v", err)
 		}
 	})
 }

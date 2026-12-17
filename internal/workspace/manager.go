@@ -3,11 +3,12 @@ package workspace
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
-	"sort"
 	"sync"
 
 	"github.com/unstablehumans/gateproof/internal/domain"
@@ -23,12 +24,13 @@ type allocation struct {
 
 // Manager owns all workspaces it issues.
 type Manager struct {
-	mu            sync.Mutex
-	parent        string
-	privateParent os.FileInfo
-	remove        func(string, os.FileInfo) error
-	owned         map[*language.Workspace]allocation
-	released      map[*language.Workspace]struct{}
+	mu             sync.Mutex
+	parent         string
+	parentIdentity os.FileInfo
+	privateParent  os.FileInfo
+	remove         func(string, os.FileInfo) error
+	owned          map[*language.Workspace]allocation
+	released       map[*language.Workspace]struct{}
 }
 
 // New creates a manager with workspace directories beneath parent. source may
@@ -51,7 +53,11 @@ func New(parent, source string) (*Manager, error) {
 	if err != nil {
 		return nil, fmt.Errorf("workspace: resolve parent: %w", err)
 	}
-	return &Manager{parent: resolvedParent, remove: removeAllocation, owned: map[*language.Workspace]allocation{}, released: map[*language.Workspace]struct{}{}}, nil
+	identity, err := os.Lstat(resolvedParent)
+	if err != nil {
+		return nil, fmt.Errorf("workspace: inspect parent: %w", err)
+	}
+	return &Manager{parent: resolvedParent, parentIdentity: identity, remove: removeAllocation, owned: map[*language.Workspace]allocation{}, released: map[*language.Workspace]struct{}{}}, nil
 }
 
 // NewAssessment creates a private parent shared by the working copies and
@@ -69,84 +75,140 @@ func NewAssessment(parent, source string) (*Manager, string, error) {
 	if err != nil {
 		return nil, "", errors.Join(err, execution.StartCleanup(func() error { return os.Remove(root) }).Wait(context.Background()))
 	}
-	m.parent, m.privateParent = root, info
+	m.parent, m.parentIdentity, m.privateParent = root, info, info
 	return m, root, nil
 }
 
-// Create creates a new private workspace containing an independent copy of files.
+type fileWalk func(context.Context, func(string, int64, io.Reader) error) error
+
+// Allocate creates an independent workspace from a borrowed capture.
+func (m *Manager) Allocate(ctx context.Context, snapshot domain.Snapshot) (*language.Workspace, error) {
+	return m.allocate(ctx, snapshot.WalkIndependent)
+}
+
+// Copy creates a disposable workspace from the caller's current inputs.
+func (m *Manager) Copy(ctx context.Context, current *language.Workspace) (*language.Workspace, error) {
+	return m.allocate(ctx, func(ctx context.Context, visit func(string, int64, io.Reader) error) error {
+		return walkInputs(ctx, current, func(dir *os.Root, base, name string, info os.FileInfo) error {
+			return withInput(dir, base, info, func(r io.Reader) error {
+				return visit(name, info.Size(), r)
+			})
+		})
+	})
+}
+
+// Create creates an independent workspace from an in-memory fixture.
 func (m *Manager) Create(ctx context.Context, files map[string][]byte) (*language.Workspace, error) {
+	return m.Allocate(ctx, domain.Snapshot{Files: files})
+}
+
+func (m *Manager) allocate(ctx context.Context, walk fileWalk) (*language.Workspace, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	keys := make([]string, 0, len(files))
-	for name := range files {
-		if !domain.ValidPath(name) || name == "." {
-			return nil, fmt.Errorf("workspace: invalid file path %q", name)
-		}
-		keys = append(keys, name)
-	}
-	sort.Strings(keys)
-	dir, err := os.MkdirTemp(m.parent, "workspace-")
+	parent, err := os.OpenRoot(m.parent)
 	if err != nil {
-		return nil, fmt.Errorf("workspace: allocate: %w", err)
+		return nil, err
 	}
-	identity, err := os.Lstat(dir)
+	base := "workspace-" + rand.Text()
+	identity, err := createDirectory(parent, base, m.parentIdentity)
+	closeErr := parent.Close()
+	dir := filepath.Join(m.parent, base)
 	if err != nil {
-		return nil, cleanupFailure(fmt.Errorf("workspace: inspect allocation: %w", err), dir)
+		return nil, errors.Join(err, closeErr)
 	}
-	rollback := func() error {
-		cleanup, cancel := execution.CleanupContext(ctx)
-		defer cancel()
-		return execution.StartCleanup(func() error { return m.remove(dir, identity) }).Wait(cleanup)
-	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return nil, errors.Join(err, rollback())
-	}
-	cleanup := func(e error) (*language.Workspace, error) {
-		closeErr := root.Close()
-		if closeErr != nil {
-			e = errors.Join(e, execution.ErrCleanup, closeErr)
-		}
-		return nil, errors.Join(e, rollback())
-	}
-	for _, name := range keys {
-		if err := ctx.Err(); err != nil {
-			return cleanup(err)
-		}
-		parent := filepath.ToSlash(filepath.Dir(filepath.FromSlash(name)))
-		if parent != "." {
-			if err := root.MkdirAll(parent, 0o700); err != nil {
-				return cleanup(fmt.Errorf("workspace: create directory %q: %w", parent, err))
-			}
-		}
-		file, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-		if err != nil {
-			return cleanup(fmt.Errorf("workspace: create file %q: %w", name, err))
-		}
-		_, writeErr := file.Write(files[name])
-		closeErr := file.Close()
-		if writeErr != nil {
-			return cleanup(fmt.Errorf("workspace: write file %q: %w", name, writeErr))
-		}
-		if closeErr != nil {
-			return cleanup(fmt.Errorf("workspace: close file %q: %w", name, closeErr))
-		}
-	}
-	if err := ctx.Err(); err != nil {
-		return cleanup(err)
-	}
-	if err := root.Close(); err != nil {
-		return nil, errors.Join(fmt.Errorf("workspace: close root: %w", err), rollback())
+	verified := func() bool {
+		return hasIdentity(m.parent, m.parentIdentity) && hasIdentity(dir, identity)
 	}
 	w, err := language.OpenWorkspace(dir)
-	if err != nil {
-		return nil, errors.Join(err, rollback())
+	if err != nil || closeErr != nil || !verified() {
+		cleanup, cancel := execution.CleanupContext(ctx)
+		defer cancel()
+		return nil, errors.Join(err, closeErr, ErrStorage, execution.StartCleanup(func() error { return m.remove(dir, identity) }).Wait(cleanup))
 	}
 	m.mu.Lock()
 	m.owned[w] = allocation{path: dir, identity: identity}
 	m.mu.Unlock()
+	rollback := func(err error) (*language.Workspace, error) {
+		cleanup, cancel := execution.CleanupContext(ctx)
+		defer cancel()
+		return nil, errors.Join(err, m.Release(cleanup, w))
+	}
+	root, err := w.OpenRoot()
+	if err != nil {
+		return rollback(err)
+	}
+	opened, err := root.Stat(".")
+	if err == nil && os.SameFile(identity, opened) {
+		err = populate(ctx, root, walk)
+	} else {
+		err = errors.Join(err, ErrStorage)
+	}
+	if closeErr := root.Close(); closeErr != nil {
+		err = errors.Join(err, execution.ErrCleanup, closeErr)
+	}
+	if !verified() {
+		err = errors.Join(err, ErrStorage)
+	}
+	if err != nil {
+		return rollback(err)
+	}
 	return w, nil
+}
+
+func createDirectory(parent *os.Root, base string, parentIdentity os.FileInfo) (os.FileInfo, error) {
+	opened, err := parent.Stat(".")
+	if err != nil || !os.SameFile(parentIdentity, opened) {
+		return nil, errors.Join(err, ErrStorage)
+	}
+	if err := parent.Mkdir(base, 0o700); err != nil {
+		return nil, fmt.Errorf("workspace: allocate: %w", err)
+	}
+	identity, err := parent.Lstat(base)
+	if err != nil || !identity.IsDir() {
+		return nil, cleanupFailure(errors.Join(err, ErrStorage), base)
+	}
+	return identity, nil
+}
+
+func hasIdentity(path string, identity os.FileInfo) bool {
+	current, err := os.Lstat(path)
+	return err == nil && current.IsDir() && os.SameFile(identity, current)
+}
+
+func populate(ctx context.Context, root *os.Root, walk fileWalk) error {
+	var dirs sync.Map
+	buffers := sync.Pool{New: func() any { return new([chunkSize]byte) }}
+	err := walk(ctx, func(name string, size int64, input io.Reader) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !domain.ValidPath(name) || name == "." || size < 0 {
+			return fmt.Errorf("workspace: invalid file entry %q", name)
+		}
+		parent := filepath.ToSlash(filepath.Dir(filepath.FromSlash(name)))
+		if _, exists := dirs.Load(parent); parent != "." && !exists {
+			if err := root.MkdirAll(parent, 0o700); err != nil {
+				return fmt.Errorf("workspace: create directory %q: %w", parent, err)
+			}
+			dirs.Store(parent, true)
+		}
+		file, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err != nil {
+			return fmt.Errorf("workspace: create file %q: %w", name, err)
+		}
+		buf := buffers.Get().(*[chunkSize]byte)
+		copyErr := copyInput(ctx, file, input, size, buf[:])
+		buffers.Put(buf)
+		if err := errors.Join(copyErr, file.Close()); err != nil {
+			return fmt.Errorf("workspace: write file %q: %w", name, err)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return ctx.Err()
 }
 
 // Release honors a supplied cleanup deadline even when the assessment was

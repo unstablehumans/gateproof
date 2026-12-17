@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -45,6 +46,7 @@ type browser struct {
 	t      *testing.T
 	h      http.Handler
 	cookie *http.Cookie
+	root   string
 }
 
 func (b *browser) call(method, path string, data any, want int) object {
@@ -83,6 +85,14 @@ func (b *browser) call(method, path string, data any, want int) object {
 	}
 	return out
 }
+func (b *browser) storageCount(want int) {
+	b.t.Helper()
+	entries, err := os.ReadDir(b.root)
+	if err != nil || len(entries) != want {
+		b.t.Fatalf("private launch storage count = %d, want %d (error %v)", len(entries), want, err)
+	}
+}
+
 func fixture(t *testing.T, run backend.Runner) (*browser, *atomic.Int32) {
 	t.Helper()
 	return customFixture(t, run, time.Minute)
@@ -102,22 +112,23 @@ func captureFixture(t *testing.T, run backend.Runner, ttl time.Duration, approve
 		t.Fatal(err)
 	}
 	var calls atomic.Int32
-	capture := func(ctx context.Context, repo source.Repository, ref string) (domain.Snapshot, error) {
+	open := func(ctx context.Context, repo source.Repository, _ string) (domain.Session, error) {
 		call := calls.Add(1)
 		if beforeCapture != nil {
 			beforeCapture(ctx, call)
 			if ctx.Err() != nil {
-				return domain.Snapshot{}, ctx.Err()
+				return nil, ctx.Err()
 			}
 		}
 		if repo.URL != approved {
 			t.Fatal("unapproved source")
 		}
-		return domain.Snapshot{Revision: revision, Files: map[string][]byte{"go.mod": []byte("module example.test/sample\n\ngo 1.24\n"), "sample.go": []byte("package sample\n"), ".gateproof.yaml": []byte(document)}}, nil
+		return domain.Prepared{Snapshot: domain.Snapshot{Revision: revision, Files: map[string][]byte{"go.mod": []byte("module example.test/sample\n\ngo 1.24\n"), "sample.go": []byte("package sample\n"), ".gateproof.yaml": []byte(document)}}}, nil
 	}
-	s := backend.New(backend.Options{Origin: origin, Root: t.TempDir(), TTL: ttl, Workers: 1, Pending: 1, ScenarioConcurrency: 4, Repositories: []source.Repository{{URL: approved}}, Commands: []backend.Command{{Program: "go", Path: "/trusted/go", Arguments: []string{"test", "-json", "./..."}}}, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Capture: capture, Run: run})
+	root := t.TempDir()
+	s := backend.New(backend.Options{Origin: origin, Root: root, TTL: ttl, Workers: 1, Pending: 1, ScenarioConcurrency: 4, Repositories: []source.Repository{{URL: approved}}, Commands: []backend.Command{{Program: "go", Path: "/trusted/go", Arguments: []string{"test", "-json", "./..."}}}, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Open: open, Run: run})
 	t.Cleanup(s.Close)
-	return &browser{t, s, nil}, &calls
+	return &browser{t: t, h: s, root: root}, &calls
 }
 func TestSession(t *testing.T) {
 	b, _ := fixture(t, nil)
@@ -224,7 +235,7 @@ func TestQueue(t *testing.T) {
 		return nil, ctx.Err()
 	})
 	b.call("POST", "session", nil, 201)
-	other := &browser{t, b.h, nil}
+	other := &browser{t: t, h: b.h}
 	other.call("POST", "session", nil, 201)
 	a := b.launchInput()
 	path := "assessments/" + a["assessment_id"].(string)
@@ -248,11 +259,14 @@ func TestQueue(t *testing.T) {
 	second := b.launchInput()
 	b.call("POST", "assessments", second, 202)
 	b.call("POST", "assessments", b.launchInput(), 429)
+	b.storageCount(2)
 	pending := "assessments/" + second["assessment_id"].(string)
 	b.call("POST", pending+"/cancel", nil, 202)
 	b.wait(pending, "CANCELLED")
+	b.storageCount(1)
 	b.call("POST", path+"/cancel", nil, 202)
 	b.wait(path, "CANCELLED")
+	b.storageCount(0)
 	b.call("POST", path+"/cancel", nil, 200)
 	if starts.Load() != 1 || b.call("GET", path+"/report", nil, 409)["code"] != "REPORT_UNAVAILABLE" {
 		t.Fatal("replay or cancellation")
@@ -284,6 +298,7 @@ func TestConcurrentLaunch(t *testing.T) {
 	}
 	path := "assessments/" + a["assessment_id"].(string)
 	b.wait(path, "FAILED")
+	b.storageCount(0)
 	if starts.Load() != 1 {
 		t.Fatal(starts.Load())
 	}
@@ -387,13 +402,13 @@ func TestShutdownWaitsForCapture(t *testing.T) {
 		t.Fatal(err)
 	}
 	started, cleanup := make(chan struct{}), make(chan struct{})
-	api := backend.New(backend.Options{Origin: origin, Root: t.TempDir(), TTL: time.Minute, Repositories: []source.Repository{{URL: remote}}, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Capture: func(ctx context.Context, _ source.Repository, _ string) (domain.Snapshot, error) {
+	api := backend.New(backend.Options{Origin: origin, Root: t.TempDir(), TTL: time.Minute, Repositories: []source.Repository{{URL: remote}}, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Open: func(ctx context.Context, _ source.Repository, _ string) (domain.Session, error) {
 		close(started)
 		<-ctx.Done()
 		<-cleanup
-		return domain.Snapshot{}, ctx.Err()
+		return nil, ctx.Err()
 	}})
-	b := &browser{t, api, nil}
+	b := &browser{t: t, h: api}
 	b.call("POST", "session", nil, 201)
 	sent := make(chan struct{})
 	go func() {
@@ -442,6 +457,7 @@ func TestSetupAndResultLifetimes(t *testing.T) {
 		b.call("POST", "assessments", first, 200)
 		b.call("GET", path, nil, 200)
 		b.call("POST", queued+"/cancel", nil, 202)
+		synctest.Wait()
 		expiry := time.Now().Add(24 * time.Hour)
 		if got := b.call("GET", queued, nil, 200)["expires_at"]; got != expiry.UTC().Format(time.RFC3339Nano) {
 			t.Fatalf("deadline %v", got)
@@ -495,8 +511,10 @@ func TestReviewIdentityAndReplay(t *testing.T) {
 	input["setup"] = update
 	update["config"] = object{"source": "explicit", "yaml": document}
 	b.call("POST", "assessments", input, 409)
+	b.storageCount(0)
 	update["config"] = object{"source": "explicit", "yaml": strings.Replace(document, "-json", "synthetic-private", 1)}
 	b.call("POST", "assessments", input, 403)
+	b.storageCount(0)
 	input["setup"] = setup()
 	b.call("POST", "assessments", input, 202)
 	before := calls.Load()
@@ -653,6 +671,7 @@ func TestSetupCutoffDuringCapture(t *testing.T) {
 						t.Fatalf("timeout returned %d", code)
 					}
 					b.wait(path, "TIMEOUT")
+					b.storageCount(0)
 					return
 				}
 				duplicate := post("assessments", input)

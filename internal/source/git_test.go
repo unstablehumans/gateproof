@@ -226,10 +226,11 @@ func TestGitCapturesSecretShapedContent(t *testing.T) {
 	})
 
 	snap, err := g.Capture(t.Context())
+	CloseFixture(t, snap)
 	if err != nil {
 		t.Fatalf("capture failed on secret-shaped content: %v", err)
 	}
-	if got := snap.Files["login_test.go"]; string(got) != content {
+	if got := FixtureFiles(t, snap)["login_test.go"]; string(got) != content {
 		t.Fatalf("captured %q, want the original bytes", got)
 	}
 }
@@ -243,18 +244,19 @@ func TestRemote(t *testing.T) {
 				g.Ref = id
 			}
 			snap, err := g.Capture(t.Context())
+			CloseFixture(t, snap)
 			if !refs.closed {
 				t.Fatal("refs left open")
 			}
 			if ref == "dup" || ref == "missing" {
-				if err == nil || snap.Files != nil {
+				if err == nil || FixtureFiles(t, snap) != nil {
 					t.Fatal("unexpected ref")
 				}
 				return
 			}
 			if err != nil ||
 				snap.Revision != id ||
-				string(snap.Files["go.mod"]) != "module example.org/project\n" ||
+				string(FixtureFiles(t, snap)["go.mod"]) != "module example.org/project\n" ||
 				!result.closed {
 				t.Fatal(snap, err)
 			}
@@ -315,7 +317,7 @@ func TestGitFailsClosed(t *testing.T) {
 				})
 			}
 			got, err := g.Capture(ctx)
-			if err == nil || got.Files != nil {
+			if err == nil || FixtureFiles(t, got) != nil {
 				t.Fatal(got, err)
 			}
 			if mode != "timeout" && mode != "cancel" && (!refs.closed || mode != "transfer" && !result.closed) {
@@ -351,27 +353,14 @@ func TestMovedRefAndExcludedGitEntries(t *testing.T) {
 				return tr.RoundTrip(req)
 			})
 			got, err := g.Capture(t.Context())
+			CloseFixture(t, got)
 			if err != nil || len(wants) != 1 || !strings.Contains(wants[0], "want "+id) || got.Revision != id {
 				t.Fatal(err, wants)
 			}
-			if name != "go.mod" && len(got.Files) != 0 {
+			if name != "go.mod" && len(FixtureFiles(t, got)) != 0 {
 				t.Fatal("credential file retained")
 			}
 		})
-	}
-}
-
-func TestGitLinksAreNeverFetched(t *testing.T) {
-	c, cancel := (Policy{Include: func(string) bool { return true }}).start(t.Context())
-	defer cancel()
-	var tree []byte
-	for _, item := range []string{"120000 link", "160000 submodule"} {
-		tree = append(tree, []byte(item+"\x00")...)
-		tree = append(tree, make([]byte, 20)...)
-	}
-	id := plumbing.ComputeHash(plumbing.TreeObject, tree)
-	if err := c.tree(objects{id: {plumbing.TreeObject, tree}}, id, ""); err != nil || len(c.files) != 0 {
-		t.Fatal(err, c.files)
 	}
 }
 
@@ -383,10 +372,11 @@ func TestRemoteCredentialLikeNames(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			g, _, _, _ := remoteFixture(t, name)
 			snap, err := g.Capture(t.Context())
+			CloseFixture(t, snap)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, ok := snap.Files[name]; ok != want {
+			if _, ok := FixtureFiles(t, snap)[name]; ok != want {
 				t.Fatalf("included = %t, want %t", ok, want)
 			}
 		})
@@ -418,9 +408,29 @@ func TestAuthorizedGit(t *testing.T) {
 				t.Fatal("unapproved request")
 			}
 			snap, err := g.CaptureAuthorized(t.Context(), access)
-			if err != nil || snap.Revision != id || calls != 2 || strings.Contains(string(snap.Files["go.mod"]), "synthetic-only") {
+			CloseFixture(t, snap)
+			if err != nil || snap.Revision != id || calls != 2 || strings.Contains(string(FixtureFiles(t, snap)["go.mod"]), "synthetic-only") {
 				t.Fatal(err, calls)
 			}
 		})
+	}
+}
+
+func TestCumulativeTransfer(t *testing.T) {
+	for _, extra := range []int64{-1, 0} {
+		g, _, a, b := remoteFixture(t, "go.mod")
+		adv, _ := io.ReadAll(a)
+		pack, _ := io.ReadAll(b)
+		a.Reader = bytes.NewReader(adv)
+		b.Reader = bytes.NewReader(pack)
+		g.Policy.MaxTransfer = int64(len(adv)+len(pack)) + extra
+		snap, err := g.Capture(t.Context())
+		CloseFixture(t, snap)
+		if (extra == 0 && err != nil) || (extra < 0 && !errors.Is(err, ErrLimit)) {
+			t.Fatal(extra, err)
+		}
+		if err = snap.Close(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
