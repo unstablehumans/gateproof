@@ -16,7 +16,12 @@ func TestFIFOExcluded(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := (source.Local{Dir: dir, Policy: source.Policy{Include: func(string) bool { return true }}}).Capture(t.Context())
-	if err != nil || len(got.Files) != 0 {
+	t.Cleanup(func() {
+		if e := got.Close(); e != nil {
+			t.Error(e)
+		}
+	})
+	if err != nil || len(source.FixtureFiles(t, got)) != 0 {
 		t.Fatal(got, err)
 	}
 }
@@ -28,7 +33,12 @@ func TestHardLinkedCredentialExcluded(t *testing.T) {
 		t.Fatal(err)
 	}
 	snap, err := (source.Local{Dir: dir, Policy: source.Policy{Include: func(string) bool { return true }}}).Capture(t.Context())
-	if err == nil && len(snap.Files) != 0 {
+	t.Cleanup(func() {
+		if e := snap.Close(); e != nil {
+			t.Error(e)
+		}
+	})
+	if err == nil && len(source.FixtureFiles(t, snap)) != 0 {
 		t.Fatal("captured a hard-linked credential")
 	}
 }

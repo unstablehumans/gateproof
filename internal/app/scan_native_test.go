@@ -118,3 +118,8 @@ func TestScanBindsOnlyCapturedTarget(t *testing.T) {
 		t.Fatalf("state=%s calls=%d warning=%q error=%v", got.State, src.calls, warning, got.Err)
 	}
 }
+
+func (s *capturedProject) Open(ctx context.Context) (domain.Session, error) {
+	snap, err := s.Capture(ctx)
+	return domain.Prepared{Snapshot: snap}, err
+}

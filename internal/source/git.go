@@ -1,7 +1,6 @@
 package source
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,9 +9,11 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"os"
 	"path"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/format/pktline"
@@ -113,16 +114,42 @@ func publicDial(lookup func(context.Context, string, string) ([]netip.Addr, erro
 }
 
 func (g Git) Capture(ctx context.Context) (domain.Snapshot, error) {
-	return g.capture(ctx, Repository{})
+	s, err := g.Open(ctx)
+	return captureOnce(ctx, s, err)
 }
-
-func (g Git) capture(ctx context.Context, access Repository) (domain.Snapshot, error) {
+func (g Git) Open(ctx context.Context) (domain.Session, error) { return g.open(ctx, Repository{}) }
+func (g Git) open(ctx context.Context, access Repository) (domain.Session, error) {
 	base, err := g.endpoint()
 	if err != nil {
-		return domain.Snapshot{}, err
+		return nil, err
 	}
 	c, cancel := g.Policy.start(ctx)
-	defer cancel()
+	c.stage, err = newStage(ctx, "")
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	scratch, err := c.createScratch()
+	if err != nil {
+		cancel()
+		return nil, errors.Join(ErrRead, c.stage.Close())
+	}
+	stage := c.stage
+	release := sync.OnceValue(func() error { return cleanup(errors.Join(scratch.Close(), stage.root.Remove("objects"))) })
+	pack, err := g.fetch(c, base, access, scratch)
+	if err != nil {
+		err = errors.Join(c.failure(err), release(), stage.Close())
+		cancel()
+		return nil, err
+	}
+	return &session{capture: c, cancel: cancel, release: release, read: pack.ReadConfig, extract: func() (string, error) {
+		if e := c.extractPack(pack); e != nil {
+			return "", e
+		}
+		return pack.revision.String(), release()
+	}}, nil
+}
+func (g Git) fetch(c *capture, base string, access Repository, scratch *os.File) (*decodedPack, error) {
 	transport := g.transport
 	if transport == nil {
 		// Honor platform DNS routing. publicDial validates every answer and
@@ -139,11 +166,18 @@ func (g Git) capture(ctx context.Context, access Repository) (domain.Snapshot, e
 	defer client.CloseIdleConnections()
 	adv, err := c.request(client, access, base+"/info/refs?service=git-upload-pack", "")
 	if err != nil {
-		return domain.Snapshot{}, c.failure(err)
+		return nil, c.failure(err)
 	}
 	id, shallow, err := resolve(adv, g.Ref, c.MaxEntries)
+	if err == nil {
+		var b [1]byte
+		if n, e := io.ReadFull(adv, b[:]); n != 0 || e != io.EOF {
+			err = ErrRead
+		}
+	}
+	err = errors.Join(err, cleanup(adv.Close()))
 	if err != nil {
-		return domain.Snapshot{}, err
+		return nil, err
 	}
 	want := "want " + id.String()
 	if shallow {
@@ -155,16 +189,17 @@ func (g Git) capture(ctx context.Context, access Repository) (domain.Snapshot, e
 	}
 	data, err := c.request(client, access, base+"/git-upload-pack", payload+"0000"+frame("done\n"))
 	if err != nil {
-		return domain.Snapshot{}, c.failure(err)
+		return nil, c.failure(err)
 	}
-	r := bytes.NewReader(data)
+	r := data
 	lines := pktline.NewScanner(r)
 	for lines.Scan() {
 		line := string(lines.Bytes())
 		if line == "NAK\n" {
-			snap, err := c.unpack(r, id)
+			snap, err := c.decodePack(r, id, scratch)
+			err = errors.Join(err, cleanup(data.Close()))
 			if err != nil {
-				return domain.Snapshot{}, c.failure(err)
+				return nil, c.failure(err)
 			}
 			return snap, nil
 		}
@@ -172,12 +207,12 @@ func (g Git) capture(ctx context.Context, access Repository) (domain.Snapshot, e
 			break
 		}
 	}
-	return domain.Snapshot{}, ErrRead
+	return nil, errors.Join(ErrRead, cleanup(data.Close()))
 }
 
 func frame(s string) string { return fmt.Sprintf("%04x%s", len(s)+4, s) }
 
-func (c *capture) request(client *http.Client, access Repository, endpoint, payload string) ([]byte, error) {
+func (c *capture) request(client *http.Client, access Repository, endpoint, payload string) (io.ReadCloser, error) {
 	if err := c.ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -199,30 +234,41 @@ func (c *capture) request(client *http.Client, access Repository, endpoint, payl
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
-		return nil, ErrRead
+		return nil, errors.Join(ErrRead, cleanup(res.Body.Close()))
 	}
 	if res.ContentLength > c.MaxTransfer {
-		return nil, ErrLimit
+		return nil, errors.Join(ErrLimit, cleanup(res.Body.Close()))
 	}
-	b, err := io.ReadAll(io.LimitReader(res.Body, c.MaxTransfer+1))
-	if err != nil {
-		return nil, err
+	return &transfer{res.Body, c}, nil
+}
+
+type transfer struct {
+	io.ReadCloser
+	c *capture
+}
+
+func (t *transfer) Read(p []byte) (int, error) {
+	if err := t.c.ctx.Err(); err != nil {
+		return 0, err
 	}
-	c.MaxTransfer -= int64(len(b))
-	if c.MaxTransfer < 0 {
-		return nil, ErrLimit
+	if int64(len(p)) > t.c.MaxTransfer {
+		p = p[:t.c.MaxTransfer+1]
 	}
-	return b, c.ctx.Err()
+	n, err := t.ReadCloser.Read(p)
+	t.c.MaxTransfer -= int64(n)
+	if t.c.MaxTransfer < 0 {
+		return 0, ErrLimit
+	}
+	return n, err
 }
 
 var ErrRef = errors.New("source: missing or ambiguous Git ref")
 
 // Smart HTTP v0 advertises HEAD and refs followed by a flush packet.
 // Pin the want to the advertised object, even if the ref moves afterwards.
-func resolve(data []byte, ref string, limit int) (plumbing.Hash, bool, error) {
-	sc := pktline.NewScanner(bytes.NewReader(data))
+func resolve(data io.Reader, ref string, limit int) (plumbing.Hash, bool, error) {
+	sc := pktline.NewScanner(data)
 	if !sc.Scan() || string(sc.Bytes()) != "# service=git-upload-pack\n" || !sc.Scan() || len(sc.Bytes()) != 0 {
 		return plumbing.ZeroHash, false, ErrRead
 	}
@@ -281,8 +327,12 @@ func matchesRef(ref, name string) bool {
 type Repository struct{ URL, User, Password string }
 
 func (g Git) CaptureAuthorized(ctx context.Context, access Repository) (domain.Snapshot, error) {
+	s, err := g.OpenAuthorized(ctx, access)
+	return captureOnce(ctx, s, err)
+}
+func (g Git) OpenAuthorized(ctx context.Context, access Repository) (domain.Session, error) {
 	if g.URL != access.URL || (access.User == "") != (access.Password == "") || strings.Contains(access.User, ":") {
-		return domain.Snapshot{}, ErrUnsafe
+		return nil, ErrUnsafe
 	}
-	return g.capture(ctx, access)
+	return g.open(ctx, access)
 }

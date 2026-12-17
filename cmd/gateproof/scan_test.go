@@ -68,13 +68,26 @@ func TestScanSourceCapturesSourcesWithoutSensitiveStores(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Capture failed: %v", err)
 	}
-	if _, ok := snapshot.Files["lib.go"]; !ok {
-		t.Errorf("snapshot misses lib.go: %v", snapshot.Files)
+	t.Cleanup(func() {
+		if err := snapshot.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	files := map[string]bool{}
+	if err = snapshot.Walk(t.Context(), func(name string, _ int64, r io.Reader) error {
+		files[name] = true
+		_, e := io.Copy(io.Discard, r)
+		return e
+	}); err != nil {
+		t.Fatal(err)
 	}
-	if _, ok := snapshot.Files[".env"]; ok {
+	if _, ok := files["lib.go"]; !ok {
+		t.Errorf("snapshot misses lib.go: %v", files)
+	}
+	if _, ok := files[".env"]; ok {
 		t.Error("snapshot captured the sensitive .env store")
 	}
-	if _, ok := snapshot.Files[".gateproof.yaml"]; !ok {
+	if _, ok := files[".gateproof.yaml"]; !ok {
 		t.Error("snapshot misses the root configuration")
 	}
 }

@@ -28,6 +28,12 @@ func (f fixtureTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 // CaptureFixture confines the live integration suite's private Git traffic to
 // its own TLS server. No test routing is compiled into the product.
 func CaptureFixture(ctx context.Context, server *httptest.Server, repo Repository, ref string) (domain.Snapshot, error) {
+	s, err := OpenFixture(ctx, server, repo, ref)
+	return captureOnce(ctx, s, err)
+}
+
+// OpenFixture resolves a fixture-backed session with the production policy.
+func OpenFixture(ctx context.Context, server *httptest.Server, repo Repository, ref string) (domain.Session, error) {
 	g := Git{URL: FixtureURL, Ref: ref, Policy: Policy{Include: func(string) bool { return true }}, transport: fixtureTransport{server}}
-	return g.CaptureAuthorized(ctx, repo)
+	return g.OpenAuthorized(ctx, repo)
 }

@@ -31,7 +31,7 @@ type capture struct {
 	Policy
 	ctx   context.Context
 	seen  map[string]bool
-	files map[string][]byte
+	stage *stage
 }
 
 func (p Policy) start(ctx context.Context) (*capture, context.CancelFunc) {
@@ -48,7 +48,7 @@ func (p Policy) start(ctx context.Context) (*capture, context.CancelFunc) {
 		p.MaxTransfer = 64 << 20
 	}
 	ctx, cancel := context.WithTimeout(ctx, p.Timeout)
-	return &capture{Policy: p, ctx: ctx, seen: map[string]bool{}, files: map[string][]byte{}}, cancel
+	return &capture{Policy: p, ctx: ctx, seen: map[string]bool{}}, cancel
 }
 
 // Prune hidden stores at every level. Bare names such as env and credentials
@@ -81,20 +81,14 @@ func (c *capture) entry(name string, dir bool) (bool, error) {
 	return dir || name == ".gateproof.yaml" || c.Include != nil && c.Include(name), nil
 }
 
-func (c *capture) add(name string, data []byte) error {
-	if int64(len(data)) > c.MaxBytes {
-		return ErrLimit
-	}
-	c.MaxBytes -= int64(len(data))
-	c.files[name] = data
-	return c.ctx.Err()
-}
-
 func (c *capture) failure(err error) error {
 	if cause := c.ctx.Err(); cause != nil {
 		return cause
 	}
-	if errors.Is(err, ErrLimit) || errors.Is(err, ErrUnsafe) {
+	if c.MaxTransfer < 0 {
+		return ErrLimit
+	}
+	if errors.Is(err, ErrRef) || errors.Is(err, ErrCleanup) || errors.Is(err, ErrLimit) || errors.Is(err, ErrUnsafe) {
 		return err
 	}
 	return ErrRead

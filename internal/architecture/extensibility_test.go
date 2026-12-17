@@ -235,10 +235,8 @@ type workspaceFactory struct {
 	created []*language.Workspace
 }
 
-func (f *workspaceFactory) Create(
-	_ context.Context,
-	files map[string][]byte,
-) (*language.Workspace, error) {
+func (f *workspaceFactory) Allocate(_ context.Context, snap domain.Snapshot) (*language.Workspace, error) {
+	files := snap.Files
 	workspace, err := language.OpenWorkspace(f.t.TempDir())
 	if err != nil {
 		return nil, err
@@ -282,4 +280,9 @@ func (r *singleResultRunner) RunGate(
 	}
 	result.Gate = gate.Name
 	return result, nil
+}
+
+func (s staticSource) Open(ctx context.Context) (domain.Session, error) {
+	snap, err := s.Capture(ctx)
+	return domain.Prepared{Snapshot: snap}, err
 }

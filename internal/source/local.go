@@ -7,10 +7,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
-	"maps"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/unstablehumans/gateproof/internal/domain"
 )
@@ -21,39 +22,93 @@ type Local struct {
 }
 
 func (l Local) Capture(ctx context.Context) (domain.Snapshot, error) {
-	c, cancel := l.Policy.start(ctx)
-	defer cancel()
-	root, err := os.OpenRoot(l.LocalRoot())
+	s, err := l.Open(ctx)
+	return captureOnce(ctx, s, err)
+}
+func (l Local) Open(ctx context.Context) (domain.Session, error) {
+	original, err := filepath.Abs(l.LocalRoot())
 	if err != nil {
-		return domain.Snapshot{}, c.failure(err)
+		return nil, ErrRead
 	}
-	defer func() { _ = root.Close() }()
-	if err = c.walk(root, "."); err != nil {
-		return domain.Snapshot{}, c.failure(err)
+	original, err = filepath.EvalSymlinks(original)
+	if err != nil {
+		return nil, ErrRead
 	}
-	h := sha256.New()
-	for _, name := range slices.Sorted(maps.Keys(c.files)) {
-		for _, part := range [][]byte{[]byte(name), c.files[name]} {
-			h.Write(binary.BigEndian.AppendUint64(nil, uint64(len(part))))
-			h.Write(part)
+	root, err := os.OpenRoot(original)
+	if err != nil {
+		return nil, ErrRead
+	}
+	c, cancel := l.Policy.start(ctx)
+	c.stage, err = newStage(ctx, original)
+	if err != nil {
+		cancel()
+		return nil, errors.Join(err, cleanup(root.Close()))
+	}
+	s := &session{capture: c, cancel: cancel, release: func() error { return cleanup(root.Close()) }}
+	s.read = func(ctx context.Context) ([]byte, bool, error) {
+		info, e := root.Lstat(configName)
+		if errors.Is(e, os.ErrNotExist) || e == nil && !info.Mode().IsRegular() {
+			return nil, false, nil
 		}
+		if e != nil {
+			return nil, false, ErrRead
+		}
+		f, e := root.OpenFile(configName, os.O_RDONLY|nonblock, 0)
+		if e != nil {
+			return nil, false, ErrUnsafe
+		}
+		actual, e := f.Stat()
+		if e != nil || !os.SameFile(info, actual) {
+			return nil, false, errors.Join(ErrUnsafe, cleanup(f.Close()))
+		}
+		if !singleLink(f, actual) {
+			return nil, false, cleanup(f.Close())
+		}
+		b, e := io.ReadAll(io.LimitReader(checkedReader{ctx, f}, configLimit+1))
+		if len(b) > configLimit {
+			e = ErrLimit
+		}
+		return b, true, errors.Join(e, cleanup(f.Close()))
 	}
-	if err = c.ctx.Err(); err != nil {
-		return domain.Snapshot{}, err
+	s.extract = func() (string, error) {
+		if err := c.walk(root, "."); err != nil {
+			return "", err
+		}
+		slices.SortFunc(c.stage.entries, func(a, b entry) int { return strings.Compare(a.Name, b.Name) })
+		h := sha256.New()
+		err := c.stage.Walk(c.ctx, func(name string, size int64, r io.Reader) error {
+			h.Write(binary.BigEndian.AppendUint64(nil, uint64(len(name))))
+			h.Write([]byte(name))
+			if size < 0 {
+				return ErrUnsafe
+			}
+			h.Write(binary.BigEndian.AppendUint64(nil, uint64(size)))
+			_, err := io.CopyBuffer(h, r, c.stage.buf)
+			return err
+		})
+		return hex.EncodeToString(h.Sum(nil)), err
 	}
-	return domain.Snapshot{Revision: hex.EncodeToString(h.Sum(nil)), Files: c.files}, nil
+	return s, nil
 }
 
 // Read directories in batches so an oversized directory cannot bypass the entry budget.
-func (c *capture) walk(root *os.Root, dir string) error {
+func (c *capture) walk(root *os.Root, dir string) (result error) {
 	if err := c.ctx.Err(); err != nil {
 		return err
 	}
-	d, err := root.Open(dir)
+	before, err := root.Lstat(dir)
+	if err != nil || !before.IsDir() {
+		return ErrUnsafe
+	}
+	d, err := root.OpenFile(dir, os.O_RDONLY|nonblock, 0)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = d.Close() }()
+	defer func() { result = errors.Join(result, cleanup(d.Close())) }()
+	actual, err := d.Stat()
+	if err != nil || !os.SameFile(actual, before) {
+		return ErrUnsafe
+	}
 	for {
 		entries, err := d.ReadDir(64)
 		if errors.Is(err, io.EOF) {
@@ -89,7 +144,7 @@ func (c *capture) walk(root *os.Root, dir string) error {
 	}
 }
 
-func (c *capture) readLocal(root *os.Root, name string, before os.FileInfo) error {
+func (c *capture) readLocal(root *os.Root, name string, before os.FileInfo) (result error) {
 	if before.Size() > c.MaxBytes {
 		return ErrLimit
 	}
@@ -97,7 +152,7 @@ func (c *capture) readLocal(root *os.Root, name string, before os.FileInfo) erro
 	if err != nil {
 		return err
 	}
-	defer func() { _ = f.Close() }()
+	defer func() { result = errors.Join(result, cleanup(f.Close())) }()
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() || !os.SameFile(info, before) {
 		return ErrUnsafe
@@ -105,14 +160,8 @@ func (c *capture) readLocal(root *os.Root, name string, before os.FileInfo) erro
 	if !singleLink(f, info) {
 		return nil
 	}
-	data, err := io.ReadAll(io.LimitReader(f, c.MaxBytes+1))
-	if err != nil {
-		return err
-	}
-	if int64(len(data)) != info.Size() {
-		return ErrRead
-	}
-	return c.add(name, data)
+	c.MaxBytes -= info.Size()
+	return c.stage.Add(c.ctx, name, f, info.Size())
 }
 
 // LocalRoot identifies the original project for working-copy overlap checks.

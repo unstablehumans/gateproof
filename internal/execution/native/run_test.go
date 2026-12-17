@@ -24,11 +24,20 @@ func TestCaptureHelper(t *testing.T) {
 	}
 	switch os.Args[3] {
 	case "repair":
+		marker, err := os.ReadFile("extra/added")
+		if err != nil || string(marker) != "mutation" {
+			os.Exit(80)
+		}
 		if err := os.WriteFile("go.mod", []byte("temporary rewrite"), 0600); err != nil {
 			os.Exit(81)
 		}
 		if err := os.WriteFile("go.sum", []byte("temporary checksum"), 0600); err != nil {
 			os.Exit(82)
+		}
+		if cache := os.Getenv("GOCACHE"); cache != "" {
+			if err := os.WriteFile(filepath.Join(cache, "marker"), []byte("cache write"), 0600); err != nil { //nolint:gosec // synthetic authorized cache path
+				os.Exit(83)
+			}
 		}
 		os.Exit(0)
 	case "exact":
@@ -253,12 +262,54 @@ func TestInternalCommandDiscardsManifestRepairs(t *testing.T) {
 	if err := r.Workspace.WriteFile("go.mod", []byte("original"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if err := r.Workspace.WriteFile("extra/added", []byte("mutation"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cache := t.TempDir()
+	r.Env = map[string]string{"GOCACHE": cache}
 	out := e.Run(t.Context(), r)
 	if out.Err != nil || out.ExitCode != 0 {
 		t.Fatal(out)
 	}
-	if err := workspace.Verify(t.Context(), r.Workspace, map[string][]byte{"go.mod": []byte("original")}, nil); err != nil {
+	for path, want := range map[string]string{"go.mod": "original", "extra/added": "mutation"} {
+		if bytes, err := r.Workspace.ReadFile(path); err != nil || string(bytes) != want {
+			t.Fatalf("caller input %q: %q, %v", path, bytes, err)
+		}
+	}
+	if exists, err := r.Workspace.Exists("go.sum"); err != nil || exists {
+		t.Fatalf("tool output leaked into caller: %v, %v", exists, err)
+	}
+	if got, err := os.ReadFile(filepath.Join(cache, "marker")); err != nil || string(got) != "cache write" {
+		t.Fatalf("authorized cache output: %q, %v", got, err)
+	}
+	if entries, err := os.ReadDir(parent); err != nil || len(entries) != 0 {
+		t.Fatalf("internal copy remains: %v %v", entries, err)
+	}
+}
+
+func TestInternalCommandDoesNotStartAfterUnsafeCopy(t *testing.T) {
+	e, r := captureFixture(t, "repair")
+	r.Internal = true
+	e.Policy.Commands[0].Internal = true
+	e.Timeout = r.Timeout
+	e.OutputBytes = r.OutputBytes
+	parent := t.TempDir()
+	manager, err := workspace.New(parent, r.Workspace.Root())
+	if err != nil {
 		t.Fatal(err)
+	}
+	e.Workspaces = manager
+	if err := os.Symlink("missing", filepath.Join(r.Workspace.Root(), "unsafe")); err != nil {
+		t.Fatal(err)
+	}
+	started := false
+	e.PrepareHome = func(string) error {
+		started = true
+		return nil
+	}
+	out := e.Run(t.Context(), r)
+	if !errors.Is(out.Err, execution.ErrStart) || started {
+		t.Fatalf("unsafe copy reached startup: %v, %t", out, started)
 	}
 	if entries, err := os.ReadDir(parent); err != nil || len(entries) != 0 {
 		t.Fatalf("internal copy remains: %v %v", entries, err)

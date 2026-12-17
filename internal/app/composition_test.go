@@ -34,10 +34,8 @@ type fakeWorkspaceManager struct {
 	created []*language.Workspace
 }
 
-func (m *fakeWorkspaceManager) Create(
-	_ context.Context,
-	files map[string][]byte,
-) (*language.Workspace, error) {
+func (m *fakeWorkspaceManager) Allocate(_ context.Context, snap domain.Snapshot) (*language.Workspace, error) {
+	files := snap.Files
 	workspace, err := language.OpenWorkspace(m.t.TempDir())
 	if err != nil {
 		return nil, err
@@ -302,4 +300,9 @@ func testlangScenario() catalog.Scenario {
 		Recommendations: catalog.LocalizedText{"en": "load the token from configuration"},
 		Tests:           []string{"TestSECRET001"},
 	}
+}
+
+func (s fakeSource) Open(ctx context.Context) (domain.Session, error) {
+	snap, err := s.Capture(ctx)
+	return domain.Prepared{Snapshot: snap}, err
 }

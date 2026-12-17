@@ -17,11 +17,11 @@ import (
 // Capture identifies a single assessment snapshot, even at a repeated revision.
 type Capture struct{ snapshot domain.Snapshot }
 
-// NewCapture takes ownership of the captured map. The pointer distinguishes
+// NewCapture borrows a sealed view. The pointer distinguishes
 // separate assessments of the same revision without exposing writable data.
 func NewCapture(snapshot domain.Snapshot) *Capture { return &Capture{snapshot: snapshot} }
 
-func (c *Capture) CopyFiles() map[string][]byte { return c.snapshot.CopyFiles() }
+func (c *Capture) Snapshot() domain.Snapshot { return c.snapshot }
 
 // Binding supplies the independently selected inputs for an application.
 type Binding struct {
@@ -76,7 +76,7 @@ func (p *Plan) Apply(ctx context.Context, w *language.Workspace, b Binding) erro
 	if err := apply(ctx, w, p.operations); err != nil {
 		return err
 	}
-	return workspace.Verify(ctx, w, p.binding.Capture.snapshot.Files, p.additions)
+	return workspace.Verify(ctx, w, p.binding.Capture.snapshot, p.additions)
 }
 
 // Validate performs the full language check once before gate replay.
@@ -91,7 +91,7 @@ func (p *Plan) Validate(ctx context.Context, w *language.Workspace) (language.Va
 	if err != nil {
 		return result, err
 	}
-	return result, workspace.Verify(ctx, w, p.binding.Capture.snapshot.Files, p.additions)
+	return result, workspace.Verify(ctx, w, p.binding.Capture.snapshot, p.additions)
 }
 
 func (p *Plan) checkDefect(files fs.FS) error {

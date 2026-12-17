@@ -1,18 +1,63 @@
 package domain
 
-import "bytes"
+import (
+	"bytes"
+	"context"
+	"io"
+	"maps"
+	"slices"
+)
 
-// Snapshot pairs the source identity with the working bytes from that capture.
+type Session interface {
+	ReadConfig(context.Context) ([]byte, bool, error)
+	Capture(context.Context) (Snapshot, error)
+	Close() error
+}
+
+// View lends a checked stream for the duration of each callback.
+type View interface {
+	Walk(context.Context, func(string, int64, io.Reader) error) error
+	ReadConfig(context.Context) ([]byte, bool, error)
+	Close() error
+}
+
 type Snapshot struct {
 	Revision string
-	Files    map[string][]byte
+	View     View              `json:"-"`
+	Files    map[string][]byte // small, synthetic fixtures only
 }
 
-// CopyFiles gives a mutable workspace private copies of the captured bytes.
-func (s Snapshot) CopyFiles() map[string][]byte {
-	files := make(map[string][]byte, len(s.Files))
-	for name, b := range s.Files {
-		files[name] = bytes.Clone(b)
+func (s Snapshot) Walk(ctx context.Context, visit func(string, int64, io.Reader) error) error {
+	if s.View != nil {
+		return s.View.Walk(ctx, visit)
 	}
-	return files
+	for _, name := range slices.Sorted(maps.Keys(s.Files)) {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		b := s.Files[name]
+		if err := visit(name, int64(len(b)), bytes.NewReader(b)); err != nil {
+			return err
+		}
+	}
+	return ctx.Err()
 }
+func (s Snapshot) ReadConfig(ctx context.Context) ([]byte, bool, error) {
+	if s.View != nil {
+		return s.View.ReadConfig(ctx)
+	}
+	b, ok := s.Files[".gateproof.yaml"]
+	return bytes.Clone(b), ok, ctx.Err()
+}
+func (s Snapshot) Close() error {
+	if s.View != nil {
+		return s.View.Close()
+	}
+	return nil
+}
+
+// Prepared lends a previously checked snapshot whose owner remains outside the session.
+type Prepared struct{ Snapshot }
+
+func (p Prepared) Capture(ctx context.Context) (Snapshot, error) { return p.Snapshot, ctx.Err() }
+func (Prepared) Close() error                                    { return nil }
