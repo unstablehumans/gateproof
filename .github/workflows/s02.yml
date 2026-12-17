@@ -1,0 +1,35 @@
+name: S02 paired measurements
+on:
+  push:
+    branches: [codex/s02-disk]
+    paths: ['.github/workflows/s02.yml', 'scripts/s02/**']
+  pull_request:
+    paths: ['scripts/s02/**']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Export reference and candidate
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          for rev in 0454013832e0a1a9b9b9dee4a0fba3d3bdf63e84 "$(git rev-parse HEAD)" ; do
+            mkdir "$RUNNER_TEMP/$rev"
+            git archive "$rev" | tar -x -C "$RUNNER_TEMP/$rev"
+            echo "$rev"
+          done
+          uname -a
+          lscpu
+          go version
+          df -h "$RUNNER_TEMP"
