@@ -254,7 +254,7 @@ as specified in [NFR-01 and NFR-02](../product/source-workspace-roadmap.md#non-f
 
 | Change | Entry point in the pre-track code | Evidence before moving on |
 | --- | --- | --- |
-| S01 | [Mutation composition](../../internal/app/composition.go) and [engine](../../internal/engine/engine.go) | Publish paired Linux measurements against `7eb57cc` in the implementation PR before merge. Exercise all 24 scenarios, invalid plans, replay mismatch and an editing gate. Use existing snapshot storage for this step. |
+| S01 | [Mutation composition](../../internal/app/composition.go) and [engine](../../internal/engine/engine.go) | Exercise all 24 scenarios with one and multiple workers. Check invalid plans, replay mismatch and an editing gate. Use existing snapshot storage for this step. |
 | S02 | [Local capture](../../internal/source/local.go), [Git pack](../../internal/source/pack.go), [workspace manager](../../internal/workspace/manager.go) and [Web review](../../internal/backend/review.go) | Verify stable identity after checkout removal, bounded capture memory, hostile paths, interrupted acquisition and queued job cleanup. |
 | S03 | [Project preparation](../../internal/engine/project.go) and [configuration](../../internal/config) | Verify omitted selection preserves behavior. Prove excluded local subtrees stay unread and included siblings retain relative paths. Test changed configuration and moving refs. |
 | S04 | [Scheduler](../../internal/engine/engine.go) and [workspace ownership](../../internal/workspace/manager.go) | Exercise one-slot progress including internal commands, parallel isolation, exhaustion and failed disposal. Compare Linux timing, memory, disk and I/O with the baseline. |
