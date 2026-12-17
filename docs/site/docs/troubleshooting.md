@@ -33,6 +33,18 @@ cannot confirm that a tool is installed. In Web, ask the operator about
 any policy refusal. After validation, check the target and gates under
 **Effective settings**.
 
+**A required source path or gate directory is missing.** Check the
+[include and exclude lists](./configuration.md#source) against the exact
+revision. Include a permitted file under every named root and keep each
+declared module's `go.mod` and the files that give its gate directories
+that layout. Check exact case and remove exclusions that hide needed
+inputs. In the CLI, `validate` can succeed even when a scan exits `2`
+for missing files. In Web, validate the corrected configuration again.
+
+**Web requests a fresh review.** Reopen the setup, inspect the intended
+revision and validate the chosen YAML again. If the branch advanced and
+you want the earlier revision, enter its full SHA in **Git ref**.
+
 ## The run stops before injection {#baseline}
 
 If the CLI or Web reports `FAILED` during dependency preparation, check

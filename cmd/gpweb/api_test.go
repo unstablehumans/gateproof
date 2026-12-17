@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -699,5 +700,72 @@ func TestSetupCutoffDuringCapture(t *testing.T) {
 				b.call("GET", path, nil, 200)
 			})
 		})
+	}
+}
+
+// Hold the revision constant to exercise the content check independently
+// of the provider's revision check.
+type pinnedSession struct{ domain.Session }
+
+func (s pinnedSession) Capture(ctx context.Context, scope domain.Scope) (domain.Snapshot, error) {
+	snap, err := s.Session.Capture(ctx, scope)
+	snap.Revision = revision
+	return snap, err
+}
+
+func TestScopedReviewBinding(t *testing.T) {
+	a, err := app.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	write := func(name, value string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.mod", "module example.test/api\n")
+	write(".gateproof.yaml", "invalid")
+	root := t.TempDir()
+	api := backend.New(backend.Options{Origin: origin, Root: root, TTL: time.Minute, Workers: 1, Pending: 1, Repositories: []source.Repository{{URL: remote}}, Commands: []backend.Command{{Program: "go", Path: "/trusted/go", Arguments: []string{"test", "-json", "./..."}}}, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Open: func(ctx context.Context, _ source.Repository, ref string) (domain.Session, error) {
+		if ref != "" && ref != revision {
+			t.Fatal("not pinned")
+		}
+		s, err := (source.Local{Dir: dir, Policy: source.Policy{Include: func(string) bool { return true }}}).Open(ctx)
+		return pinnedSession{s}, err
+	}})
+	defer api.Close()
+	b := &browser{t: t, h: api, root: root}
+	b.call("POST", "session", nil, 201)
+	b.call("POST", "projects/inspect", object{"url": remote}, 200)
+	input := setup()
+	b.call("POST", "config/validate", input, 422)
+	input["config"] = object{"source": "explicit", "yaml": document + "source: {include: [synthetic-private]}\n"}
+	failure := b.call("POST", "config/validate", input, 422)
+	if !strings.Contains(fmt.Sprint(failure), "INVALID_CONFIG") || strings.Contains(fmt.Sprint(failure), "synthetic-private") {
+		t.Fatal(failure)
+	}
+	scoped := document + "source: {include: [go.mod]}\n"
+	input["config"] = object{"source": "explicit", "yaml": scoped}
+	input["target_id"] = "missing"
+	b.call("POST", "config/validate", input, 422)
+	delete(input, "target_id")
+	if b.call("POST", "config/validate", input, 200)["assessment_id"] != nil {
+		t.Fatal("review without target")
+	}
+	input["target_id"] = "go:."
+	for _, repo := range []bool{false, true} {
+		if repo {
+			write(".gateproof.yaml", scoped)
+			input = setup()
+		}
+		review := b.call("POST", "config/validate", input, 200)
+		if repo {
+			write(".gateproof.yaml", scoped+"# edited\n")
+		} else {
+			write("go.mod", "module example.test/api\n// edited\n")
+		}
+		b.call("POST", "assessments", object{"assessment_id": review["assessment_id"], "setup": input, "native_acknowledged": true, "catalog_version": review["catalog_version"]}, 409)
+		b.storageCount(0)
 	}
 }

@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/unstablehumans/gateproof/internal/domain"
 )
 
 func TestSessionDrift(t *testing.T) {
@@ -32,7 +34,7 @@ func TestSessionDrift(t *testing.T) {
 			t.Fatal(err)
 		}
 		write("second")
-		if _, err = s.Capture(t.Context()); !errors.Is(err, ErrUnsafe) {
+		if _, err = s.Capture(t.Context(), domain.Scope{Include: []string{"service"}}); !errors.Is(err, ErrUnsafe) {
 			t.Fatal(err)
 		}
 		if err = s.Close(); err != nil {
@@ -116,7 +118,16 @@ func TestLocalRejectsDirectoryRedirectDuringSelection(t *testing.T) {
 		}
 		return true
 	}}}
-	snap, err := local.Capture(t.Context())
+	session, err := local.Open(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := session.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	snap, err := session.Capture(t.Context(), domain.Scope{Include: []string{"pkg/file"}})
 	if err == nil {
 		_ = snap.Close()
 		t.Fatal("published substituted directory")

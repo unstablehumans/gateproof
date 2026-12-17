@@ -173,7 +173,7 @@ func (s *Server) admit(v *session, in launch, job *Job, review object) (int, obj
 		s.finish(j, domain.StateTimeout)
 		return 202, j.snapshot(), nil
 	}
-	if b.effective != effective || in.Catalog != review["catalog_version"] {
+	if b.source != job.Binding || b.effective != effective || in.Catalog != review["catalog_version"] {
 		return 0, nil, stale
 	}
 	if len(v.runs) >= 16 || s.active+s.draining+len(s.queue) >= s.o.Workers+s.o.Pending {

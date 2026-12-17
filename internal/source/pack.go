@@ -106,8 +106,16 @@ func (c *capture) extractPack(p *decodedPack) error {
 func (c *capture) extractTree(p *decodedPack, id plumbing.Hash, dir string) error {
 	return p.walkTree(c.ctx, id, dir, func(mode, name string, child plumbing.Hash) error {
 		include, err := c.entry(name, mode == "40000")
-		if err != nil || !include {
+		if err != nil {
 			return err
+		}
+		if !include {
+			switch mode {
+			case "40000", "100644", "100755", "120000", "160000":
+				return nil
+			default:
+				return ErrUnsafe
+			}
 		}
 		switch mode {
 		case "40000":

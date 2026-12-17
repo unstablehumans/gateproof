@@ -3,6 +3,7 @@ package domain
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"maps"
 	"slices"
@@ -12,7 +13,7 @@ import (
 // Capture fails. The caller owns a successful snapshot independently.
 type Session interface {
 	ReadConfig(context.Context) ([]byte, bool, error)
-	Capture(context.Context) (Snapshot, error)
+	Capture(context.Context, Scope) (Snapshot, error)
 	Close() error
 }
 
@@ -61,9 +62,21 @@ func (s Snapshot) Close() error {
 }
 
 // Prepared lends a previously checked snapshot whose owner remains outside the session.
-type Prepared struct{ Snapshot }
+type Prepared struct {
+	Snapshot
+	Accepted Scope
+}
 
-func (p Prepared) Capture(ctx context.Context) (Snapshot, error) { return p.Snapshot, ctx.Err() }
+func (p Prepared) Capture(ctx context.Context, scope Scope) (Snapshot, error) {
+	if !slices.Equal(scope.Include, p.Accepted.Include) || !slices.Equal(scope.Exclude, p.Accepted.Exclude) {
+		return Snapshot{}, errors.New("source: scope mismatch")
+	}
+	return p.Snapshot, ctx.Err()
+}
+
+type MissingInput struct{ Index int }
+
+func (*MissingInput) Error() string { return "source: required input missing" }
 
 func (Prepared) Close() error { return nil }
 

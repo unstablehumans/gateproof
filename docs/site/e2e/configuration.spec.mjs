@@ -3,7 +3,7 @@ import { checkArticle, follow } from './article.mjs';
 
 const homes = { en: '/', ru: '/ru/' };
 const guides = {
-  configuration: ['targets', 'gates', 'limits', 'validate'],
+  configuration: ['source', 'targets', 'gates', 'limits', 'validate'],
   gates: ['vet', 'test', 'lint', 'leaks', 'sarif', 'pattern'],
 };
 
@@ -55,6 +55,13 @@ for (const [lang, home] of Object.entries(homes)) {
           await followGuide(page, `${home}${name}/`);
           await checkArticle(page, info, name, lang, theme, width, anchors);
           await copyExamples(page, lang);
+
+          if (name === 'configuration') {
+            await page.locator('#source').evaluate(heading =>
+              heading.scrollIntoView({ block: 'start', behavior: 'instant' }));
+            await expect(page.locator('#source')).toBeInViewport();
+            await page.screenshot({ path: info.outputPath(`source-${lang}-${theme}-${width}.png`) });
+          }
 
           const hash = '#' + anchors.at(-1);
           const section = `${name}/${hash}`;

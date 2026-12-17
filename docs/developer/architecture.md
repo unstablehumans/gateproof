@@ -222,16 +222,19 @@ provide no race evidence.
 
 `internal/source` opens a session over a rooted local directory or a
 pinned Git revision. The session can read the root `.gateproof.yaml`
-before capture. The trusted caller supplies a positive path selector for
-source and support files. The root configuration remains eligible
-automatically. If an early configuration read conflicts with the captured
-file or its absence, capture fails. Local capture streams the selected
-regular files into private disk storage outside the checkout and includes
-modified and untracked working bytes. The local revision binds the selected
-paths and their contents. The sealed capture exposes checked read-only
-streams and survives edits or removal of the checkout after capture.
-For example, selecting Go sources in a tree with `main.go`, `pkg/new.go`,
-`.gateproof.yaml`, `.env.local` and `.git/config` yields the first three.
+before capture. Preparation resolves exactly one document and passes its
+`source.include` and `source.exclude` paths to acquisition. A shared
+component matcher applies exclusions last and requires each explicit
+include to contribute an eligible regular file. The active root default
+is implicitly required and checked against the preliminary read. With
+explicit settings, a repository copy of that file is ordinary source data.
+
+Local capture prunes excluded and unrelated subtrees before child opens.
+It streams retained regular files to private disk storage outside the
+checkout and includes selected modified and untracked bytes. The local
+revision binds the selected paths and contents. The sealed capture exposes
+checked read-only streams and survives edits or removal of the checkout
+once capture finishes.
 
 Symbolic links, multiply linked regular files and special files are skipped.
 Local and Git capture exclude VCS metadata, hidden credential stores,
@@ -242,18 +245,18 @@ such as `internal/env/env.go` and `credentials/credentials.go` remain eligible.
 File contents are never analyzed: committed content is project material,
 and a repository containing committed secrets is assessed as committed.
 A configured secret-scanning gate (gitleaks, gosec rulesets) is the
-mechanism that surfaces them — it sees the whole project. Synthetic test
+mechanism that surfaces them in the captured files. Synthetic test
 data therefore never blocks an assessment. Case
 collisions and unsafe names fail capture. Default budgets are 60 seconds,
 10,000 entries, 64 MiB transfer and 128 MiB expanded content. Local identity
 is SHA-256 over sorted slash paths and their bytes, each prefixed by an
 eight-byte big-endian length. Timestamps and absolute paths are excluded.
 
-The `scan` command's selection rule: every regular file of the assessed
-directory is eligible except what capture itself prunes (the sensitive
-stores and files above) under the default budgets. `cmd/gateproof`
-assembles this policy and hands the provider to the composition root, so
-the project cannot widen its own selection.
+By default, `scan` considers every regular file except those pruned by
+mandatory filters and rejects acquisition beyond the trusted budgets.
+YAML can narrow selection within these limits. Preparation discovers all
+candidates from the capture, checks declared targets against those
+candidates and binds effective gate directories before native commands.
 
 ## Scan command
 
@@ -337,8 +340,10 @@ where supported. It checks cumulative transfer bytes across advertisements
 and the upload response while streaming, verifies the pack checksum and
 object IDs, and resolves Git delta chains on disk. Expansion counts
 inflated entries, reconstructed bodies and selected file occurrences.
-It streams the selected tree into the sealed capture and removes Git
-scratch storage before handing it off. No checkout, hook, external filter
+It applies source selection at tree extraction and streams retained files
+into the sealed capture. Full pack transfer and reconstruction, including
+excluded delta bases, still count toward the trusted limits. Git scratch
+is removed before the snapshot is handed off. No checkout, hook, external filter
 or submodule fetch occurs. The CLI uses public repositories. The trusted
 Web service can supply read-only credentials for repositories it approves.
 
@@ -593,11 +598,16 @@ checks identity and verifies the manifest and file streams. The pipe
 carries control data only. The gate allowlist does not isolate native
 code. Use only reviewed repositories, revisions, tools and dependencies.
 
-The execution-free review checks target names, scope and commands with
-the engine. Inspection and validation close their captures after reading
-the setup facts. Review IDs bind the owner, inputs and effective setup.
-Launch fetches the pinned revision again and transfers ownership of its
-capture to one admitted job. The backend attempts cleanup on rejection,
+Inspection uses a bounded configuration-neutral capture to discover
+provisional targets and check whether the root default is available.
+Validation and scenario review use the inspected SHA, the chosen YAML
+and scoped capture. Each temporary capture is closed after use. Review
+IDs bind the owner, submitted setup, effective inputs and a private digest
+of the configuration origin, exact bytes, scope and selected contents.
+Launch acquires at the pinned revision and verifies that binding before
+transferring the matching capture to a single admitted job. The runner
+checks the binding against the borrowed snapshot and effective configuration
+before native work. The backend attempts cleanup on rejection,
 cancellation and runner failure. It records any cleanup failure before
 returning the admission decision or publishing terminal status.
 Admission and replay share one lock. Time in acquisition and the queue

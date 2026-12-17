@@ -1,0 +1,57 @@
+name: S03 paired measurements
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/s03.yml', 'scripts/s03/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [local, git]
+        shape: [many-small, few-large, monorepo, sweeps]
+        cache: [cold, warm]
+        exclude:
+          - shape: sweeps
+            cache: warm
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Export reference and candidate
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          for rev in 3e6eb678376aa702511d396e292667e24fe6f3f6 "$(git rev-parse HEAD)" ; do
+            mkdir "$RUNNER_TEMP/$rev"
+            git archive "$rev" | tar -x -C "$RUNNER_TEMP/$rev"
+            echo "$rev"
+          done
+          uname -a
+          lscpu
+          go version
+          df -h "$RUNNER_TEMP"
+      - name: Test source lifecycle on Linux
+        if: matrix.shape == 'sweeps'
+        run: go test -race -tags integration ./internal/source
+      - name: Test the measurement harness
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/s03
+      - name: Run paired acceptance checks
+        timeout-minutes: 90
+        run: |
+          bash scripts/s03/run.sh "${{ matrix.provider }}" "${{ matrix.shape }}" "${{ matrix.cache }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: s03-${{ github.event.pull_request.head.sha || github.sha }}-${{ matrix.provider }}-${{ matrix.shape }}-${{ matrix.cache }}
+          path: ${{ runner.temp }}/evidence

@@ -1,0 +1,59 @@
+package s03probe
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sync"
+	"syscall"
+	"time"
+)
+
+type Event struct {
+	Kind              string
+	Path, SHA256 string
+	Start, End, Bytes int64
+}
+
+var Events []Event
+var mu sync.Mutex
+var epoch = time.Now()
+
+func Now() int64 { return time.Since(epoch).Nanoseconds() }
+func Record(name string, start, n int64) {
+	Track(name, "", start, n)
+}
+func Track(kind, path string, start, n int64) {
+	record(Event{Kind: kind, Path: path, Start: start, End: Now(), Bytes: n})
+}
+func Path(kind, path, digest string, n int64) {
+	now := Now()
+	record(Event{Kind: kind, Path: path, SHA256: digest, Start: now, End: now, Bytes: n})
+}
+func record(e Event) {
+	mu.Lock()
+	Events = append(Events, e)
+	mu.Unlock()
+}
+func Start(name string) func() { start := Now(); return func() { Record(name, start, 0) } }
+func Disk() {
+	if os.Getenv("SPACE") == "" {
+		return
+	}
+	var size int64
+	seen := map[[2]uint64]bool{}
+	filepath.WalkDir(os.Getenv("JOB_STORAGE"), func(p string, d fs.DirEntry, err error) error {
+		if err == nil {
+			if i, e := d.Info(); e == nil {
+				v := i.Sys().(*syscall.Stat_t)
+				k := [2]uint64{uint64(v.Dev), uint64(v.Ino)}
+				if !seen[k] {
+					seen[k] = true
+					size += v.Blocks * 512
+				}
+			}
+		}
+		return nil
+	})
+	Record("disk", Now(), size)
+}

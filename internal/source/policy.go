@@ -29,9 +29,10 @@ type Policy struct {
 
 type capture struct {
 	Policy
-	ctx   context.Context
-	seen  map[string]bool
-	stage *stage
+	ctx       context.Context
+	seen      map[string]bool
+	stage     *stage
+	selection *selection
 }
 
 func (p Policy) start(ctx context.Context) (*capture, context.CancelFunc) {
@@ -75,7 +76,7 @@ func (c *capture) entry(name string, dir bool) (bool, error) {
 	}
 	c.seen[key] = true
 	base := path.Base(name)
-	if sensitiveName.MatchString(base) || !dir && sensitiveFile.MatchString(base) {
+	if !c.selection.allows(name, dir) || sensitiveName.MatchString(base) || !dir && sensitiveFile.MatchString(base) {
 		return false, nil
 	}
 	return dir || name == ".gateproof.yaml" || c.Include != nil && c.Include(name), nil

@@ -34,6 +34,7 @@ var template string
 func Template() string { return template }
 
 type Config struct {
+	Source         domain.Scope
 	Targets        []Target
 	Gates          []gates.Gate
 	Selection      Selection
@@ -110,7 +111,14 @@ func Load(explicit string, files map[string][]byte) (Config, error) {
 	if !ok {
 		return Config{}, &Diagnostic{Field: DefaultFile, Reason: "file"}
 	}
-	return Read(bytes.NewReader(data))
+	cfg, err := Read(bytes.NewReader(data))
+	if err != nil {
+		return Config{}, err
+	}
+	if err := ValidateOrigin(cfg, true); err != nil {
+		return Config{}, err
+	}
+	return cfg, nil
 }
 
 func Read(r io.Reader) (Config, error) {
@@ -129,7 +137,7 @@ func Read(r io.Reader) (Config, error) {
 	}
 	p := parser{}
 	root := field{doc.Content[0], ""}
-	m := p.mapping(root, "version locale limits report selection gates targets")
+	m := p.mapping(root, "version locale limits report selection gates targets source")
 	if p.integer(m.get("version"), 0) != 1 {
 		p.fail(m.get("version"), "version")
 	}
@@ -137,6 +145,7 @@ func Read(r io.Reader) (Config, error) {
 	report := p.optional(m.get("report"), "format")
 	sel := p.optional(m.get("selection"), "profile include exclude")
 	c := Config{
+		Source: p.source(m.get("source")),
 		Locale: p.str(m.get("locale"), "en"),
 		Format: p.str(report.get("format"), "terminal"),
 		Limits: Limits{

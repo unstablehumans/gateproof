@@ -54,7 +54,7 @@ func (s *session) ReadConfig(ctx context.Context) ([]byte, bool, error) {
 	return data, ok, nil
 }
 
-func (s *session) Capture(ctx context.Context) (domain.Snapshot, error) {
+func (s *session) Capture(ctx context.Context, scope domain.Scope) (domain.Snapshot, error) {
 	if s.used || s.closed {
 		return domain.Snapshot{}, ErrUnsafe
 	}
@@ -64,6 +64,7 @@ func (s *session) Capture(ctx context.Context) (domain.Snapshot, error) {
 	}
 	stop := context.AfterFunc(ctx, s.cancel)
 	defer stop()
+	s.selection = selectPaths(scope, s.checked)
 	revision, err := s.extract()
 	if err == nil && s.checked {
 		var b []byte
@@ -75,6 +76,9 @@ func (s *session) Capture(ctx context.Context) (domain.Snapshot, error) {
 	}
 	if err != nil {
 		return domain.Snapshot{}, errors.Join(s.failure(err), ctx.Err())
+	}
+	if err := s.selection.verify(s.stage.entries); err != nil {
+		return domain.Snapshot{}, err
 	}
 	snap, err := s.stage.Seal(s.ctx, revision)
 	if err = errors.Join(err, ctx.Err(), s.ctx.Err()); err != nil {
@@ -100,7 +104,7 @@ func captureOnce(ctx context.Context, s domain.Session, err error) (domain.Snaps
 	if err != nil {
 		return domain.Snapshot{}, err
 	}
-	snap, err := s.Capture(ctx)
+	snap, err := s.Capture(ctx, domain.Scope{})
 	if err = errors.Join(err, s.Close(), ctx.Err()); err != nil {
 		return domain.Snapshot{}, errors.Join(err, snap.Close())
 	}

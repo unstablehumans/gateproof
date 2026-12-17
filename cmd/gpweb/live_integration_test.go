@@ -63,7 +63,7 @@ func privateGitWithPayload(t *testing.T, repo source.Repository, size int64) (*h
 	run(exec.CommandContext(t.Context(), "git", "-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "commit", "-m", "fixture"))
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		user, password, ok := r.BasicAuth()
-		if !ok || user != repo.User || password != repo.Password {
+		if ok != (repo.User != "") || user != repo.User || password != repo.Password {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}

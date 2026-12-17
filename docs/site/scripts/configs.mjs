@@ -18,7 +18,7 @@ const adapters = {
 };
 const guides = {
   'gates.md': Object.keys(adapters),
-  'configuration.md': ['config-module'],
+  'configuration.md': ['config-module', 'config-scoped'],
   'quick-start.md': ['quick-vet'],
 };
 
@@ -42,7 +42,7 @@ export function checkConfig(name, source) {
     throw new Error(`${name}: invalid YAML`);
   }
   assert(config?.version === 1, `${name}: expected version 1`);
-  const target = name === 'config-module';
+  const target = name === 'config-module' || name === 'config-scoped';
   if (target) {
     const module = config.targets?.[0];
     assert(module?.id && module.language === 'go' && module.path, `${name}: expected a Go target`);
@@ -84,9 +84,9 @@ export function readConfigs() {
 export function validateConfigs(binary, configs, run = spawnSync) {
   assert(isAbsolute(binary), 'Provide an absolute path to a trusted CLI');
   const cwd = mkdtempSync(join(tmpdir(), 'gateproof-configs-'));
-  function validate(source) {
+  function validate(source, locale = 'en') {
     writeFileSync(join(cwd, '.gateproof.yaml'), source);
-    const result = run(binary, ['validate', '--config', '.gateproof.yaml', '--locale', 'en'], {
+    const result = run(binary, ['validate', '--config', '.gateproof.yaml', '--locale', locale], {
       cwd, env: {}, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'],
     });
     if (result.error) throw result.error;
@@ -102,6 +102,20 @@ export function validateConfigs(binary, configs, run = spawnSync) {
     invalid.gates[0].adapter = 'unregistered';
     const { status, stderr } = validate(stringify(invalid));
     assert(status === 2 && stderr?.includes('gates[0].adapter'), 'Expected negative control to reject the adapter');
+    const scoped = configs.get('config-scoped');
+    if (scoped) {
+      for (const [source, field] of [
+        [{ include: [] }, 'source.include'],
+        [{ include: ['SYNTHETIC_ANCESTOR/child'], exclude: ['SYNTHETIC_ANCESTOR'] }, 'source.exclude'],
+        [{ include: ['SYNTHETIC_PATTERN/*'] }, 'source.include[0]'],
+      ]) {
+        for (const locale of ['en', 'ru']) {
+          const result = validate(stringify({ ...parse(scoped), source }), locale);
+          assert(result.status === 2 && result.stderr?.includes(field) && !result.stderr.includes('SYNTHETIC'),
+            `Expected a safe ${locale} diagnostic for ${field}`);
+        }
+      }
+    }
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
@@ -111,5 +125,5 @@ if (import.meta.main) {
   assert(process.argv.length === 3, 'Provide an absolute path to a trusted CLI');
   const configs = readConfigs();
   validateConfigs(process.argv[2], configs);
-  console.log(`Validated ${configs.size} configurations. Unknown adapter rejected.`);
+  console.log(`Validated ${configs.size} configurations. Unknown adapter and invalid source paths rejected.`);
 }
