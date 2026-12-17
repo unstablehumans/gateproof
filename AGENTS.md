@@ -25,10 +25,10 @@ All product functionality must be implemented through OpenSpec changes.
 - Phase 4A subtracks A and B may run in parallel with one active change per subtrack from planning through archive. Use separate worktrees and branches from current `origin/main`. Agree on shared file ownership with the coordinator before editing.
 - Start each change with its OpenSpec planning artifacts (proposal, design, spec deltas, tasks). Identify the track, prerequisites and owners of shared contracts.
 - Open a pull request containing only the planning artifacts and send it for review. Do not write implementation code for that change while its planning PR is open.
-- Implement only after the planning PR is approved and merged, as a separate pull request for the same change. Never mix planning artifacts and implementation in one pull request.
-- Exception — design amendments discovered during implementation: `design.md` may be updated inside the implementation PR when the specification deltas stay unchanged and every amendment is explicitly listed in the pull request description for review. Proposal, spec deltas and tasks still require a planning PR.
+- Implement only after the planning PR is approved and merged, as a separate pull request for the same change. Keep new planning decisions in the planning PR.
+- Exception — design amendments discovered during implementation: `design.md` may be updated inside the implementation PR when the specification deltas stay unchanged and every amendment is explicitly listed in the pull request description for review. Changes to the proposal, spec deltas or task scope still require a planning PR. Record task completion in the implementation PR.
 - Read the active change artifacts before implementation.
-- Start a dependent change only after its prerequisites are archived. Keep post-MVP work out of MVP changes.
+- Start a dependent change only after the implementation PRs that archive its prerequisites have merged. Keep post-MVP work out of MVP changes.
 - Coordinate with the owning track before modifying its code, specifications or shared contracts.
 - Do not expand the approved scope.
 - Do not modify approved product requirements without explicit permission.
@@ -119,4 +119,7 @@ A change is complete only when:
 - Documentation is updated.
 - No out-of-scope functionality has been introduced.
 
-Do not archive changes without explicit user approval.
+Once these checks pass, sync the approved deltas into the main OpenSpec
+specifications, archive the change and update the roadmap in the same
+implementation PR. Validate the synced specifications and check links
+after moving the artifacts. No separate archive approval or PR is required.

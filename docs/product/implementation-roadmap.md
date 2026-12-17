@@ -35,8 +35,9 @@ Phase 2 and Phase 4A can start independently after 03. Phase 2 keeps its
 existing sequence and has no Web prerequisites. Independent tracks may run
 in parallel with one active change per track. Each change needs its own
 planning PR, approval and merge before a separate implementation PR.
-Archive prerequisites with explicit user approval before starting dependent
-changes. An open planning PR in one track does not block another track.
+Sync the specifications and archive each completed change in its
+implementation PR. Start dependent changes after that PR merges.
+An open planning PR in one track does not block another track.
 
 Phase 2 owns the shared versioned report model introduced in 04 and extended
 in 07. Phase 4A uses the available reporting specification and synthetic

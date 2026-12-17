@@ -6,7 +6,7 @@ At `7eb57cc`, `internal/engine/project.go` prepares dependencies after the toolc
 
 ## Goals / Non-Goals
 
-Implement [ADR-06 through ADR-08 and ADR-13](../../../docs/developer/source-workspace-architecture.md) with the existing Local and Git snapshots, workspace manager and scheduler. Keep the plan private to one scenario run. There is no serialized format, cross-assessment cache, new language API or workspace Fork operation.
+Implement [ADR-06 through ADR-08 and ADR-13](../../../../docs/developer/source-workspace-architecture.md) with the existing Local and Git snapshots, workspace manager and scheduler. Keep the plan private to one scenario run. There is no serialized format, cross-assessment cache, new language API or workspace Fork operation.
 
 ## Decisions
 
@@ -14,7 +14,7 @@ Implement [ADR-06 through ADR-08 and ADR-13](../../../docs/developer/source-work
 
 Use a scoped preparation helper in the engine. Keep discovery, gate authorization, toolchain, dependency preparation and applicability in their existing order. Compare the private tree with the capture after dependency preparation before applicability consumes it and again before release. On success retain only target facts, configuration, decisions and authorized cache effects. Release before baseline, including on early exits. Supply each baseline gate directly from the capture.
 
-Preserve the isolation already provided by [native execution](../../../internal/execution/native/run.go). For an internal request the executor reads the caller workspace, creates a separate working copy, runs the command there and releases the copy during invocation cleanup. This covers the Go toolchain probe, dependency download and compilation check. Only authorized cache effects survive as reusable filesystem state. Keep the pinned proxy, private home and scratch, CLI host caches and Web job caches unchanged.
+Preserve the isolation already provided by [native execution](../../../../internal/execution/native/run.go). For an internal request the executor reads the caller workspace, creates a separate working copy, runs the command there and releases the copy during invocation cleanup. This covers the Go toolchain probe, dependency download and compilation check. Only authorized cache effects survive as reusable filesystem state. Keep the pinned proxy, private home and scratch, CLI host caches and Web job caches unchanged.
 
 A successful `go mod download` can rewrite `go.mod` or add checksums to `go.sum` in its disposable copy. Discard these writes. Promoting repairs would change the assessed revision. Failing on temporary writes would reject projects before their configured gates could judge the original files. Preserve FAILED for actual preparation errors or changes escaping into protected preparation inputs. An offline baseline gate that fails on incomplete original metadata still yields BASELINE_FAILED. Never repair the checkout.
 

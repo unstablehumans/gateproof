@@ -24,10 +24,10 @@ verification points for each change.
 Start after the archived [dependency cache change](../../openspec/changes/archive/2026-12-17-share-dependency-cache-across-gates/proposal.md).
 Keep one Track S change active from planning through archive. Each change
 needs a separate approved and merged OpenSpec planning PR before its
-implementation PR. Start the next change only after its predecessor is
-archived with explicit approval.
+implementation PR. Sync the specifications and archive the completed change
+in that implementation PR. Start the next change only after it merges.
 
-- [ ] S01. `introduce-replayable-mutation-plans` — validate one defect and replay it independently for each gate.
+- [x] S01. [`introduce-replayable-mutation-plans`](../../openspec/changes/archive/2026-12-17-introduce-replayable-mutation-plans/proposal.md) — validate one defect and replay it independently for each gate.
 - [ ] S02. `introduce-disk-backed-source-snapshots` — capture once on disk and stream files into private workspaces.
 - [ ] S03. `support-scoped-project-sources` — let users select the part of a repository needed for assessment.
 - [ ] S04. `introduce-bounded-workspace-pool` — limit simultaneous copies and schedule work within the disk budget.
