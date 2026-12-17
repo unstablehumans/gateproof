@@ -279,7 +279,7 @@ func TestInternalCommandDiscardsManifestRepairs(t *testing.T) {
 	if exists, err := r.Workspace.Exists("go.sum"); err != nil || exists {
 		t.Fatalf("tool output leaked into caller: %v, %v", exists, err)
 	}
-	if got, err := os.ReadFile(filepath.Join(cache, "marker")); err != nil || string(got) != "cache write" {
+	if got, err := os.ReadFile(filepath.Join(cache, "marker")); err != nil || string(got) != "cache write" { //nolint:gosec // cache is a fresh test-owned directory
 		t.Fatalf("authorized cache output: %q, %v", got, err)
 	}
 	if entries, err := os.ReadDir(parent); err != nil || len(entries) != 0 {

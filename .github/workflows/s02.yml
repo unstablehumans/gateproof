@@ -10,6 +10,11 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [local, git]
+        shape: [many-small, few-large, monorepo, sweeps]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -33,3 +38,11 @@ jobs:
           lscpu
           go version
           df -h "$RUNNER_TEMP"
+      - name: Run paired acceptance checks
+        run: |
+          bash scripts/s02/run.sh "${{ matrix.provider }}" "${{ matrix.shape }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pairs-${{ matrix.provider }}-${{ matrix.shape }}
+          path: ${{ runner.temp }}/evidence

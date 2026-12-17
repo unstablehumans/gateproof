@@ -5,6 +5,8 @@ import (
 	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -71,13 +73,13 @@ func TestNoPageAliasesForAmbiguousOrNonGitHubSources(t *testing.T) {
 	} {
 		t.Run(page, func(t *testing.T) {
 			s := New(Options{Repositories: []source.Repository{{URL: page + ".git"}},
-				Capture: func(context.Context, source.Repository, string) (domain.Snapshot, error) {
+				Open: func(context.Context, source.Repository, string) (domain.Session, error) {
 					t.Fatal("unexpected capture")
-					return domain.Snapshot{}, source.ErrUnsafe
+					return nil, source.ErrUnsafe
 				},
 			})
 			defer s.Close()
-			if _, fail := s.review(t.Context(), setup{URL: page}, "", true, &Job{}); fail != denied {
+			if _, fail := s.review(t.Context(), setup{URL: page}, "", true, false, &Job{}); fail != denied {
 				t.Fatal("expected policy denial")
 			}
 		})
@@ -90,13 +92,13 @@ func TestGitHubLookup(t *testing.T) {
 	exact := source.Repository{URL: page}
 	calls := 0
 	var got source.Repository
-	s := New(Options{Repositories: []source.Repository{clone}, Capture: func(_ context.Context, r source.Repository, _ string) (domain.Snapshot, error) {
+	s := New(Options{Root: t.TempDir(), Repositories: []source.Repository{clone}, Open: func(_ context.Context, r source.Repository, _ string) (domain.Session, error) {
 		calls++
 		got = r
-		return domain.Snapshot{}, source.ErrUnsafe
+		return nil, source.ErrUnsafe
 	}})
 	defer s.Close()
-	inspect := func(url string) { _, _ = s.review(t.Context(), setup{URL: url}, "", true, &Job{}) }
+	inspect := func(url string) { _, _ = s.review(t.Context(), setup{URL: url}, "", true, false, &Job{}) }
 	for _, u := range []string{
 		page + "/other", page + "//", page + "?x", page + "#junk", page + ".git/", page + ".git.git",
 		"https://github.com/owner/project2", "https://github.com/other/project",
@@ -120,5 +122,29 @@ func TestGitHubLookup(t *testing.T) {
 	inspect(page)
 	if got != exact {
 		t.Fatal("exact match lost precedence")
+	}
+}
+
+func TestRejectedInspectionCleansPrivateParent(t *testing.T) {
+	root := t.TempDir()
+	const url = "https://git.example.test/team/sample.git"
+	s := New(Options{Root: root, Repositories: []source.Repository{{URL: url}},
+		Open: func(context.Context, source.Repository, string) (domain.Session, error) {
+			entries, err := os.ReadDir(root)
+			if err != nil || len(entries) != 1 || !entries[0].IsDir() {
+				t.Fatalf("acquisition has no private parent: %v %v", entries, err)
+			}
+			if err := os.WriteFile(filepath.Join(root, entries[0].Name(), "partial"), []byte("synthetic"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			return nil, source.ErrUnsafe
+		},
+	})
+	defer s.Close()
+	if _, fail := s.review(t.Context(), setup{URL: url}, "", true, false, &Job{}); fail != denied {
+		t.Fatal(fail)
+	}
+	if entries, err := os.ReadDir(root); err != nil || len(entries) != 0 {
+		t.Fatalf("inspection left storage: %v %v", entries, err)
 	}
 }

@@ -102,20 +102,20 @@ func captureFixture(t *testing.T, run backend.Runner, ttl time.Duration, approve
 		t.Fatal(err)
 	}
 	var calls atomic.Int32
-	capture := func(ctx context.Context, repo source.Repository, ref string) (domain.Snapshot, error) {
+	open := func(ctx context.Context, repo source.Repository, _ string) (domain.Session, error) {
 		call := calls.Add(1)
 		if beforeCapture != nil {
 			beforeCapture(ctx, call)
 			if ctx.Err() != nil {
-				return domain.Snapshot{}, ctx.Err()
+				return nil, ctx.Err()
 			}
 		}
 		if repo.URL != approved {
 			t.Fatal("unapproved source")
 		}
-		return domain.Snapshot{Revision: revision, Files: map[string][]byte{"go.mod": []byte("module example.test/sample\n\ngo 1.24\n"), "sample.go": []byte("package sample\n"), ".gateproof.yaml": []byte(document)}}, nil
+		return domain.Prepared{Snapshot: domain.Snapshot{Revision: revision, Files: map[string][]byte{"go.mod": []byte("module example.test/sample\n\ngo 1.24\n"), "sample.go": []byte("package sample\n"), ".gateproof.yaml": []byte(document)}}}, nil
 	}
-	s := backend.New(backend.Options{Origin: origin, Root: t.TempDir(), TTL: ttl, Workers: 1, Pending: 1, ScenarioConcurrency: 4, Repositories: []source.Repository{{URL: approved}}, Commands: []backend.Command{{Program: "go", Path: "/trusted/go", Arguments: []string{"test", "-json", "./..."}}}, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Capture: capture, Run: run})
+	s := backend.New(backend.Options{Origin: origin, Root: t.TempDir(), TTL: ttl, Workers: 1, Pending: 1, ScenarioConcurrency: 4, Repositories: []source.Repository{{URL: approved}}, Commands: []backend.Command{{Program: "go", Path: "/trusted/go", Arguments: []string{"test", "-json", "./..."}}}, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Open: open, Run: run})
 	t.Cleanup(s.Close)
 	return &browser{t, s, nil}, &calls
 }
@@ -387,11 +387,11 @@ func TestShutdownWaitsForCapture(t *testing.T) {
 		t.Fatal(err)
 	}
 	started, cleanup := make(chan struct{}), make(chan struct{})
-	api := backend.New(backend.Options{Origin: origin, Root: t.TempDir(), TTL: time.Minute, Repositories: []source.Repository{{URL: remote}}, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Capture: func(ctx context.Context, _ source.Repository, _ string) (domain.Snapshot, error) {
+	api := backend.New(backend.Options{Origin: origin, Root: t.TempDir(), TTL: time.Minute, Repositories: []source.Repository{{URL: remote}}, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Open: func(ctx context.Context, _ source.Repository, _ string) (domain.Session, error) {
 		close(started)
 		<-ctx.Done()
 		<-cleanup
-		return domain.Snapshot{}, ctx.Err()
+		return nil, ctx.Err()
 	}})
 	b := &browser{t, api, nil}
 	b.call("POST", "session", nil, 201)
@@ -442,6 +442,7 @@ func TestSetupAndResultLifetimes(t *testing.T) {
 		b.call("POST", "assessments", first, 200)
 		b.call("GET", path, nil, 200)
 		b.call("POST", queued+"/cancel", nil, 202)
+		synctest.Wait()
 		expiry := time.Now().Add(24 * time.Hour)
 		if got := b.call("GET", queued, nil, 200)["expires_at"]; got != expiry.UTC().Format(time.RFC3339Nano) {
 			t.Fatalf("deadline %v", got)

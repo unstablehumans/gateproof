@@ -22,12 +22,14 @@ import (
 	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/execution/native"
 	"github.com/unstablehumans/gateproof/internal/report"
+	"github.com/unstablehumans/gateproof/internal/source"
 )
 
-const maxInput = 224 << 20
+const maxInput = 16 << 20
 
 type request struct {
 	Job            backend.Job
+	Capture        source.Descriptor
 	Parent, GoPath string
 }
 type message struct {
@@ -36,7 +38,9 @@ type message struct {
 }
 type snapshot domain.Snapshot
 
-func (s snapshot) Capture(context.Context) (domain.Snapshot, error) { return domain.Snapshot(s), nil }
+func (s snapshot) Open(context.Context) (domain.Session, error) {
+	return domain.Prepared{Snapshot: domain.Snapshot(s)}, nil
+}
 
 type publisher func(backend.Update)
 
@@ -63,7 +67,7 @@ func (p publisher) OnProgress(e engine.ProgressEvent) {
 	p(u)
 }
 
-func work() error {
+func work() (err error) {
 	signal.Ignore(syscall.SIGPIPE)
 	parent, lease := native.ParentContext()
 	if lease == nil {
@@ -71,12 +75,29 @@ func work() error {
 	}
 	defer func() { _ = lease.Close() }()
 	var req request
-	if err := json.NewDecoder(io.LimitReader(os.Stdin, maxInput)).Decode(&req); err != nil {
+	input := &io.LimitedReader{R: os.Stdin, N: maxInput + 1}
+	dec := json.NewDecoder(input)
+	dec.DisallowUnknownFields()
+	if dec.Decode(&req) != nil || dec.Decode(new(any)) != io.EOF || input.N == 0 || !matchesLease(req.Parent, lease) {
 		return execution.ErrDenied
 	}
+	defer func() {
+		if native.ParentLost(parent) {
+			err = errors.Join(err, removeLeased(req.Parent, lease))
+		}
+	}()
 	j := req.Job
 	ctx, cancel := workerContext(parent, j.Deadline)
 	defer cancel()
+	capture, err := source.Borrow(ctx, req.Parent, req.Capture)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, capture.Close()) }()
+	workDir := filepath.Join(req.Parent, "work")
+	if err := os.Mkdir(workDir, 0700); err != nil {
+		return err
+	}
 	a, err := app.New()
 	if err != nil {
 		return err
@@ -89,13 +110,13 @@ func work() error {
 	}
 	project := &engine.Project{Selection: j.Selection, Limits: config.Limits{}.RepositoryCeilings()}
 	if j.Explicit != "" {
-		project.ConfigFile = filepath.Join(req.Parent, "review.yaml")
+		project.ConfigFile = filepath.Join(workDir, "review.yaml")
 		if err := os.WriteFile(project.ConfigFile, []byte(j.Explicit), 0600); err != nil {
 			return err
 		}
 	}
-	opts := app.NativeOptions{Parent: req.Parent, GoPath: req.GoPath, GoModCache: filepath.Join(req.Parent, "mod"), GoBuildCache: filepath.Join(req.Parent, "build"), ScenarioConcurrency: j.ScenarioConcurrency, Adapters: a.Adapters(), Policy: policy}
-	result := a.RunNative(ctx, engine.Assessment{TargetID: j.Target, Project: project}, snapshot(j.Snapshot), opts, engine.NewPublisher(publisher(func(u backend.Update) {
+	opts := app.NativeOptions{Parent: workDir, GoPath: req.GoPath, GoModCache: filepath.Join(workDir, "mod"), GoBuildCache: filepath.Join(workDir, "build"), ScenarioConcurrency: j.ScenarioConcurrency, Adapters: a.Adapters(), Policy: policy}
+	result := a.RunNative(ctx, engine.Assessment{TargetID: j.Target, Project: project}, snapshot(capture), opts, engine.NewPublisher(publisher(func(u backend.Update) {
 		if send(u) != nil {
 			cancel()
 		}
@@ -103,9 +124,14 @@ func work() error {
 	r := report.Build(result, j.ID, time.Since(j.Started))
 	r.Project.Name = j.Name
 	r.Project.Kind = "git"
-	if parent.Err() != nil && !r.CleanupFailed {
-		if err := remove(req.Parent, nil); err != nil {
-			r.CleanupFailed = true
+	if capture.Close() != nil {
+		r.CleanupFailed = true
+		r.Incomplete = true
+		if r.State != domain.StateCancelled && r.State != domain.StateTimeout {
+			r.State = domain.StateFailed
+			if r.Err == "" {
+				r.Err = "cleanup"
+			}
 		}
 	}
 	return enc.Encode(message{Result: &r})
@@ -144,77 +170,96 @@ func release(dir string) error {
 	}
 }
 
-func runner(root, goPath string) backend.Runner {
-	return func(ctx context.Context, j backend.Job, publish func(backend.Update)) (result *backend.Result, err error) {
-		dir, err := os.MkdirTemp(root, "job-")
-		if err != nil {
-			return nil, err
-		}
-		defer func() {
-			if release(dir) != nil {
-				result = nil
-				err = execution.ErrCleanup
-			}
-		}()
+func runner(goPath string) backend.Runner {
+	return func(ctx context.Context, j backend.Job, publish func(backend.Update)) (*backend.Result, error) {
+		dir := j.Parent()
 		lease, err := own(dir)
 		if err != nil {
-			return nil, err
+			return nil, execution.ErrStart
 		}
 		defer func() { _ = lease.Close() }()
-		data, err := json.Marshal(request{j, dir, goPath})
-		if err != nil || len(data) > maxInput {
+		if !j.LeaseMatches(lease) || !matchesLease(dir, lease) {
 			return nil, execution.ErrDenied
 		}
-		r, w := io.Pipe()
-		done := make(chan error, 1)
-		child, cancel := context.WithCancel(ctx)
-		defer cancel()
-		go func() {
-			err := native.Child(child, "runner", lease, bytes.NewReader(data), w, nil, nil)
-			_ = w.Close()
-			done <- err
-		}()
-		dec := json.NewDecoder(io.LimitReader(r, 72<<20))
-		for {
-			var m message
-			err = dec.Decode(&m)
-			if err == io.EOF {
-				err = nil
-				break
-			}
-			if err != nil || result != nil || (m.Update == nil) == (m.Result == nil) {
-				cancel()
-				err = execution.ErrCapture
-				break
-			}
-			if m.Update != nil {
-				publish(*m.Update)
-			} else {
-				result = m.Result
-			}
-		}
-		_ = r.Close()
-		if e := <-done; e != nil {
-			return nil, e
-		}
-		if err != nil || result == nil {
-			return nil, execution.ErrCapture
-		}
-		return result, nil
+		return runLeased(ctx, j, dir, goPath, lease, publish)
 	}
+}
+
+func runLeased(ctx context.Context, j backend.Job, dir, goPath string, lease *os.File, publish func(backend.Update)) (result *backend.Result, err error) {
+	descriptor, err := source.Describe(j.Snapshot)
+	if err != nil {
+		return nil, execution.ErrDenied
+	}
+	data, err := json.Marshal(request{Job: j, Capture: descriptor, Parent: dir, GoPath: goPath})
+	if err != nil || len(data) > maxInput {
+		return nil, execution.ErrDenied
+	}
+	r, w := io.Pipe()
+	done := make(chan error, 1)
+	child, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		err := native.Child(child, "runner", lease, bytes.NewReader(data), w, nil, nil)
+		_ = w.Close()
+		done <- err
+	}()
+	dec := json.NewDecoder(io.LimitReader(r, 72<<20))
+	for {
+		var m message
+		err = dec.Decode(&m)
+		if err == io.EOF {
+			err = nil
+			break
+		}
+		if err != nil || result != nil || (m.Update == nil) == (m.Result == nil) {
+			cancel()
+			err = execution.ErrCapture
+			break
+		}
+		if m.Update != nil {
+			publish(*m.Update)
+		} else {
+			result = m.Result
+		}
+	}
+	_ = r.Close()
+	if e := <-done; e != nil {
+		if err != nil {
+			return nil, errors.Join(err, e)
+		}
+		return result, e
+	}
+	if err != nil || result == nil {
+		return nil, execution.ErrCapture
+	}
+	return result, nil
 }
 
 func workerContext(parent context.Context, end time.Time) (context.Context, context.CancelFunc) {
 	return context.WithDeadline(parent, end)
 }
 
-func remove(dir string, lease *os.File) error {
+func matchesLease(dir string, lease *os.File) bool {
+	info, err := os.Lstat(dir)
+	if err != nil || !info.IsDir() {
+		return false
+	}
+	pinned, err := lease.Stat()
+	return err == nil && os.SameFile(info, pinned)
+}
+
+func removeLeased(dir string, lease *os.File) error {
 	ctx, cancel := execution.CleanupContext(context.Background())
 	defer cancel()
 	return execution.StartCleanup(func() error {
-		if lease != nil {
-			defer func() { _ = lease.Close() }()
+		if !matchesLease(dir, lease) {
+			return execution.ErrCleanup
 		}
 		return execution.RemoveTree(dir)
 	}).Wait(ctx)
+}
+
+func remove(dir string, lease *os.File) error {
+	defer func() { _ = lease.Close() }()
+	return removeLeased(dir, lease)
 }

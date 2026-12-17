@@ -12,12 +12,16 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/unstablehumans/gateproof/internal/app"
 	"github.com/unstablehumans/gateproof/internal/backend"
 	"github.com/unstablehumans/gateproof/internal/domain"
+	"github.com/unstablehumans/gateproof/internal/engine"
+	"github.com/unstablehumans/gateproof/internal/source"
 )
 
 func TestMain(m *testing.M) {
@@ -55,7 +59,35 @@ func nativeFixture(t *testing.T, body string) (backend.Runner, backend.Job, stri
 	now := time.Now()
 	j := backend.Job{ID: "deca0002-4123-4fdb-8f6e-0123456789ab", Target: "go:.", Name: "sample", Started: now, Deadline: now.Add(2 * time.Minute), Explicit: document, Snapshot: domain.Snapshot{Revision: revision, Files: map[string][]byte{"go.mod": []byte("module example.test/sample\n\ngo 1.24\n"), "sample.go": []byte("package sample\n")}}, Commands: []backend.Command{{Program: "go", Path: script, Arguments: []string{"test", "-json", "./..."}}}}
 	j.Explicit = strings.Replace(j.Explicit, "adapter: go-test", "adapter: text", 1)
-	return runner(dir, goPath), j, dir
+	checkout := t.TempDir()
+	for name, contents := range j.Snapshot.Files {
+		if err := os.WriteFile(filepath.Join(checkout, name), contents, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(ctx context.Context, job backend.Job, publish func(backend.Update)) (*backend.Result, error) {
+		parent, err := os.MkdirTemp(dir, "job-")
+		if err != nil {
+			return nil, err
+		}
+		defer func() {
+			if err := release(parent); err != nil {
+				t.Error(err)
+			}
+		}()
+		job.Snapshot, err = (source.Local{Dir: checkout, Policy: source.Policy{Include: func(string) bool { return true }}}).Capture(source.WithParent(ctx, parent))
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = job.Snapshot.Close() }()
+		lease, err := own(parent)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = lease.Close() }()
+		return runLeased(ctx, job, parent, goPath, lease, publish)
+	}
+	return run, j, dir
 }
 func TestNative(t *testing.T) {
 	for _, test := range []struct {
@@ -363,5 +395,90 @@ func TestAmbientHandle(t *testing.T) {
 	cmd.Env = append(os.Environ(), "GP_FD_TEST=1")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatal(string(out), err)
+	}
+}
+
+func TestLeasedGitHandoff(t *testing.T) {
+	private := source.Repository{URL: source.FixtureURL, User: "reader", Password: "synthetic-private"}
+	const size = 16 << 20
+	ts, commit := privateGitWithPayload(t, private, size)
+	for _, tamper := range []bool{false, true} {
+		t.Run(strconv.FormatBool(tamper), func(t *testing.T) {
+			_, fixtureJob, _ := nativeFixture(t, fmt.Sprintf(`test -z "$SYNTHETIC_MARKER" && test "$(/usr/bin/wc -c < synthetic.dat)" -eq %d && /usr/bin/grep -qx 'package sample' sample.go`, size))
+			goPath, err := exec.LookPath("go")
+			if err != nil {
+				t.Fatal(err)
+			}
+			a, err := app.New()
+			if err != nil {
+				t.Fatal(err)
+			}
+			root := t.TempDir()
+			assertEmpty := func() {
+				t.Helper()
+				if entries, err := os.ReadDir(root); err != nil || len(entries) != 0 {
+					t.Fatalf("unexpected retained storage: %v %v", entries, err)
+				}
+			}
+			run := runner(goPath)
+			var opens atomic.Int32
+			api := backend.New(backend.Options{
+				Origin: origin, Root: root, TTL: time.Minute, Workers: 1, Pending: 1,
+				Repositories: []source.Repository{private}, Commands: fixtureJob.Commands,
+				Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}),
+				Open: func(ctx context.Context, repo source.Repository, ref string) (domain.Session, error) {
+					opens.Add(1)
+					return source.OpenFixture(ctx, ts, repo, ref)
+				},
+				Run: func(ctx context.Context, job backend.Job, publish func(backend.Update)) (*backend.Result, error) {
+					if tamper {
+						if err := os.WriteFile(filepath.Join(job.Parent(), "snapshot", "manifest"), []byte("tampered"), 0600); err != nil {
+							t.Error(err)
+							return nil, err
+						}
+					}
+					return run(ctx, job, publish)
+				},
+			})
+			defer api.Close()
+			b := &browser{t: t, h: api}
+			b.call("POST", "session", nil, 201)
+			inspected := b.call("POST", "projects/inspect", object{"url": private.URL, "ref": "refs/heads/main"}, 200)
+			if inspected["revision"] != commit {
+				t.Fatalf("inspected revision: %v", inspected)
+			}
+			assertEmpty()
+			setup := object{"url": private.URL, "revision": commit, "target_id": fixtureJob.Target, "config": object{"source": "explicit", "yaml": fixtureJob.Explicit}}
+			review := b.call("POST", "config/validate", setup, 200)
+			assertEmpty()
+			req := object{"assessment_id": review["assessment_id"], "setup": setup, "catalog_version": review["catalog_version"], "native_acknowledged": true}
+			b.call("POST", "assessments", req, 202)
+			b.call("POST", "assessments", req, 200)
+			path := "assessments/" + review["assessment_id"].(string)
+			var status object
+			for deadline := time.Now().Add(time.Minute); ; time.Sleep(20 * time.Millisecond) {
+				status = b.call("GET", path, nil, 200)
+				if status["report"] != "pending" {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("run did not reach a terminal state")
+				}
+			}
+			assertEmpty()
+			if opens.Load() != 3 {
+				t.Fatalf("expected one acquisition each for inspection, review and launch, got %d", opens.Load())
+			}
+			if tamper {
+				if status["state"] != "FAILED" || status["report"] != "unavailable" {
+					t.Fatal(status)
+				}
+				return
+			}
+			r := b.call("GET", path+"/report", nil, 200)
+			if status["state"] != "COMPLETED" || status["report"] != "available" || r["project"].(map[string]any)["revision"] != commit {
+				t.Fatalf("reviewed project did not complete: %v %v", status, r["project"])
+			}
+		})
 	}
 }

@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -15,6 +16,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/config"
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/engine"
+	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/gates"
 	"github.com/unstablehumans/gateproof/internal/language"
 	"github.com/unstablehumans/gateproof/internal/report"
@@ -50,7 +52,8 @@ type launch struct {
 }
 type Job struct {
 	ID, Target, Name, Explicit string
-	Snapshot                   domain.Snapshot
+	Snapshot                   domain.Snapshot `json:"-"`
+	storage                    *launchStorage
 	Selection                  *config.Selection
 	Started, Deadline          time.Time
 	Commands                   []Command
@@ -88,14 +91,16 @@ func invalid(err error) *failure {
 	}
 	return f
 }
-func (s *Server) configuration(input setup, files map[string][]byte) (config.Config, []string, *failure) {
+func (s *Server) configuration(input setup, data []byte, present bool) (config.Config, []string, *failure) {
 	p := s.o.Ports
 	var cfg config.Config
 	var err error
 	if input.Config.YAML != nil {
 		cfg, err = config.Read(strings.NewReader(*input.Config.YAML))
+	} else if present {
+		cfg, err = config.Read(bytes.NewReader(data))
 	} else {
-		cfg, err = config.Load("", files)
+		cfg, err = config.Load("", nil)
 	}
 	if err != nil {
 		return cfg, nil, invalid(err)
@@ -158,7 +163,7 @@ func (s *Server) repositoryIndex(url string) int {
 	return find(page + ".git")
 }
 
-func (s *Server) review(ctx context.Context, input setup, ref string, inspect bool, job *Job) (result object, fail *failure) {
+func (s *Server) review(ctx context.Context, input setup, ref string, inspect, retain bool, job *Job) (result object, fail *failure) {
 	i := s.repositoryIndex(input.URL)
 	if i < 0 {
 		return nil, denied
@@ -180,7 +185,7 @@ func (s *Server) review(ctx context.Context, input setup, ref string, inspect bo
 				return nil, bad
 			}
 			job.Explicit = *input.Config.YAML
-			cfg, ids, fail = s.configuration(input, nil)
+			cfg, ids, fail = s.configuration(input, nil, false)
 			if fail != nil {
 				return nil, fail
 			}
@@ -194,49 +199,61 @@ func (s *Server) review(ctx context.Context, input setup, ref string, inspect bo
 		}
 		ref = input.Revision
 	}
-	capture, cancel := context.WithTimeout(ctx, ceiling)
-	defer cancel()
-	snap, err := s.o.Capture(capture, s.o.Repositories[i], ref)
+	storage, err := newLaunchStorage(s.o.Root)
 	if err != nil {
-		if errors.Is(err, source.ErrUnsafe) {
-			return nil, denied
+		if errors.Is(err, execution.ErrCleanup) {
+			return nil, cleanupFailure()
 		}
-		if !inspect {
-			return nil, stale
+		return nil, unavailable
+	}
+	defer func() {
+		if retain && fail == nil {
+			job.storage = storage
+			job.Snapshot = storage.snapshot
+		} else if storage.close() != nil {
+			result, fail = nil, cleanupFailure()
 		}
-		return nil, bad
+	}()
+	capture, cancel := context.WithDeadline(source.WithParent(ctx, storage.dir), started.Add(ceiling))
+	defer cancel()
+	snap, has, cfg, ids, fail := s.captureSession(capture, s.o.Repositories[i], ref, input, inspect, started, cfg, ids)
+	storage.snapshot = snap
+	if fail != nil {
+		return nil, fail
 	}
 	if !inspect {
 		if snap.Revision != input.Revision {
 			return nil, stale
 		}
-		if input.Config.YAML == nil {
-			cfg, ids, fail = s.configuration(input, snap.Files)
-			if fail != nil {
-				return nil, fail
-			}
-		}
+		var stop context.CancelFunc
+		capture, stop = context.WithDeadline(capture, started.Add(cfg.Limits.Timeout))
+		defer stop()
 	}
-	m, _, err := workspace.NewAssessment(s.o.Root, "")
+	m, _, err := workspace.NewAssessment(storage.dir, "")
 	if err != nil {
+		if errors.Is(err, execution.ErrCleanup) {
+			return nil, cleanupFailure()
+		}
 		return nil, unavailable
 	}
 	defer func() {
 		if m.Close() != nil {
 			result = nil
-			fail = unavailable
+			fail = cleanupFailure()
 		}
 	}()
-	w, err := m.Create(ctx, snap.Files)
+	w, err := m.Allocate(capture, snap)
 	if err != nil {
+		if errors.Is(err, execution.ErrCleanup) {
+			return nil, cleanupFailure()
+		}
 		return nil, unavailable
 	}
-	detected, err := s.o.Ports.Detector.Detect(ctx, w)
+	detected, err := s.o.Ports.Detector.Detect(capture, w)
 	if err != nil || len(detected) == 0 {
 		return nil, &failure{422, "UNSUPPORTED_LANGUAGE", nil}
 	}
 	if inspect {
-		_, has := snap.Files[config.DefaultFile]
 		return object{"revision": snap.Revision, "targets": targets(detected), "has_repository_config": has}, nil
 	}
 	tt, err := engine.Eligible(cfg.Targets, detected)
@@ -264,7 +281,6 @@ func (s *Server) review(ctx context.Context, input setup, ref string, inspect bo
 	}
 	result["gate_names"] = names
 	result["target_id"] = input.Target
-	job.Snapshot = snap
 	job.Target = input.Target
 	job.Name = strings.TrimSuffix(path.Base(input.URL), ".git")
 	job.Started = started
@@ -272,6 +288,52 @@ func (s *Server) review(ctx context.Context, input setup, ref string, inspect bo
 	job.Selection = &cfg.Selection
 	return result, nil
 }
+func acquisitionFailure(err error, inspect bool) *failure {
+	switch {
+	case errors.Is(err, execution.ErrCleanup), errors.Is(err, source.ErrCleanup):
+		return cleanupFailure()
+	case errors.Is(err, source.ErrUnsafe):
+		return denied
+	case inspect:
+		return bad
+	default:
+		return stale
+	}
+}
+
+func (s *Server) captureSession(ctx context.Context, repo source.Repository, ref string, input setup, inspect bool, started time.Time, cfg config.Config, ids []string) (snap domain.Snapshot, has bool, effective config.Config, selectionIDs []string, failure *failure) {
+	session, err := s.o.Open(ctx, repo, ref)
+	if err != nil {
+		return snap, false, cfg, ids, acquisitionFailure(err, inspect)
+	}
+	defer func() {
+		if session.Close() != nil {
+			failure = cleanupFailure()
+		}
+	}()
+	if input.Config.YAML == nil {
+		var data []byte
+		data, has, err = session.ReadConfig(ctx)
+		if err != nil {
+			return snap, false, cfg, ids, acquisitionFailure(err, inspect)
+		}
+		if !inspect {
+			cfg, ids, failure = s.configuration(input, data, has)
+			if failure != nil {
+				return snap, has, cfg, ids, failure
+			}
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithDeadline(ctx, started.Add(cfg.Limits.Timeout))
+			defer cancel()
+		}
+	}
+	snap, err = session.Capture(ctx)
+	if err != nil {
+		return snap, has, cfg, ids, acquisitionFailure(err, inspect)
+	}
+	return snap, has, cfg, ids, nil
+}
+
 func (s *Server) prepare(ctx context.Context, w http.ResponseWriter, r *http.Request, v *session) {
 	var in launch
 	var query struct {
@@ -320,7 +382,7 @@ func (s *Server) prepare(ctx context.Context, w http.ResponseWriter, r *http.Req
 		return
 	}
 	var job Job
-	review, f := s.review(ctx, in.Setup, query.Ref, inspect, &job)
+	review, f := s.review(ctx, in.Setup, query.Ref, inspect, false, &job)
 	cutoff, _ := ctx.Deadline()
 	s.mu.Lock()
 	now := time.Now()
@@ -421,20 +483,27 @@ func (s *Server) launch(ctx context.Context, v *session, in launch) (int, object
 	job := Job{ID: in.ID, ScenarioConcurrency: s.o.ScenarioConcurrency, Started: started, Deadline: started.Add(b.budget)}
 	budget, cancel := context.WithDeadline(v.ctx, job.Deadline)
 	defer cancel()
-	review, f := s.review(budget, in.Setup, "", false, &job)
+	review, f := s.review(budget, in.Setup, "", false, true, &job)
 	// Use the pinned review budget even when repository YAML is unavailable
 	// until acquisition finishes. A source-specific failure is not a timeout.
-	if f != nil && f != denied && !time.Now().Before(job.Deadline) {
+	if f != denied && f != cleanupUnavailable && !time.Now().Before(job.Deadline) {
 		review, f = nil, nil
+		if job.storage.close() != nil {
+			f = cleanupFailure()
+		}
+		job.storage, job.Snapshot = nil, domain.Snapshot{}
 	}
 	var code int
 	var data object
 	if f == nil {
-		code, data, f = s.admit(v, in, job, review)
+		code, data, f = s.admit(v, in, &job, review)
+	}
+	if job.storage.close() != nil {
+		f = cleanupFailure()
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if v.ctx.Err() != nil {
+	if v.ctx.Err() != nil && f != cleanupUnavailable {
 		f = lost
 	}
 	if f != nil && v.reviews[in.ID].pending == pending {
@@ -452,7 +521,7 @@ func (s *Server) launch(ctx context.Context, v *session, in launch) (int, object
 
 // Preserve policy denial precedence for changed input without reserving it.
 func (s *Server) changedLaunch(ctx context.Context, v *session, in launch) (int, object, *failure) {
-	_, f := s.review(ctx, in.Setup, "", false, &Job{})
+	_, f := s.review(ctx, in.Setup, "", false, false, &Job{})
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !v.prune(time.Now()) {

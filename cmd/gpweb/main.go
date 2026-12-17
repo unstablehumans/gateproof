@@ -96,9 +96,9 @@ func readPolicy(input io.Reader) (policy, error) {
 	}
 	return p, nil
 }
-func capture(ctx context.Context, repo source.Repository, ref string) (domain.Snapshot, error) {
+func openSource(ctx context.Context, repo source.Repository, ref string) (domain.Session, error) {
 	g := source.Git{URL: repo.URL, Ref: ref, Policy: source.Policy{Include: func(string) bool { return true }}}
-	return g.CaptureAuthorized(ctx, repo)
+	return g.OpenAuthorized(ctx, repo)
 }
 
 func storage(port uint16) (string, *os.File, error) {
@@ -143,7 +143,7 @@ func serve() error {
 		return err
 	}
 	defer func() { _ = lock.Close() }()
-	server, api, err := service(p, root, capture)
+	server, api, err := service(p, root, openSource)
 	if err != nil {
 		return err
 	}
@@ -163,12 +163,12 @@ func serve() error {
 	return err
 }
 
-func service(p policy, root string, acquire func(context.Context, source.Repository, string) (domain.Snapshot, error)) (*http.Server, *backend.Server, error) {
+func service(p policy, root string, open func(context.Context, source.Repository, string) (domain.Session, error)) (*http.Server, *backend.Server, error) {
 	a, err := app.New()
 	if err != nil {
 		return nil, nil, err
 	}
-	api := backend.New(backend.Options{Origin: "http://" + p.Address, Root: root, ReportRetention: time.Duration(p.ReportRetentionSeconds) * time.Second, TTL: time.Duration(p.SessionSeconds) * time.Second, Workers: p.Workers, Pending: p.Pending, ScenarioConcurrency: p.ScenarioWorkers, Repositories: p.Repositories, Commands: p.Commands, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Capture: acquire, Run: runner(root, p.Go)})
+	api := backend.New(backend.Options{Origin: "http://" + p.Address, Root: root, ReportRetention: time.Duration(p.ReportRetentionSeconds) * time.Second, TTL: time.Duration(p.SessionSeconds) * time.Second, Workers: p.Workers, Pending: p.Pending, ScenarioConcurrency: p.ScenarioWorkers, Repositories: p.Repositories, Commands: p.Commands, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Open: open, Run: runner(p.Go)})
 	handler, err := application(p, api)
 	if err != nil {
 		api.Close()

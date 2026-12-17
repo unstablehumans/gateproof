@@ -45,9 +45,11 @@ func Child(ctx context.Context, mode string, lease *os.File, in io.Reader, out i
 		cmd.WaitDelay = 2 * execution.CleanupWindow
 	}
 	cmd.Cancel = func() error {
+		signal := byte(2)
 		if errors.Is(context.Cause(ctx), context.DeadlineExceeded) {
-			_, _ = stop.Write([]byte{1})
+			signal = 1
 		}
+		_, _ = stop.Write([]byte{signal})
 		_ = stop.Close()
 		return os.ErrProcessDone
 	}
@@ -118,16 +120,28 @@ func guarded(ctx context.Context, lease *os.File, cmd *exec.Cmd, stdout, stderr 
 	}
 	return o.Exit, nil
 }
+
+var errParentLost = errors.New("supervising process disconnected")
+
+// ParentLost distinguishes an abrupt disconnect from a supervised interruption.
+func ParentLost(ctx context.Context) bool {
+	return errors.Is(context.Cause(ctx), errParentLost)
+}
+
 func controlContext(control io.ReadCloser) context.Context {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	go func() {
 		defer func() { _ = control.Close() }()
 		var signal [1]byte
-		if n, _ := control.Read(signal[:]); n == 1 && signal[0] == 1 {
+		n, _ := control.Read(signal[:])
+		switch {
+		case n == 1 && signal[0] == 1:
 			cancel(context.DeadlineExceeded)
-			return
+		case n == 1 && signal[0] == 2:
+			cancel(context.Canceled)
+		default:
+			cancel(errors.Join(context.Canceled, errParentLost))
 		}
-		cancel(context.Canceled)
 	}()
 	return ctx
 }
