@@ -14,6 +14,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/language"
+	"github.com/unstablehumans/gateproof/internal/storage"
 )
 
 type allocation struct {
@@ -24,6 +25,12 @@ type allocation struct {
 
 // Manager owns all workspaces it issues.
 type Manager struct {
+	parentCharge   *storage.Charge
+	budget         *storage.Budget
+	leases         map[*language.Workspace]*lease
+	closing        bool
+	creating       sync.WaitGroup
+	acquiring      int
 	mu             sync.Mutex
 	parent         string
 	parentIdentity os.FileInfo
@@ -63,19 +70,43 @@ func New(parent, source string) (*Manager, error) {
 // NewAssessment creates a private parent shared by the working copies and
 // command scratch directories of a single run. Close removes this parent.
 func NewAssessment(parent, source string) (*Manager, string, error) {
-	m, err := New(parent, source)
+	return NewBoundAssessment(parent, source, nil)
+}
+
+// NewBoundAssessment reserves parent metadata before creating the private run directory.
+func NewBoundAssessment(parent, source string, b *storage.Budget) (*Manager, string, error) {
+	// The parent may also hold the checkout. The randomly issued child
+	// must be independent, and we must reject descendants before creation.
+	if source != "" && CheckTempParent(source, parent) != nil {
+		return nil, "", ErrStorage
+	}
+	m, err := New(parent, "")
 	if err != nil {
 		return nil, "", err
+	}
+	if err = b.Check(m.parent); err != nil {
+		return nil, "", err
+	}
+	charge := b.NewCharge()
+	if err = charge.Entry(0); err != nil {
+		return nil, "", errors.Join(err, charge.Release(nil))
 	}
 	root, err := os.MkdirTemp(m.parent, "assessment-")
 	if err != nil {
-		return nil, "", err
+		return nil, "", errors.Join(b.Fail(err), charge.Release(nil))
 	}
 	info, err := os.Lstat(root)
 	if err != nil {
-		return nil, "", errors.Join(err, execution.StartCleanup(func() error { return os.Remove(root) }).Wait(context.Background()))
+		return nil, "", errors.Join(err, charge.Release(execution.StartCleanup(func() error { return os.Remove(root) }).Wait(context.Background())))
 	}
 	m.parent, m.parentIdentity, m.privateParent = root, info, info
+	m.parentCharge = charge
+	if err = charge.Materialize(info); err != nil {
+		return nil, "", errors.Join(err, m.Close())
+	}
+	if b != nil {
+		m.Bind(b)
+	}
 	return m, root, nil
 }
 
@@ -83,18 +114,10 @@ type fileWalk func(context.Context, func(string, int64, io.Reader) error) error
 
 // Allocate creates an independent workspace from a borrowed capture.
 func (m *Manager) Allocate(ctx context.Context, snapshot domain.Snapshot) (*language.Workspace, error) {
+	if m.budget != nil {
+		return m.acquire(ctx, snapshot)
+	}
 	return m.allocate(ctx, snapshot.WalkIndependent)
-}
-
-// Copy creates a disposable workspace from the caller's current inputs.
-func (m *Manager) Copy(ctx context.Context, current *language.Workspace) (*language.Workspace, error) {
-	return m.allocate(ctx, func(ctx context.Context, visit func(string, int64, io.Reader) error) error {
-		return walkInputs(ctx, current, func(dir *os.Root, base, name string, info os.FileInfo) error {
-			return withInput(dir, base, info, func(r io.Reader) error {
-				return visit(name, info.Size(), r)
-			})
-		})
-	})
 }
 
 // Create creates an independent workspace from an in-memory fixture.
@@ -103,6 +126,9 @@ func (m *Manager) Create(ctx context.Context, files map[string][]byte) (*languag
 }
 
 func (m *Manager) allocate(ctx context.Context, walk fileWalk) (*language.Workspace, error) {
+	return m.allocateCharged(ctx, walk, nil)
+}
+func (m *Manager) allocateCharged(ctx context.Context, walk fileWalk, charge *storage.Charge) (*language.Workspace, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -111,7 +137,9 @@ func (m *Manager) allocate(ctx context.Context, walk fileWalk) (*language.Worksp
 		return nil, err
 	}
 	base := "workspace-" + rand.Text()
+	register := charge.BeginDirectory()
 	identity, err := createDirectory(parent, base, m.parentIdentity)
+	register(filepath.Join(m.parent, base), identity)
 	closeErr := parent.Close()
 	dir := filepath.Join(m.parent, base)
 	if err != nil {
@@ -122,6 +150,7 @@ func (m *Manager) allocate(ctx context.Context, walk fileWalk) (*language.Worksp
 	}
 	w, err := language.OpenWorkspace(dir)
 	if err != nil || closeErr != nil || !verified() {
+		charge.FreezeRoots()
 		cleanup, cancel := execution.CleanupContext(ctx)
 		defer cancel()
 		return nil, errors.Join(err, closeErr, ErrStorage, execution.StartCleanup(func() error { return m.remove(dir, identity) }).Wait(cleanup))
@@ -130,6 +159,7 @@ func (m *Manager) allocate(ctx context.Context, walk fileWalk) (*language.Worksp
 	m.owned[w] = allocation{path: dir, identity: identity}
 	m.mu.Unlock()
 	rollback := func(err error) (*language.Workspace, error) {
+		charge.FreezeRoots()
 		cleanup, cancel := execution.CleanupContext(ctx)
 		defer cancel()
 		return nil, errors.Join(err, m.Release(cleanup, w))
@@ -213,7 +243,7 @@ func populate(ctx context.Context, root *os.Root, walk fileWalk) error {
 
 // Release honors a supplied cleanup deadline even when the assessment was
 // cancelled. A later Release or Close joins any removal still in progress.
-func (m *Manager) Release(ctx context.Context, w *language.Workspace) error {
+func (m *Manager) releasePhysical(ctx context.Context, w *language.Workspace) error {
 	m.mu.Lock()
 	item, ok := m.owned[w]
 	if !ok {
@@ -252,9 +282,23 @@ func (m *Manager) Close() error {
 
 func (m *Manager) closeContext(ctx context.Context) error {
 	m.mu.Lock()
+	m.closing = true
+	if m.acquiring > 0 {
+		m.budget.Close()
+	}
+	m.mu.Unlock()
+	if err := execution.StartCleanup(func() error { m.creating.Wait(); return nil }).Wait(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
 	owned := make([]*language.Workspace, 0, len(m.owned))
-	for w := range m.owned {
+	for w := range m.leases {
 		owned = append(owned, w)
+	}
+	if len(owned) == 0 {
+		for w := range m.owned {
+			owned = append(owned, w)
+		}
 	}
 	m.mu.Unlock()
 	var errs []error
@@ -266,7 +310,7 @@ func (m *Manager) closeContext(ctx context.Context) error {
 	if len(errs) != 0 || m.privateParent == nil {
 		return errors.Join(errs...)
 	}
-	return execution.StartCleanup(m.removeParent).Wait(ctx)
+	return m.parentCharge.Release(execution.StartCleanup(m.removeParent).Wait(ctx))
 }
 
 func (m *Manager) removeParent() error {

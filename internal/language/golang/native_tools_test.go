@@ -3,10 +3,12 @@ package golang_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +19,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/i18n"
 	"github.com/unstablehumans/gateproof/internal/language"
 	"github.com/unstablehumans/gateproof/internal/language/golang"
+	"github.com/unstablehumans/gateproof/internal/storage"
 	copies "github.com/unstablehumans/gateproof/internal/workspace"
 )
 
@@ -362,7 +365,7 @@ func TestNativeToolsVersionFailuresNameVersions(t *testing.T) {
 	}
 }
 
-func localGoExecutor(t *testing.T, privateRoot string) execution.Executor {
+func localGoExecutor(t *testing.T, privateRoot string, files map[string]string) (*language.Workspace, execution.Executor) {
 	t.Helper()
 	manager, err := copies.New(privateRoot, "")
 	if err != nil {
@@ -386,7 +389,25 @@ func localGoExecutor(t *testing.T, privateRoot string) execution.Executor {
 			t.Errorf("temporary files remain: %v %v", entries, err)
 		}
 	})
-	return &native.Executor{PrepareHome: golang.PrepareHome, Policy: policy, Translator: tr, Scratch: privateRoot, Workspaces: manager, Timeout: 2 * time.Minute, OutputBytes: 1 << 20}
+	budget, err := storage.New(privateRoot, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager.Bind(budget)
+	data := make(map[string][]byte, len(files))
+	for k, v := range files {
+		data[k] = []byte(v)
+	}
+	w, err := manager.Create(t.Context(), data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := manager.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return w, &native.Executor{PrepareHome: golang.PrepareHome, Policy: policy, Translator: tr, Scratch: privateRoot, Workspaces: manager, Timeout: 2 * time.Minute, OutputBytes: 1 << 20}
 }
 
 func TestGoDependencyInputsFailClosed(t *testing.T) {
@@ -417,13 +438,13 @@ func TestGoDependencyInputsFailClosed(t *testing.T) {
 
 func TestNativeToolsUsesVendorTree(t *testing.T) {
 	root := t.TempDir()
-	w := workspace(t, map[string]string{
+	w, nativeExec := localGoExecutor(t, root, map[string]string{
 		"go.mod":                            "module example.org/vendorfixture\n\ngo 1.24\n\nrequire example.org/local v1.0.0\n",
 		"lib.go":                            "package fixture\nimport \"example.org/local\"\nvar _ = local.Value\n",
 		"vendor/modules.txt":                "# example.org/local v1.0.0\n## explicit; go 1.24\nexample.org/local\n",
 		"vendor/example.org/local/local.go": "package local\nfunc Value() int { return 1 }\n",
 	})
-	p := golang.NativeTools{Executor: localGoExecutor(t, root), Proxy: "off"}
+	p := golang.NativeTools{Executor: nativeExec, Proxy: "off"}
 	if issues, err := p.Check(t.Context(), w, language.Target{}); err != nil || len(issues) != 0 {
 		t.Fatalf("vendored Check() = %#v, %v", issues, err)
 	}
@@ -446,11 +467,11 @@ func TestNativeToolsRejectsEscapingLocalReplacementBeforeExecution(t *testing.T)
 
 func TestNativeToolsMissingDependencyFailsOffline(t *testing.T) {
 	root := t.TempDir()
-	w := workspace(t, map[string]string{
+	w, nativeExec := localGoExecutor(t, root, map[string]string{
 		"go.mod": "module example.org/offline\n\ngo 1.24\n\nrequire example.org/unavailable v1.0.0\n",
 		"lib.go": "package offline\nimport _ \"example.org/unavailable\"\n",
 	})
-	p := golang.NativeTools{Executor: localGoExecutor(t, root), Proxy: "off"}
+	p := golang.NativeTools{Executor: nativeExec, Proxy: "off"}
 	_, err := p.Check(t.Context(), w, language.Target{})
 	if err == nil || !strings.Contains(err.Error(), "unclassified diagnostics") && !strings.Contains(err.Error(), "reliable diagnostics") {
 		t.Fatalf("Check() error = %v", err)
@@ -499,31 +520,76 @@ func TestNativeToolsSkipsFetchProgressDiagnostics(t *testing.T) {
 }
 
 func TestNativeToolsDiagnosticsMapToWorkspaceAndMutation(t *testing.T) {
-	w := workspace(t, map[string]string{
-		"services/api/go.mod":            "module example.org/api\n\ngo 1.24\n",
-		"services/api/injected/added.go": "package api\n",
-		"services/api/existing_test.go":  "package api\n",
-	})
-	p := golang.NativeTools{Executor: executorFunc(func(_ context.Context, req execution.Request) execution.Outcome {
-		if req.Scope != "services/api" || !slices.Equal(req.Arguments, golang.CheckArgs(false)) {
-			t.Fatalf("unexpected invocation: %+v", req)
-		}
-		return execution.Outcome{
-			ExitCode: 1,
-			Stdout:   "# example.org/api\n./injected/added.go:3:2: undefined: addedMarker\n",
-			Stderr:   "./existing_test.go:7:1: undefined: existingMarker\nFAIL\texample.org/api [build failed]\nFAIL\n",
-		}
-	})}
-	module := golang.Module{Tools: p}
-	result, err := module.ValidateMutation(t.Context(), w, language.Target{Path: "services/api"}, language.Mutation{
-		Files: []string{"services/api/injected/added.go"}, DefectCheck: func(fs.FS) error { return nil },
-	})
-	if err != nil || !result.DefectPresent || !result.Invalid || len(result.Issues) != 2 {
-		t.Fatalf("ValidateMutation() = %#v, %v", result, err)
+	const moduleDir = "services/api"
+	const added = moduleDir + "/injected/added.go"
+	const existing = moduleDir + "/existing_test.go"
+	files := map[string]string{
+		moduleDir + "/go.mod": "module example.org/api\n\ngo 1.24\n",
+		added:                 "package api\n",
+		existing:              "package api\n",
 	}
-	if result.Issues[0].File != "services/api/injected/added.go" || !result.Issues[0].InMutationFiles ||
-		result.Issues[1].File != "services/api/existing_test.go" || result.Issues[1].InMutationFiles {
-		t.Fatalf("unexpected diagnostic classification: %#v", result.Issues)
+	want := []language.ValidationIssue{
+		{File: added, Message: "undefined: addedMarker", InMutationFiles: true},
+		{File: existing, Message: "undefined: existingMarker"},
+	}
+
+	for _, tc := range []struct {
+		name, addedName, existingName string
+		rejected                      bool
+	}{
+		{name: "module relative", addedName: "./injected/added.go", existingName: "./existing_test.go"},
+		{name: "issued absolute root", addedName: "{issued}/" + added, existingName: "{issued}/" + existing},
+		{name: "foreign generation", addedName: "{restored}/" + added, rejected: true},
+		{name: "lookalike prefix", addedName: "{issued}-sibling/" + added, rejected: true},
+		{name: "relative traversal", addedName: "injected/../injected/added.go", rejected: true},
+		{name: "parent traversal", addedName: "{issued}/" + moduleDir + "/injected/../injected/added.go", rejected: true},
+		{name: "dot component", addedName: "{issued}/./" + added, rejected: true},
+		{name: "empty component", addedName: "{issued}//" + added, rejected: true},
+		{name: "missing file", addedName: "{issued}/" + moduleDir + "/missing.go", rejected: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			first := workspace(t, files)
+			issued := first.Root()
+			w, publish := language.ScopedWorkspace(first)
+			restored := workspace(t, files)
+			paths := strings.NewReplacer("{issued}", issued, "{restored}", restored.Root())
+			p := golang.NativeTools{Executor: executorFunc(func(_ context.Context, req execution.Request) execution.Outcome {
+				if req.Workspace != w || req.Scope != moduleDir || !slices.Equal(req.Arguments, golang.CheckArgs(false)) {
+					t.Fatalf("unexpected invocation: %+v", req)
+				}
+				output := fmt.Sprintf("# example.org/api\n%s:3:2: undefined: addedMarker\n", paths.Replace(filepath.FromSlash(tc.addedName)))
+				if tc.existingName != "" {
+					output += fmt.Sprintf("%s:7:1: undefined: existingMarker\n", paths.Replace(filepath.FromSlash(tc.existingName)))
+				}
+
+				// Simulate disposing of the command generation and publishing the
+				// restored input before Check parses stdout.
+				if err := os.RemoveAll(issued); err != nil {
+					t.Fatal(err)
+				}
+				publish(restored)
+				return execution.Outcome{ExitCode: 1, Stdout: output, Stderr: "FAIL\texample.org/api [build failed]\nFAIL\n"}
+			})}
+			module := golang.Module{Tools: p}
+			result, err := module.ValidateMutation(t.Context(), w, language.Target{Path: moduleDir}, language.Mutation{
+				Files: []string{added}, DefectCheck: func(fs.FS) error { return nil },
+			})
+			if _, statErr := os.Stat(issued); !errors.Is(statErr, fs.ErrNotExist) {
+				t.Fatalf("issued command directory still exists: %v", statErr)
+			}
+			if tc.rejected {
+				if err == nil || result.Invalid || len(result.Issues) != 0 {
+					t.Fatalf("ValidateMutation() = %#v, %v, want an unclassified failure", result, err)
+				}
+				if strings.Contains(err.Error(), issued) || strings.Contains(err.Error(), restored.Root()) {
+					t.Fatalf("error exposed a private root: %v", err)
+				}
+				return
+			}
+			if err != nil || !result.DefectPresent || !result.Invalid || !slices.Equal(result.Issues, want) {
+				t.Fatalf("ValidateMutation() = %#v, %v, want issues %#v", result, err, want)
+			}
+		})
 	}
 }
 

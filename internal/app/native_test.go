@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/execution/native"
 	"github.com/unstablehumans/gateproof/internal/gates"
 	"github.com/unstablehumans/gateproof/internal/language"
+	"github.com/unstablehumans/gateproof/internal/storage"
 )
 
 type fixtureSource struct {
@@ -205,4 +207,25 @@ func assertEmpty(t *testing.T, dir string) {
 func (f fixtureSource) Open(ctx context.Context) (domain.Session, error) {
 	snap, err := f.Capture(ctx)
 	return domain.Prepared{Snapshot: snap}, err
+}
+
+func TestRunStorageLimitPreservesPersistentCaches(t *testing.T) {
+	a, o, adapter := fixtureApp(t)
+	f := fixtureConfig(t, &o, "detect")
+	o.StorageLimit = storage.Margin + (1 << 20)
+	for _, dir := range []string{o.GoModCache, o.GoBuildCache} {
+		if err := os.WriteFile(filepath.Join(dir, "warm"), []byte("synthetic"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result := a.RunNative(t.Context(), engine.Assessment{}, f, o, engine.Publisher{})
+	if result.State != domain.StateFailed || !errors.Is(result.Err, storage.ErrLimit) || adapter.calls != 0 || len(result.Baseline) > 0 {
+		t.Fatalf("unexpected result %v %v", result.State, result.Err)
+	}
+	for _, dir := range []string{o.GoModCache, o.GoBuildCache} {
+		if data, err := fs.ReadFile(os.DirFS(dir), "warm"); err != nil || string(data) != "synthetic" {
+			t.Fatal(err)
+		}
+	}
+	assertEmpty(t, o.Parent)
 }

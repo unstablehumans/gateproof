@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-
 	"github.com/unstablehumans/gateproof/internal/app"
 	"github.com/unstablehumans/gateproof/internal/config"
 	"github.com/unstablehumans/gateproof/internal/domain"
@@ -25,6 +24,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/i18n"
 	"github.com/unstablehumans/gateproof/internal/report"
 	"github.com/unstablehumans/gateproof/internal/source"
+	"github.com/unstablehumans/gateproof/internal/storage"
 	"github.com/unstablehumans/gateproof/internal/workspace"
 )
 
@@ -164,29 +164,23 @@ func runScan(
 	printer := &pendingProgress{printer: newProgressPrinter(stderr, translator, locale)}
 	progress := engine.NewPublisher(printer)
 
-	parent, err := os.MkdirTemp("", "gateproof-scan-")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.RemoveAll(parent) }()
-
 	application, err := app.New()
 	if err != nil {
 		return err
 	}
 	started := time.Now()
 	result := application.Scan(scanCtx, app.ScanOptions{
-		ConfigFile:           flags.configFile,
-		Target:               flags.target,
-		Locale:               flags.locale,
-		Timeout:              flags.timeout,
-		Parent:               parent,
-		Source:               src,
-		Selection:            selection,
-		Format:               flags.format,
-		ScenarioConcurrency:  parallel,
-		OnLocale:             printer.resolve,
-		Warn:                 warnOnce(stderr),
+		ConfigFile:          flags.configFile,
+		Target:              flags.target,
+		Locale:              flags.locale,
+		Timeout:             flags.timeout,
+		Parent:              os.TempDir(),
+		Source:              src,
+		Selection:           selection,
+		Format:              flags.format,
+		ScenarioConcurrency: parallel,
+		OnLocale:            printer.resolve,
+		Warn:                warnOnce(stderr),
 	}, progress)
 
 	format := flags.format
@@ -249,6 +243,8 @@ func scanDiagnostic(w io.Writer, t *i18n.Translator, locale string, err error) {
 	var g *app.GateError
 	var target *engine.TargetError
 	switch {
+	case errors.Is(err, storage.ErrLimit):
+		_, _ = fmt.Fprintln(w, t.Message(locale, "scan.capacity"))
 	case errors.Is(err, workspace.ErrStorage):
 		_, _ = fmt.Fprintln(w, t.Message(locale, "scan.storage"))
 	case errors.As(err, &d):

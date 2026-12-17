@@ -30,7 +30,7 @@ in that implementation PR. Start the next change only after it merges.
 - [x] S01. [`introduce-replayable-mutation-plans`](../../openspec/changes/archive/2026-12-17-introduce-replayable-mutation-plans/proposal.md) — validate one defect and replay it independently for each gate.
 - [x] S02. [`introduce-disk-backed-source-snapshots`](../../openspec/changes/archive/2026-12-17-introduce-disk-backed-source-snapshots/proposal.md) — capture once on disk and stream files into private workspaces.
 - [x] S03. [support-scoped-project-sources](../../openspec/changes/archive/2026-12-17-support-scoped-project-sources/proposal.md) — let users select the part of a repository needed for assessment.
-- [ ] S04. `introduce-bounded-workspace-pool` — limit simultaneous copies and schedule work within the disk budget.
+- [x] S04. [introduce-bounded-workspace-pool](../../openspec/changes/archive/2026-12-17-introduce-bounded-workspace-pool/proposal.md) — limit simultaneous copies and schedule work within the disk budget.
 
 Track S owns source capture, mutation replay and workspace provisioning.
 Coordinate shared engine and language contracts, CLI configuration, Web
@@ -162,10 +162,11 @@ acquisition. Retire a slot on cleanup failure and keep its remaining disk
 use in the budget.
 
 Include native executor copies in the slot count and disk reservations
-through cleanup. An internal command currently creates a second tree
-while its caller holds the first. Prevent nested waits for capacity and
-test one-slot progress through toolchain probing, dependency preparation
-and mutation validation. Verify that disposable writes remain isolated.
+through cleanup. Transfer the verified tree to each internal command
+and restore the caller's inputs in the same slot. Prevent nested waits
+for capacity and test one-slot progress through toolchain probing,
+dependency preparation and mutation validation. Verify that disposable
+writes remain isolated.
 
 Combine the trusted scenario limit with available slots and disk reservations.
 Release each slot before waiting for another. Test one-slot progress,

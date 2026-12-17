@@ -3,7 +3,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -25,6 +27,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/execution/lease"
 	"github.com/unstablehumans/gateproof/internal/execution/native"
 	"github.com/unstablehumans/gateproof/internal/source"
+	disk "github.com/unstablehumans/gateproof/internal/storage"
 )
 
 func TestMain(m *testing.M) {
@@ -78,6 +81,15 @@ func nativeFixture(t *testing.T, body string) (backend.Runner, backend.Job, stri
 				t.Error(err)
 			}
 		}()
+		limit := int64(0)
+		if job.Budget != nil {
+			limit = job.Budget.Ceiling()
+		}
+		job.Budget, err = disk.New(parent, max(1, job.ScenarioConcurrency), limit)
+		if err != nil {
+			return nil, err
+		}
+		ctx = disk.WithBudget(ctx, job.Budget)
 		job.Snapshot, err = (source.Local{Dir: checkout, Policy: source.Policy{Include: func(string) bool { return true }}}).Capture(source.WithParent(ctx, parent))
 		if err != nil {
 			return nil, err
@@ -583,5 +595,84 @@ func testGitHandoff(t *testing.T, private source.Repository, scoped bool) {
 				t.Fatalf("reviewed project did not complete: %v %v", status, r["project"])
 			}
 		})
+	}
+}
+
+func TestRunnerInsufficientCacheAllowance(t *testing.T) {
+	run, j, dir := nativeFixture(t, "exit 0")
+	j.Budget, _ = disk.New(dir, 1, 200<<20)
+	r, err := run(t.Context(), j, func(backend.Update) { t.Error("runner started before reservation") })
+	if !errors.Is(err, disk.ErrLimit) || r != nil {
+		t.Fatalf("expected resource refusal, got %v %v", r, err)
+	}
+	if entries, e := os.ReadDir(dir); e != nil || len(entries) > 0 {
+		t.Fatal(entries, e)
+	}
+}
+
+func TestRunnerRejectsMalformedStorageBeforeSetup(t *testing.T) {
+	dir := t.TempDir()
+	pin, err := lease.Own(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = pin.Close() }()
+	data, err := json.Marshal(request{Job: backend.Job{Deadline: time.Now().Add(time.Minute)}, Storage: disk.Handoff{Ceiling: disk.Maximum + 1, Slots: 1, Margin: disk.Margin}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err = native.RunChild(t.Context(), pin, dir, bytes.NewReader(data), &out); err != nil {
+		t.Fatal(err)
+	}
+	var reply message
+	if err = json.Unmarshal(out.Bytes(), &reply); err != nil || reply.Failure != "storage" || reply.Result != nil {
+		t.Fatal(err, reply)
+	}
+	if _, err = os.Stat(filepath.Join(dir, "work")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("runner created work before checking handoff", err)
+	}
+}
+
+func TestRunnerCacheGrowth(t *testing.T) {
+	run, j, dir := nativeFixture(t, `test -n "$GOCACHE" || exit 71
+ /bin/dd if=/dev/zero of="$GOCACHE/generated" bs=1048576 count=265 2>/dev/null || exit 72`)
+	b, err := disk.New(dir, 1, 388<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j.Budget = b
+	result, err := run(t.Context(), j, func(backend.Update) {})
+	if err != nil || result == nil || result.State != domain.StateFailed || !result.Incomplete || len(result.Baseline) != 1 || len(result.Scenarios) != 0 {
+		t.Fatalf("expected operational failure after cache growth, got %v %+v", err, result)
+	}
+	if entries, e := os.ReadDir(dir); e != nil || len(entries) > 0 {
+		t.Fatal(entries, e)
+	}
+}
+
+func TestRestartReclaimsAbandonedBudget(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	dir, lock, err := storage(8083)
+	if err != nil {
+		t.Fatal(err)
+	}
+	abandoned, err := os.MkdirTemp(dir, "job-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Mkdir(filepath.Join(abandoned, "work"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = lock.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_, lock, err = storage(8083)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lock.Close() }()
+	if _, err = os.Stat(abandoned); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("abandoned data survived startup", err)
 	}
 }

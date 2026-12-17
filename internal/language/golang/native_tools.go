@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/mod/modfile"
 
+	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/language"
 )
@@ -114,6 +115,9 @@ func (n NativeTools) Check(ctx context.Context, w *language.Workspace, target la
 	}
 	args := CheckArgs(vendored)
 	env := n.goEnvironment()
+	// Run can replace the workspace directory before returning. Retain the
+	// issued path only as a lexical prefix for this invocation's diagnostics.
+	issuedRoot := w.Root()
 	out := n.Executor.Run(ctx, execution.Request{
 		Program: "go", Arguments: args, Scope: targetScope(target), Workspace: w,
 		Internal: true, Env: env,
@@ -121,7 +125,7 @@ func (n NativeTools) Check(ctx context.Context, w *language.Workspace, target la
 	if out.Err != nil {
 		return nil, fmt.Errorf("golang: mutation check interrupted: %w", out.Err)
 	}
-	issues, parseErr := parseDiagnostics(w, moduleDir, out.Stdout+"\n"+out.Stderr)
+	issues, parseErr := parseDiagnostics(w, issuedRoot, moduleDir, out.Stdout+"\n"+out.Stderr)
 	if parseErr != nil {
 		return nil, parseErr
 	}
@@ -328,7 +332,7 @@ func validateReplacements(w *language.Workspace, moduleDir string, f *modfile.Fi
 	return nil
 }
 
-func parseDiagnostics(w *language.Workspace, moduleDir, output string) ([]language.ValidationIssue, error) {
+func parseDiagnostics(w *language.Workspace, issuedRoot, moduleDir, output string) ([]language.ValidationIssue, error) {
 	var issues []language.ValidationIssue
 	buildFailed := false
 	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
@@ -351,16 +355,12 @@ func parseDiagnostics(w *language.Workspace, moduleDir, output string) ([]langua
 		if match == nil {
 			return nil, fmt.Errorf("golang: mutation check returned unclassified diagnostics")
 		}
-		name := strings.TrimPrefix(match[1], "./")
-		if path.IsAbs(name) {
-			return nil, language.ErrEscapesWorkspace
-		}
-		full := path.Clean(path.Join(moduleDir, name))
-		if full == ".." || strings.HasPrefix(full, "../") {
-			return nil, language.ErrEscapesWorkspace
+		full, err := diagnosticPath(issuedRoot, moduleDir, match[1])
+		if err != nil {
+			return nil, err
 		}
 		if _, err := w.Resolve(full); err != nil {
-			return nil, fmt.Errorf("golang: diagnostic path is outside workspace: %w", err)
+			return nil, language.ErrEscapesWorkspace
 		}
 		if info, err := w.Lstat(full); err != nil || !info.Mode().IsRegular() {
 			return nil, fmt.Errorf("golang: diagnostic file is unavailable")
@@ -368,6 +368,29 @@ func parseDiagnostics(w *language.Workspace, moduleDir, output string) ([]langua
 		issues = append(issues, language.ValidationIssue{File: full, Message: match[4]})
 	}
 	return issues, nil
+}
+
+func diagnosticPath(issuedRoot, moduleDir, name string) (string, error) {
+	if filepath.IsAbs(name) || path.IsAbs(name) {
+		prefix := strings.TrimSuffix(issuedRoot, string(filepath.Separator)) + string(filepath.Separator)
+		suffix, ok := strings.CutPrefix(name, prefix)
+		full := filepath.ToSlash(suffix)
+		// Check the suffix before any path cleaning can hide traversal or
+		// ambiguous spellings. The suffix is already repository-relative.
+		if !ok || suffix != filepath.FromSlash(full) || full == "." || !domain.ValidPath(full) {
+			return "", language.ErrEscapesWorkspace
+		}
+		return full, nil
+	}
+	name = strings.TrimPrefix(name, "./")
+	if !domain.ValidPath(name) || name == "." || filepath.VolumeName(name) != "" {
+		return "", language.ErrEscapesWorkspace
+	}
+	full := path.Join(moduleDir, name)
+	if full == ".." || strings.HasPrefix(full, "../") {
+		return "", language.ErrEscapesWorkspace
+	}
+	return full, nil
 }
 
 func targetScope(target language.Target) string {

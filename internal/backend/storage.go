@@ -10,14 +10,16 @@ import (
 	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/execution/lease"
 	"github.com/unstablehumans/gateproof/internal/source"
+	"github.com/unstablehumans/gateproof/internal/storage"
 )
 
 // launchStorage acquires the parent before opening the source. It is
 // request-owned until admission moves it to the queue under Server.mu.
 type launchStorage struct {
-	dir      string
-	identity os.FileInfo
-	snapshot domain.Snapshot
+	recoverOnRestart bool
+	dir              string
+	identity         os.FileInfo
+	snapshot         domain.Snapshot
 }
 
 func newLaunchStorage(root string) (*launchStorage, error) {
@@ -48,12 +50,23 @@ func (j Job) Parent() string {
 }
 
 func (l *launchStorage) close() error {
+	_, err := l.finish(nil)
+	return err
+}
+
+// finish reconciles only after all inherited runner and guard leases drain.
+// A late filesystem operation cannot change the published terminal result.
+func (l *launchStorage) finish(b *storage.Budget) (error, error) {
 	if l == nil {
-		return nil
+		return nil, nil
+	}
+	if l.recoverOnRestart {
+		return nil, errors.Join(execution.ErrCleanupTimeout, source.AbandonOwner(l.snapshot))
 	}
 	ctx, cancel := execution.CleanupContext(context.Background())
 	defer cancel()
-	return execution.StartCleanup(func() error {
+	resource := make(chan error, 1)
+	err := execution.StartCleanup(func() error {
 		leaseCtx, stop := context.WithTimeout(context.Background(), 2*execution.CleanupWindow)
 		defer stop()
 		lease, err := lease.Wait(leaseCtx, l.dir)
@@ -68,8 +81,17 @@ func (l *launchStorage) close() error {
 		if err != nil || !os.SameFile(info, l.identity) {
 			return errors.Join(execution.ErrCleanup, source.AbandonOwner(l.snapshot))
 		}
+		if b != nil {
+			resource <- b.Reconcile(l.dir)
+		}
 		return errors.Join(l.snapshot.Close(), removeParent(l.dir, l.identity))
 	}).Wait(ctx)
+	select {
+	case e := <-resource:
+		return e, err
+	default:
+		return nil, err
+	}
 }
 
 func removeParent(dir string, identity os.FileInfo) error {

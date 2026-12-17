@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 )
 
 // ErrEscapesWorkspace is returned when a path resolves outside the
@@ -18,6 +19,7 @@ var ErrEscapesWorkspace = errors.New("language: path escapes workspace root")
 // engine components goes through the workspace and is containment-checked:
 // reads and writes outside the workspace root fail with ErrEscapesWorkspace.
 type Workspace struct {
+	current      *atomic.Pointer[Workspace]
 	root         string
 	resolvedRoot string
 	identity     os.FileInfo
@@ -44,14 +46,35 @@ func OpenWorkspace(root string) (*Workspace, error) {
 	return &Workspace{root: abs, resolvedRoot: resolved, identity: info}, nil
 }
 
+// ScopedWorkspace separates the module handle from immutable physical generations.
+// Only the lease owner receives the publication function. Nil suspends access.
+func ScopedWorkspace(first *Workspace) (*Workspace, func(*Workspace)) {
+	ptr := new(atomic.Pointer[Workspace])
+	ptr.Store(first)
+	return &Workspace{current: ptr}, ptr.Store
+}
+func (w *Workspace) generation() *Workspace {
+	if w.current != nil {
+		return w.current.Load()
+	}
+	return w
+}
+
 // Root returns the absolute workspace root.
 func (w *Workspace) Root() string {
-	return w.root
+	if g := w.generation(); g != nil {
+		return g.root
+	}
+	return ""
 }
 
 // OpenRoot pins the directory and verifies that the issued workspace
 // has not been replaced since creation. The caller owns the returned handle.
 func (w *Workspace) OpenRoot() (*os.Root, error) {
+	w = w.generation()
+	if w == nil {
+		return nil, ErrEscapesWorkspace
+	}
 	root, err := os.OpenRoot(w.root)
 	if err != nil {
 		return nil, err
@@ -122,6 +145,10 @@ func (w *Workspace) Exists(rel string) (bool, error) {
 // resolveInside validates rel and returns the joined absolute path,
 // verifying after symlink resolution that it stays inside the workspace.
 func (w *Workspace) resolveInside(rel string) (string, error) {
+	w = w.generation()
+	if w == nil {
+		return "", ErrEscapesWorkspace
+	}
 	if rel == "" || rel == "." {
 		return "", fmt.Errorf("language: invalid workspace path %q", rel)
 	}
@@ -204,7 +231,7 @@ func (f containedFS) Open(name string) (fs.File, error) {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrInvalid}
 	}
 	if name == "." {
-		file, err := os.Open(f.workspace.root) //nolint:gosec // G304: opens the workspace root directory itself
+		file, err := os.Open(f.workspace.Root()) //nolint:gosec // G304: opens the workspace root directory itself
 		if err != nil {
 			return nil, wrapPathError("open", name, err)
 		}

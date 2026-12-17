@@ -66,13 +66,13 @@ func TestHostGoCaches(t *testing.T) {
 func TestNativeToolsCompilesTestsWithoutRunningOrWritingArtifacts(t *testing.T) {
 	root := t.TempDir()
 	marker := filepath.Join(t.TempDir(), "test-ran")
-	w := workspace(t, map[string]string{
+	w, nativeExec := localGoExecutor(t, root, map[string]string{
 		"go.mod":      "module example.org/fixture\n\ngo 1.24\n",
 		"lib.go":      "package fixture\nfunc Value() int { return 1 }\n",
 		"lib_test.go": "package fixture\nimport (\"os\"; \"testing\")\nfunc TestBody(t *testing.T) { if err := os.WriteFile(" + strconv.Quote(marker) + ", []byte(\"ran\"), 0600); err != nil { t.Fatal(err) } }\n",
 	})
 	before := workspaceFiles(t, w.Root())
-	p := golang.NativeTools{Executor: localGoExecutor(t, root)}
+	p := golang.NativeTools{Executor: nativeExec}
 	if issues, err := p.Check(t.Context(), w, language.Target{}); err != nil || len(issues) != 0 {
 		t.Fatalf("Check() = %#v, %v", issues, err)
 	}
@@ -127,8 +127,8 @@ func offlineTools(t *testing.T, executor execution.Executor) golang.NativeTools 
 }
 
 func TestNativeToolsDownloadResolvesWithoutExternalDependencies(t *testing.T) {
-	w := workspace(t, map[string]string{"go.mod": "module example.org/fixture\n\ngo 1.24\n"})
-	executor := &countingExecutor{Executor: localGoExecutor(t, t.TempDir())}
+	w, nativeExec := localGoExecutor(t, t.TempDir(), map[string]string{"go.mod": "module example.org/fixture\n\ngo 1.24\n"})
+	executor := &countingExecutor{Executor: nativeExec}
 	if err := offlineTools(t, executor).Download(t.Context(), w, language.Target{}); err != nil || executor.calls != 1 {
 		t.Fatalf("Download() = %v with %d go invocations, want one successful download", err, executor.calls)
 	}
@@ -138,8 +138,8 @@ func TestNativeToolsDownloadResolvesWithoutExternalDependencies(t *testing.T) {
 }
 
 func TestNativeToolsDownloadFailsOfflineWithoutRawOutput(t *testing.T) {
-	w := workspace(t, map[string]string{"go.mod": "module example.org/fixture\n\ngo 1.24\n\nrequire example.org/missing v1.0.0\n"})
-	err := offlineTools(t, localGoExecutor(t, t.TempDir())).Download(t.Context(), w, language.Target{})
+	w, nativeExec := localGoExecutor(t, t.TempDir(), map[string]string{"go.mod": "module example.org/fixture\n\ngo 1.24\n\nrequire example.org/missing v1.0.0\n"})
+	err := offlineTools(t, nativeExec).Download(t.Context(), w, language.Target{})
 	if err == nil || !strings.Contains(err.Error(), "dependency preparation failed") ||
 		strings.Contains(err.Error(), "example.org/missing") || strings.Contains(err.Error(), "GOPROXY") {
 		t.Fatalf("Download() = %v, want an explicit failure without raw output", err)
@@ -147,11 +147,11 @@ func TestNativeToolsDownloadFailsOfflineWithoutRawOutput(t *testing.T) {
 }
 
 func TestNativeToolsDownloadSkipsVendoredModule(t *testing.T) {
-	w := workspace(t, map[string]string{
+	w, nativeExec := localGoExecutor(t, t.TempDir(), map[string]string{
 		"go.mod":             "module example.org/vendored\n\ngo 1.24\n\nrequire example.org/lib v1.0.0\n",
 		"vendor/modules.txt": "# example.org/lib v1.0.0\n## explicit; go 1.24\nexample.org/lib\n",
 	})
-	executor := &countingExecutor{Executor: localGoExecutor(t, t.TempDir())}
+	executor := &countingExecutor{Executor: nativeExec}
 	if err := offlineTools(t, executor).Download(t.Context(), w, language.Target{}); err != nil || executor.calls != 0 {
 		t.Fatalf("Download() = %v with %d go invocations, want none for a vendored module", err, executor.calls)
 	}
@@ -159,13 +159,13 @@ func TestNativeToolsDownloadSkipsVendoredModule(t *testing.T) {
 
 func TestNativeToolsCompilesEveryPackageTestSource(t *testing.T) {
 	root := t.TempDir()
-	w := workspace(t, map[string]string{
+	w, nativeExec := localGoExecutor(t, root, map[string]string{
 		"go.mod":                "module example.org/allpackages\n\ngo 1.24\n",
 		"lib.go":                "package allpackages\n",
 		"nested/nested.go":      "package nested\n",
 		"nested/nested_test.go": "package nested\nimport \"testing\"\nfunc TestBroken(t *testing.T) { missingName() }\n",
 	})
-	p := golang.NativeTools{Executor: localGoExecutor(t, root)}
+	p := golang.NativeTools{Executor: nativeExec}
 	issues, err := p.Check(t.Context(), w, language.Target{})
 	if err != nil {
 		t.Fatal(err)

@@ -16,6 +16,7 @@ import (
 
 	"github.com/go-git/go-git/v5/plumbing"
 	githash "github.com/go-git/go-git/v5/plumbing/hash"
+	"github.com/unstablehumans/gateproof/internal/storage"
 )
 
 const packBufferSize = 64 << 10
@@ -161,7 +162,7 @@ func (d *packDecoder) decode(count uint32) (err error) {
 }
 
 func packReadError(err error) error {
-	if errors.Is(err, ErrLimit) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(err, storage.ErrLimit) || errors.Is(err, ErrLimit) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
 	return ErrRead
@@ -310,15 +311,22 @@ type packWriter struct {
 	digest    hash.Hash
 	obj       packedObject
 	remaining int64
+	budget    *storage.Budget
+	charge    *storage.Charge
 }
 
 func (d *packDecoder) writer(kind plumbing.ObjectType, size int64) (*packWriter, error) {
 	if size > d.capture.MaxBytes {
 		return nil, ErrLimit
 	}
+	b := storage.From(d.capture.ctx)
+	c := d.capture.scratchCharge
+	if err := reserveExtent(b, c, d.output, size); err != nil {
+		return nil, err
+	}
 	d.capture.MaxBytes -= size
 	w := &packWriter{
-		ctx: d.capture.ctx, file: d.pack.scratch,
+		ctx: d.capture.ctx, file: d.pack.scratch, budget: b, charge: c,
 		obj: packedObject{kind: kind, offset: d.output, size: size}, remaining: size,
 	}
 	d.output += size
@@ -338,7 +346,7 @@ func (w *packWriter) Write(data []byte) (int, error) {
 	}
 	n, err := w.file.Write(data)
 	if err != nil {
-		return n, ErrRead
+		return n, diskError(w.budget, err, ErrRead)
 	}
 	w.remaining -= int64(n)
 	if w.digest != nil {
@@ -351,6 +359,15 @@ func (w *packWriter) finish() (packedObject, plumbing.Hash, error) {
 	var id plumbing.Hash
 	if w.remaining != 0 {
 		return packedObject{}, id, ErrRead
+	}
+	if w.charge != nil {
+		info, err := w.file.Stat()
+		if err != nil {
+			return packedObject{}, id, w.budget.Fail(storage.ErrLimit)
+		}
+		if err := w.charge.ObserveFile(info); err != nil {
+			return packedObject{}, id, err
+		}
 	}
 	if w.digest != nil {
 		copy(id[:], w.digest.Sum(nil))

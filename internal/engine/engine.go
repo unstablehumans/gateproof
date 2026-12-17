@@ -17,6 +17,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/gates"
 	"github.com/unstablehumans/gateproof/internal/language"
 	"github.com/unstablehumans/gateproof/internal/mutation"
+	"github.com/unstablehumans/gateproof/internal/storage"
 	"github.com/unstablehumans/gateproof/internal/workspace"
 )
 
@@ -182,7 +183,7 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 		}
 		cause := contextCause(ctx)
 		if cause != nil {
-			if errors.Is(err, execution.ErrCleanup) {
+			if stopsAdmission(err) {
 				err = errors.Join(cause, err)
 			} else {
 				err = cause
@@ -193,7 +194,7 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 			state = domain.StateTimeout
 		case cause != nil:
 			state = domain.StateCancelled
-		case errors.Is(err, execution.ErrCleanup):
+		case stopsAdmission(err):
 			// A cleanup deadline is independent of the assessment deadline.
 			state = domain.StateFailed
 		case errors.Is(err, context.DeadlineExceeded):
@@ -348,6 +349,12 @@ func scheduleScenarios(
 	if limit < 1 {
 		limit = 1
 	}
+	if pool, ok := ports.Workspaces.(interface{ Capacity(domain.Snapshot) int }); ok && len(inventory) > 0 {
+		limit = min(limit, pool.Capacity(capture.Snapshot()))
+		if limit == 0 {
+			return nil, storage.ErrLimit
+		}
+	}
 	if limit > len(inventory) {
 		limit = len(inventory)
 	}
@@ -392,8 +399,8 @@ func scheduleScenarios(
 					ScenarioID: scenario.ID,
 				})
 				run := runScenario(ctx, ports, progress, assessment, inventory[i], target, capture, baselineByGate, halt)
-				cleanupFailed := errors.Is(run.Err, execution.ErrCleanup)
-				if cleanupFailed {
+				stopDispatch := stopsAdmission(run.Err)
+				if stopDispatch {
 					halt()
 				}
 				// Cancellation or deadline during the scenario's gates
@@ -403,7 +410,7 @@ func scheduleScenarios(
 					run.Verdict = contextVerdict(cause)
 				}
 				mu.Lock()
-				if cleanupFailed {
+				if stopDispatch {
 					fatal = errors.Join(fatal, run.Err)
 				}
 				runs[i] = run
@@ -569,13 +576,13 @@ func runGates(
 			if gateWorkspace != nil {
 				return runs, releaseWorkspace(ctx, ports, gateWorkspace, input.halt)
 			}
-			if errors.Is(inputErr, execution.ErrCleanup) {
+			if stopsAdmission(inputErr) {
 				return runs, inputErr
 			}
 			break
 		}
 		if inputErr != nil {
-			input.haltOnCleanup(inputErr)
+			input.haltOnFailure(inputErr)
 			result.Err = fmt.Errorf("engine: prepare workspace for gate %q: %w", gate.Name, inputErr)
 		} else {
 			gateResult, runErr := ports.Gates.RunGate(ctx, gate, gateWorkspace)
@@ -584,7 +591,7 @@ func runGates(
 			if runErr != nil {
 				result.Err = errors.Join(result.Err, runErr)
 			}
-			input.haltOnCleanup(result.Err)
+			input.haltOnFailure(result.Err)
 			// Workspace cleanup has its own deadline. Keep it out of the
 			// command outcome used for evaluation and gate reporting.
 			releaseErr = releaseWorkspace(ctx, ports, gateWorkspace, input.halt)
@@ -601,7 +608,7 @@ func runGates(
 			ScenarioID: scenarioID,
 			Gate:       gate.Name,
 		})
-		if releaseErr != nil || errors.Is(result.Err, execution.ErrCleanup) {
+		if releaseErr != nil || stopsAdmission(result.Err) {
 			return runs, errors.Join(result.Err, releaseErr)
 		}
 	}
@@ -616,8 +623,12 @@ type gateInput struct {
 	halt    context.CancelFunc // stops admission only, nil during baseline
 }
 
-func (in gateInput) haltOnCleanup(err error) {
-	if in.halt != nil && errors.Is(err, execution.ErrCleanup) {
+func stopsAdmission(err error) bool {
+	return errors.Is(err, execution.ErrCleanup) || errors.Is(err, storage.ErrLimit)
+}
+
+func (in gateInput) haltOnFailure(err error) {
+	if in.halt != nil && stopsAdmission(err) {
 		in.halt()
 	}
 }
@@ -626,12 +637,15 @@ func (in gateInput) create(ctx context.Context, ports Ports) (*language.Workspac
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if in.plan != nil {
+		ctx = in.plan.AllocationContext(ctx)
+	}
 	w, err := ports.Workspaces.Allocate(ctx, in.binding.Capture.Snapshot())
 	if err != nil {
 		return nil, err
 	}
 	if in.plan != nil {
-		err = in.plan.Apply(ctx, w, in.binding)
+		err = storage.From(ctx).Fail(in.plan.Apply(ctx, w, in.binding))
 	}
 	if err != nil {
 		return nil, errors.Join(err, releaseWorkspace(ctx, ports, w, in.halt))
@@ -649,7 +663,7 @@ func (in gateInput) validate(ctx context.Context, ports Ports) (result language.
 		return result, err
 	}
 	result, err = in.plan.Validate(ctx, w)
-	in.haltOnCleanup(err)
+	in.haltOnFailure(err)
 	return result, err
 }
 

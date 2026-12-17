@@ -16,6 +16,8 @@ import (
 	"github.com/unstablehumans/gateproof/internal/gates"
 	"github.com/unstablehumans/gateproof/internal/language"
 	"github.com/unstablehumans/gateproof/internal/report"
+	"github.com/unstablehumans/gateproof/internal/storage"
+	"github.com/unstablehumans/gateproof/internal/workspace"
 )
 
 type writingApplicability struct{}
@@ -190,5 +192,87 @@ func TestSilentFixDoesNotScore(t *testing.T) {
 	r := engine.Run(t.Context(), twoGates(), p)
 	if runner.calls != 4 || r.Scenarios[0].Verdict != evaluator.VerdictMissed {
 		t.Fatal(r)
+	}
+}
+
+type exhaustedReplay struct{ *fakeWorkspaceManager }
+
+func (m exhaustedReplay) Allocate(ctx context.Context, snap domain.Snapshot) (*language.Workspace, error) {
+	if len(m.created) == 4 {
+		return nil, storage.ErrLimit
+	}
+	return m.fakeWorkspaceManager.Allocate(ctx, snap)
+}
+
+func TestExhaustionDuringReplayIsFatal(t *testing.T) {
+	p, rec, _, _, m := testPorts(t)
+	p.Workspaces = exhaustedReplay{m}
+	r := engine.Run(t.Context(), twoGates(), p)
+	if !errors.Is(r.Err, storage.ErrLimit) || r.State != domain.StateFailed || len(r.Scenarios) != 1 || r.Scenarios[0].Verdict != evaluator.VerdictError || len(m.released) != 4 {
+		t.Fatalf("incorrect partial results: %+v", r)
+	}
+	events := strings.Join(rec.events, " ")
+	if strings.Count(events, "gate:") != 2 || strings.Count(events, "validate:") != 1 {
+		t.Fatal(events)
+	}
+}
+
+func TestProtectedValidationHandoff(t *testing.T) {
+	for _, drift := range []string{"before", "after", "none"} {
+		t.Run(drift, func(t *testing.T) {
+			p, _, _, planner, _ := testPorts(t)
+			parent := t.TempDir()
+			b, err := storage.New(parent, 1, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pool, _, err := workspace.NewBoundAssessment(parent, "", b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p.Workspaces = pool
+			calls := 0
+			planner.validate = func(ctx context.Context, w *language.Workspace, _ language.Target, mutation language.Mutation) (language.ValidationResult, error) {
+				calls++
+				name := mutation.Files[0]
+				if drift == "before" {
+					if e := w.WriteFile(name, []byte("altered"), 0600); e != nil {
+						return language.ValidationResult{}, e
+					}
+				}
+				command, restore, e := pool.Transfer(ctx, w)
+				if e != nil {
+					return language.ValidationResult{}, e
+				}
+				if drift == "before" {
+					t.Error("transferred changed validation input")
+				}
+				if e = os.Remove(filepath.Join(command.Root(), name)); e != nil {
+					t.Error(e)
+				}
+				if e = restore(ctx); e != nil {
+					return language.ValidationResult{}, e
+				}
+				if e = mutation.DefectCheck(w.FS()); e != nil {
+					t.Error(e)
+				}
+				if drift == "after" {
+					e = w.WriteFile(name, []byte("drift"), 0600)
+				}
+				return language.ValidationResult{DefectPresent: true}, e
+			}
+			r := engine.Run(t.Context(), twoGates(), p)
+			if calls != 1 || len(planner.calls) != 1 || len(r.Scenarios) != 1 {
+				t.Fatalf("calls=%d result=%+v", calls, r)
+			}
+			row := r.Scenarios[0]
+			if drift == "none" {
+				if len(row.GateRuns) != 2 || row.Err != nil {
+					t.Fatal(row)
+				}
+			} else if row.Verdict != evaluator.VerdictError || len(row.GateRuns) != 0 {
+				t.Fatal(row)
+			}
+		})
 	}
 }

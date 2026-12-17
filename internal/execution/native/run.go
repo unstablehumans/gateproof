@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/unstablehumans/gateproof/internal/execution"
+	"github.com/unstablehumans/gateproof/internal/storage"
 )
 
 // capture shares a single budget across two independently drained pipes.
@@ -79,11 +80,20 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 	defer stop()
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
+	owner := r.Workspace
+	charge := e.Workspaces.CommandCharge(owner)
 	var removeScratch func() error
 	var releaseCopy func(context.Context) error
 	defer func() {
 		cleanup, done := execution.CleanupContext(ctx)
 		defer done()
+		if charge != nil {
+			charge.FreezeRoots()
+			if err := cleanupInvocation(cleanup, removeScratch, nil); err != nil {
+				out.Err = errors.Join(out.Err, charge.Release(err))
+			}
+			removeScratch = nil
+		}
 		if err := cleanupInvocation(cleanup, removeScratch, releaseCopy); err != nil {
 			out.Err = errors.Join(out.Err, err)
 		}
@@ -93,9 +103,12 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 			out.Err = execution.ErrDenied
 			return
 		}
-		copy, err := e.Workspaces.Copy(ctx, r.Workspace)
+		copy, restore, err := e.Workspaces.Transfer(ctx, r.Workspace)
 		if err != nil {
 			out.Err = execution.ErrStart
+			if errors.Is(err, storage.ErrLimit) {
+				out.Err = storage.ErrLimit
+			}
 			if ctx.Err() != nil {
 				out.Err = context.Cause(ctx)
 			}
@@ -106,15 +119,30 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 			}
 			return
 		}
-		releaseCopy = func(cleanup context.Context) error { return e.Workspaces.Release(cleanup, copy) }
+		releaseCopy = restore
 		r.Workspace = copy
 	}
+	register := charge.BeginDirectory()
 	scratch, err := os.MkdirTemp(e.Scratch, "command-")
 	if err != nil {
+		register("", nil)
 		out.Err = execution.ErrStart
+		if errors.Is(storage.From(ctx).Fail(err), storage.ErrLimit) {
+			out.Err = storage.ErrLimit
+		}
+		return
+	}
+	identity, err := os.Lstat(scratch)
+	register(scratch, identity)
+	if err != nil || !identity.IsDir() {
+		out.Err = charge.Release(execution.ErrCleanup)
 		return
 	}
 	removeScratch = func() error {
+		current, err := os.Lstat(scratch)
+		if err != nil || !os.SameFile(identity, current) {
+			return execution.ErrCleanup
+		}
 		if err := execution.RemoveTree(scratch); err != nil {
 			return execution.ErrCleanup
 		}
@@ -125,10 +153,41 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 		out.Err = err
 		return
 	}
-	if e.PrepareHome != nil && e.PrepareHome(filepath.Join(scratch, "home")) != nil {
-		out.Err = execution.ErrStart
+	if e.PrepareHome != nil {
+		if err = e.PrepareHome(filepath.Join(scratch, "home")); err != nil {
+			out.Err = execution.ErrStart
+			if errors.Is(storage.From(ctx).Fail(err), storage.ErrLimit) {
+				out.Err = storage.ErrLimit
+			}
+			return
+		}
+	}
+	observe := func() error { return e.Workspaces.ObserveCommand(owner, scratch, identity) }
+	if err := observe(); err != nil {
+		out.Err = err
 		return
 	}
+	finished := make(chan struct{})
+	joined := make(chan struct{})
+	go func() {
+		defer close(joined)
+		ticker := time.NewTicker(250 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-storage.From(ctx).Done():
+				cancel(storage.ErrLimit)
+				return
+			case <-finished:
+				return
+			case <-ticker.C:
+				if err := observe(); err != nil {
+					cancel(err)
+					return
+				}
+			}
+		}
+	}()
 	budget := &capture{remaining: r.OutputBytes, cancel: cancel}
 	stdout, stderr := &stream{capture: budget}, &stream{capture: budget}
 	if e.Policy.Lease != nil {
@@ -136,6 +195,9 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 	} else {
 		out.ExitCode, out.Err = supervise(ctx, cmd, stdout, stderr)
 	}
+	close(finished)
+	<-joined
+	out.Err = errors.Join(out.Err, observe())
 	budget.mu.Lock()
 	out.Stdout, out.Stderr = stdout.data.String(), stderr.data.String()
 	budget.mu.Unlock()

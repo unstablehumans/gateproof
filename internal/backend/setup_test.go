@@ -12,6 +12,7 @@ import (
 
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/source"
+	"github.com/unstablehumans/gateproof/internal/storage"
 )
 
 func TestSessionTransport(t *testing.T) {
@@ -146,5 +147,28 @@ func TestRejectedInspectionCleansPrivateParent(t *testing.T) {
 	}
 	if entries, err := os.ReadDir(root); err != nil || len(entries) != 0 {
 		t.Fatalf("inspection left storage: %v %v", entries, err)
+	}
+}
+
+func TestInspectionBudgetsBeforeDiscovery(t *testing.T) {
+	const url = "https://git.example.test/team/sample.git"
+	for _, limit := range []int64{storage.Margin, storage.Margin + (1 << 20)} {
+		root := t.TempDir()
+		opened := false
+		s := New(Options{Root: root, StorageLimit: limit, Repositories: []source.Repository{{URL: url}}, Open: func(ctx context.Context, _ source.Repository, _ string) (domain.Session, error) {
+			opened = true
+			if b := storage.From(ctx); b == nil || b.Ceiling() != limit {
+				t.Fatalf("missing trusted budget %v", b)
+			}
+			return domain.Prepared{Snapshot: domain.Snapshot{Revision: "synthetic", Files: map[string][]byte{"go.mod": []byte("module example.test/fixture")}}}, nil
+		}})
+		_, fail := s.review(t.Context(), setup{URL: url}, "", true, false, &Job{})
+		s.Close()
+		if fail != unavailable || opened != (limit > storage.Margin) {
+			t.Fatalf("limit %d opened=%v failure=%v", limit, opened, fail)
+		}
+		if entries, err := os.ReadDir(root); err != nil || len(entries) > 0 {
+			t.Fatal(entries, err)
+		}
 	}
 }
