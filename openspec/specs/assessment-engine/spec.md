@@ -336,3 +336,22 @@ Interruption SHALL stop further scheduling and preserve partial results and the 
 #### Scenario: Release fails before gate acquisition
 - **WHEN** the validation workspace cannot be released without an assessment interruption
 - **THEN** no gate for that scenario is acquired, new scheduling stops, active work drains and the assessment ends in FAILED with the cleanup error
+
+### Requirement: Single capture lifetime
+The engine SHALL bind configuration, discovery, preparation, baseline, validation and replay to one capture. It SHALL close acquisition resources promptly and drain readers, processes and workspaces before releasing its snapshot ownership under bounded cleanup independent of request cancellation.
+
+#### Scenario: Explicit settings
+- **WHEN** an explicit configuration is invalid
+- **THEN** assessment fails before source acquisition
+
+#### Scenario: Source released after acquisition
+- **WHEN** a session closes successfully after capture
+- **THEN** all remaining stages use only the retained input and settings even if the original changes
+
+#### Scenario: Early failure
+- **WHEN** configuration validation, target binding or preparation fails after acquiring storage
+- **THEN** every acquired resource receives cleanup before terminal status and no baseline starts
+
+#### Scenario: Final snapshot cleanup fails
+- **WHEN** snapshot release fails
+- **THEN** the terminal outcome records cleanup failure and is FAILED unless CANCELLED or TIMEOUT takes precedence, with no change to gate evidence

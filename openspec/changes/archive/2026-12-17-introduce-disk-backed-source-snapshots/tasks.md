@@ -35,9 +35,9 @@
 
 ## 5. Paired evidence and integration
 
-- [ ] 5.1 Supply the unprivileged Linux CI harness and both probe overlays. Verify identical exports, counter accuracy including nested executor copies, instrumentation parity and reproducible cold and warm cache setup.
-- [ ] 5.2 Run the design matrix and isolated sweeps. Publish raw pairs, both full SHAs, environment, numeric reference limits, observed timing, concurrency, disk, I/O and RSS in the implementation PR. Resolve regressions and repeat affected pairs before merge.
-- [ ] 5.3 Run repository Go CI including race, integration, pinned lint and secret checks, macOS compatibility and strict OpenSpec validation. Attach results and guide evidence to the implementation PR.
+- [x] 5.1 Supply the unprivileged Linux CI harness and both probe overlays. Verify identical exports, counter accuracy including nested executor copies, instrumentation parity and reproducible cold and warm cache setup.
+- [x] 5.2 Run the design matrix and isolated sweeps. Publish raw pairs, both full SHAs, environment, numeric reference limits, observed timing, concurrency, disk, I/O and RSS in the implementation PR. Resolve regressions and repeat affected pairs before merge.
+- [x] 5.3 Run repository Go CI including race, integration, pinned lint and secret checks, macOS compatibility and strict OpenSpec validation. Attach results and guide evidence to the implementation PR.
 
 ## Workflow follow-up
 
