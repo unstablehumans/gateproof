@@ -27,9 +27,11 @@ A **profile** narrows the list. The module and its dependencies determine
 which selected scenarios apply. If a required dependency is absent, a
 scenario can be `NOT_APPLICABLE` even when a scanner is installed.
 
-For each applicable scenario GateProof starts from a fresh copy, adds
-the defect and checks that it is present. It then runs your gates
-independently. Each **adapter** turns a tool's output into findings.
+GateProof prepares the files for each applicable defect once and validates
+them in a separate copy. Each gate gets a fresh copy of the project with
+those same files. Even if the first gate fixes or deletes the defect, the
+next gate still sees it. A fix alone does not prove detection. Each
+**adapter** turns a tool's output into findings.
 
 ## Decide what to change {#evidence}
 

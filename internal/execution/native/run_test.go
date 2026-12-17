@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/unstablehumans/gateproof/internal/execution"
+	"github.com/unstablehumans/gateproof/internal/workspace"
 )
 
 func TestCaptureHelper(t *testing.T) {
@@ -22,6 +23,14 @@ func TestCaptureHelper(t *testing.T) {
 		return
 	}
 	switch os.Args[3] {
+	case "repair":
+		if err := os.WriteFile("go.mod", []byte("temporary rewrite"), 0600); err != nil {
+			os.Exit(81)
+		}
+		if err := os.WriteFile("go.sum", []byte("temporary checksum"), 0600); err != nil {
+			os.Exit(82)
+		}
+		os.Exit(0)
 	case "exact":
 		_, _ = os.Stdout.Write([]byte{0, 0xff, 'a'})
 		_, _ = os.Stderr.WriteString("three")
@@ -227,4 +236,31 @@ func TestCleanupSharesDeadlineAcrossScratchAndCopy(t *testing.T) {
 			t.Fatalf("cleanup took %v, err %v, released %t", time.Since(start), err, released)
 		}
 	})
+}
+
+func TestInternalCommandDiscardsManifestRepairs(t *testing.T) {
+	e, r := captureFixture(t, "repair")
+	r.Internal = true
+	e.Policy.Commands[0].Internal = true
+	e.Timeout = r.Timeout
+	e.OutputBytes = r.OutputBytes
+	parent := t.TempDir()
+	manager, err := workspace.New(parent, r.Workspace.Root())
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Workspaces = manager
+	if err := r.Workspace.WriteFile("go.mod", []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out := e.Run(t.Context(), r)
+	if out.Err != nil || out.ExitCode != 0 {
+		t.Fatal(out)
+	}
+	if err := workspace.Verify(t.Context(), r.Workspace, map[string][]byte{"go.mod": []byte("original")}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := os.ReadDir(parent); err != nil || len(entries) != 0 {
+		t.Fatalf("internal copy remains: %v %v", entries, err)
+	}
 }

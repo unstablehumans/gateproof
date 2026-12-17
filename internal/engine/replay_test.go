@@ -1,0 +1,194 @@
+package engine_test
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/unstablehumans/gateproof/internal/catalog"
+	"github.com/unstablehumans/gateproof/internal/domain"
+	"github.com/unstablehumans/gateproof/internal/engine"
+	"github.com/unstablehumans/gateproof/internal/evaluator"
+	"github.com/unstablehumans/gateproof/internal/execution"
+	"github.com/unstablehumans/gateproof/internal/gates"
+	"github.com/unstablehumans/gateproof/internal/language"
+	"github.com/unstablehumans/gateproof/internal/report"
+)
+
+type writingApplicability struct{}
+
+func (writingApplicability) Applicable(_ context.Context, _ catalog.Scenario, _ language.Target, w *language.Workspace) (language.Applicability, error) {
+	return language.Applicability{Applicable: true}, w.WriteFile("go.sum", []byte("repair"), 0600)
+}
+
+func TestRejectPreparationWrites(t *testing.T) {
+	p, rec, _, _, m := testPorts(t)
+	p.Applicability = writingApplicability{}
+	r := engine.Run(t.Context(), engine.Assessment{Gates: []gates.Gate{testGate("lint")}, Scenarios: []catalog.Scenario{testScenario("S-1")}}, p)
+	if r.State != domain.StateFailed || rec.firstIndex("gate:") >= 0 || len(m.released) != 1 {
+		t.Fatalf("state=%s events=%v", r.State, rec.events)
+	}
+}
+
+type writingDependencies struct{ recordingModule }
+
+func (writingDependencies) PrepareDependencies(_ context.Context, w *language.Workspace, _ language.Target) error {
+	return w.WriteFile("go.mod", []byte("rewrite"), 0600)
+}
+
+func TestRejectDependencyWrites(t *testing.T) {
+	p, rec, m := projectPorts(t, document)
+	var err error
+	p.Languages, err = language.NewRegistry(writingDependencies{recordingModule{r: rec}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := engine.Run(t.Context(), engine.Assessment{Project: &engine.Project{}}, p)
+	if r.State != domain.StateFailed || rec.firstIndex("gate:") >= 0 || len(m.released) != 1 {
+		t.Fatalf("state=%s events=%v", r.State, rec.events)
+	}
+}
+
+type orderedCopies struct{ *fakeWorkspaceManager }
+
+func (m orderedCopies) Create(ctx context.Context, files map[string][]byte) (*language.Workspace, error) {
+	if len(m.created) != len(m.released) {
+		m.t.Error("previous operation still holds workspace")
+	}
+	if len(files) != 1 || string(files["project/testlang.project"]) != "demo\n" {
+		m.t.Error("expected original capture")
+	}
+	return m.fakeWorkspaceManager.Create(ctx, files)
+}
+
+func TestOneCopyPerOperation(t *testing.T) {
+	p, _, _, planner, m := testPorts(t)
+	p.Workspaces = orderedCopies{m}
+	r := engine.Run(t.Context(), engine.Assessment{Gates: []gates.Gate{testGate("lint"), testGate("vet")}, Scenarios: []catalog.Scenario{testScenario("S-1")}}, p)
+	if r.State != domain.StateCompleted || len(planner.calls) != 1 || len(m.released) != 6 {
+		t.Fatalf("state=%s plans=%v releases=%d", r.State, planner.calls, len(m.released))
+	}
+}
+
+type faultyReplay struct {
+	*fakeWorkspaceManager
+	cancel context.CancelCauseFunc
+	cause  error
+}
+
+func (m faultyReplay) Create(ctx context.Context, files map[string][]byte) (*language.Workspace, error) {
+	w, err := m.fakeWorkspaceManager.Create(ctx, files)
+	// Preparation, two baseline gates and validation precede the first replay.
+	if err == nil && len(m.created) == 5 {
+		if m.cancel != nil {
+			m.cancel(m.cause)
+		} else {
+			err = w.WriteFile("project/testlang.project", []byte("altered"), 0600)
+		}
+	}
+	return w, err
+}
+
+func twoGates() engine.Assessment {
+	return engine.Assessment{Gates: []gates.Gate{testGate("lint"), testGate("vet")}, Scenarios: []catalog.Scenario{testScenario("S-1")}}
+}
+
+func TestReplayFailureIsLocal(t *testing.T) {
+	for _, detect := range []bool{false, true} {
+		p, rec, runner, planner, m := testPorts(t)
+		p.Workspaces = faultyReplay{fakeWorkspaceManager: m}
+		want := evaluator.VerdictInconclusive
+		if detect {
+			runner.results["vet"] = gates.NewResult("vet", 1, "", "", 0, []gates.Finding{{File: "project/crypto/weak_hash.go", Line: 2}})
+			want = evaluator.VerdictBlocked
+		}
+		r := engine.Run(t.Context(), twoGates(), p)
+		if r.State != domain.StateCompleted || len(r.Scenarios) != 1 || len(planner.calls) != 1 || len(m.released) != 6 {
+			t.Fatalf("result=%+v", r)
+		}
+		row := r.Scenarios[0]
+		if len(row.GateRuns) != 2 || row.GateRuns[0].Verdict != evaluator.VerdictError || row.Verdict != want || !report.Build(r, "test", 0).Incomplete {
+			t.Fatalf("row=%+v", row)
+		}
+		events := strings.Join(rec.events, " ")
+		if strings.Count(events, "gate:lint@") != 1 || strings.Count(events, "gate:vet@") != 2 || strings.Count(events, "validate:") != 1 {
+			t.Fatal(events)
+		}
+	}
+}
+
+func TestValidationDrift(t *testing.T) {
+	p, _, _, planner, m := testPorts(t)
+	planner.validate = func(_ context.Context, w *language.Workspace, _ language.Target, _ language.Mutation) (language.ValidationResult, error) {
+		return language.ValidationResult{DefectPresent: true}, w.WriteFile("go.mod", nil, 0600)
+	}
+	r := engine.Run(t.Context(), twoGates(), p)
+	row := r.Scenarios[0]
+	if row.Verdict != evaluator.VerdictError || len(row.GateRuns) != 0 || len(m.released) != 4 {
+		t.Fatal(row)
+	}
+}
+
+func TestReplayInterruption(t *testing.T) {
+	for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
+		p, _, _, _, m := testPorts(t)
+		ctx, cancel := context.WithCancelCause(t.Context())
+		p.Workspaces = faultyReplay{fakeWorkspaceManager: m, cancel: cancel, cause: cause}
+		r := engine.Run(ctx, twoGates(), p)
+		if !errors.Is(r.Err, cause) || len(m.released) != 5 || len(r.Scenarios[0].GateRuns) != 0 {
+			t.Fatal(r)
+		}
+	}
+}
+
+func TestValidationCleanupAfterCancellation(t *testing.T) {
+	p, _, _, planner, m := testPorts(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	p.Workspaces = &failingRelease{fakeWorkspaceManager: m, failAt: 4}
+	planner.validate = func(context.Context, *language.Workspace, language.Target, language.Mutation) (language.ValidationResult, error) {
+		cancel()
+		return language.ValidationResult{}, context.Canceled
+	}
+	r := engine.Run(ctx, twoGates(), p)
+	if r.State != domain.StateCancelled || !errors.Is(r.Err, execution.ErrCleanup) || len(m.released) != 4 {
+		t.Fatal(r)
+	}
+}
+
+type fixingGate struct {
+	t     *testing.T
+	calls int
+}
+
+func (g *fixingGate) RunGate(_ context.Context, gate gates.Gate, w *language.Workspace) (gates.Result, error) {
+	g.calls++
+	if g.calls > 2 {
+		const name = "project/mutations/s-1.tl"
+		data, err := w.ReadFile(name)
+		if err != nil || string(data) != "// S-1: injected defect\n" {
+			g.t.Errorf("unexpected replay %q: %v", data, err)
+		}
+		if gate.Name == "lint" {
+			if err := w.WriteFile(name, []byte("fixed"), 0600); err != nil {
+				return gates.Result{}, err
+			}
+			if err := os.Remove(filepath.Join(w.Root(), name)); err != nil {
+				return gates.Result{}, err
+			}
+		}
+	}
+	return gates.NewResult(gate.Name, 0, "", "", 0, nil), nil
+}
+
+func TestSilentFixDoesNotScore(t *testing.T) {
+	p, _, _, _, _ := testPorts(t)
+	runner := &fixingGate{t: t}
+	p.Gates = runner
+	r := engine.Run(t.Context(), twoGates(), p)
+	if runner.calls != 4 || r.Scenarios[0].Verdict != evaluator.VerdictMissed {
+		t.Fatal(r)
+	}
+}

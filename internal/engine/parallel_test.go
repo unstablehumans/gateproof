@@ -157,7 +157,7 @@ func (r *blockingRunner) mutatedScenario(w *language.Workspace) string {
 	count := 0
 	for name := range files {
 		dir, base := path.Split(name)
-		if dir == "mutations/" {
+		if dir == "project/mutations/" {
 			count++
 			id = strings.TrimSuffix(base, ".tl")
 		}
@@ -217,9 +217,9 @@ func waitForResultReleasing(t *testing.T, done <-chan engine.Result, runner *blo
 // leaves no run or completion event for unstarted scenarios.
 func TestRunInterruptionWithSeveralScenariosInFlight(t *testing.T) {
 	for _, tc := range []struct {
-		name       string
-		cause      error
-		wantState  domain.AssessmentState
+		name        string
+		cause       error
+		wantState   domain.AssessmentState
 		wantVerdict evaluator.Verdict
 	}{
 		{"cancellation", context.Canceled, domain.StateCancelled, evaluator.VerdictCancelled},
@@ -305,23 +305,26 @@ func containsAll(haystack []string, needles ...string) bool {
 	return true
 }
 
-// scenarioReleaseFailer fails the first release of a workspace holding the
+// scenarioReleaseFailer fails the second release of a workspace holding the
 // given scenario's mutation, deterministically targeting that scenario
 // regardless of worker completion order.
 type scenarioReleaseFailer struct {
 	*fakeWorkspaceManager
 	scenario string
-	failed   bool
+	releases int
 }
 
 func (m *scenarioReleaseFailer) Release(ctx context.Context, w *language.Workspace) error {
 	if err := m.fakeWorkspaceManager.Release(ctx, w); err != nil {
 		return err
 	}
-	if m.failed || !workspaceHasMutation(w, m.scenario) {
+	if !workspaceHasMutation(w, m.scenario) {
 		return nil
 	}
-	m.failed = true
+	m.releases++
+	if m.releases != 2 {
+		return nil
+	}
 	return fs.ErrPermission
 }
 
@@ -330,7 +333,7 @@ func workspaceHasMutation(w *language.Workspace, scenario string) bool {
 	if err != nil {
 		return false
 	}
-	_, ok := files["mutations/"+scenario+".tl"]
+	_, ok := files["project/mutations/"+scenario+".tl"]
 	return ok
 }
 

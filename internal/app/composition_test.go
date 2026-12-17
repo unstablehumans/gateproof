@@ -179,22 +179,25 @@ func TestEnginePortsWithFakesRunsAssessment(t *testing.T) {
 
 	// The mutation flow ran for real: the synthetic secret was rendered
 	// into the scenario workspace, anchored at the detected target root
-	// (layout: baseline base, baseline gate snapshot, scenario base,
-	// scenario gate snapshot).
+	// (preparation, baseline, validation, then replay).
 	scenarioWorkspace := manager.created[2]
 	content, err := fs.ReadFile(scenarioWorkspace.FS(), "project/mutations/secret-001.tl")
 	if err != nil {
 		t.Fatalf("read mutated file: %v", err)
 	}
+	replayed, err := fs.ReadFile(manager.created[3].FS(), "project/mutations/secret-001.tl")
+	if err != nil || string(replayed) != string(content) {
+		t.Fatal("synthetic secret replay differs from validation")
+	}
 	if !strings.Contains(string(content), "gp-secret-001-token") {
 		if string(content) == "" {
 			t.Fatal("mutated file is empty")
 		}
-		t.Errorf("mutated file %q does not contain the synthetic secret", content)
+		t.Error("mutated file does not contain the synthetic secret")
 	}
 }
 
-func TestMutatorAnchorsImplementationPathsAtTargetRoot(t *testing.T) {
+func TestPlannerAnchorsImplementationPathsAtTargetRoot(t *testing.T) {
 	application, err := app.NewWithModules(testlang.Module{})
 	if err != nil {
 		t.Fatalf("NewWithModules failed: %v", err)
@@ -227,9 +230,8 @@ func TestMutatorAnchorsImplementationPathsAtTargetRoot(t *testing.T) {
 	if result.Target.Path != "services/api" {
 		t.Fatalf("target path = %q, want services/api", result.Target.Path)
 	}
-	// Layout: baseline base, baseline gate snapshot, scenario base, scenario
-	// gate snapshot.
-	scenarioWorkspace := manager.created[2]
+	// Inspect the gate copy, after validation has been released.
+	scenarioWorkspace := manager.created[3]
 	if _, err := fs.ReadFile(scenarioWorkspace.FS(), "services/api/mutations/secret-001.tl"); err != nil {
 		t.Fatalf("anchored mutation file missing: %v", err)
 	}

@@ -97,8 +97,10 @@ func TestCleanupPrecedesOnlyTerminalEvent(t *testing.T) {
 		gates               int
 	}{
 		{"final release", 12, false, false, domain.StateFailed, 3},
-		{"gate release", 1, false, false, domain.StateFailed, 1},
-		{"interrupted release", 1, true, false, domain.StateCancelled, 1},
+		{"preparation release", 1, false, false, domain.StateFailed, 0},
+		{"validation release", 5, false, false, domain.StateFailed, 3},
+		{"gate release", 2, false, false, domain.StateFailed, 1},
+		{"interrupted release", 2, true, false, domain.StateCancelled, 1},
 		{"supervision", 0, false, true, domain.StateFailed, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -192,7 +194,7 @@ func TestGateResultIndependentOfReleaseDeadline(t *testing.T) {
 			p, _, runner, _, m := testPorts(t)
 			ctx, cancel := context.WithCancelCause(t.Context())
 			defer cancel(nil)
-			p.Workspaces = &failingRelease{fakeWorkspaceManager: m, failAt: 4, releaseErr: context.DeadlineExceeded}
+			p.Workspaces = &failingRelease{fakeWorkspaceManager: m, failAt: 6, releaseErr: context.DeadlineExceeded}
 			if tc.cause == context.Canceled {
 				p.Gates = &cancellingRunner{cancelOnCall: 4, cancel: cancel, cause: tc.cause}
 			} else if tc.cause != nil {
