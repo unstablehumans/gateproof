@@ -65,12 +65,15 @@ repeating validation. Keep independent scenarios running concurrently
 when host limits and space permit. Preserve sequential execution by default,
 selection order in reports and the same verdicts for deterministic fixtures.
 
-Define the reference revision, workload and regression criteria in each
-planning PR. In the implementation PR run paired comparisons on unprivileged
-Linux and publish results and numeric limits before merge. For S01 compare
-the pre-change binary from `7eb57cc` with the candidate. Record both full
-SHAs and use identical exported inputs, hardware, filesystem, tool versions,
-cache conditions, gates and scenario selection. Use synthetic fixtures
+S01 acceptance covers correctness and isolation. Git retains the pre-S01
+revision `7eb57cc` for any later performance comparison.
+
+For S02–S04, define the reference revision, workload and regression
+criteria in each planning PR. Run paired comparisons on unprivileged
+Linux and publish results and numeric limits in the implementation PR
+before merge. Record both full SHAs and use identical exported inputs,
+hardware, filesystem, tool versions, cache conditions, gates and scenario
+selection. Use synthetic fixtures
 within acquisition limits, including many small files, fewer large files
 and a monorepo with a small selected subtree. Compare one worker with
 multiple workers. Record cold and warm runs separately.
