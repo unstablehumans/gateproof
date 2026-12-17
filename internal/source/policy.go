@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/unstablehumans/gateproof/internal/domain"
+	"github.com/unstablehumans/gateproof/internal/storage"
 )
 
 var (
@@ -29,10 +30,11 @@ type Policy struct {
 
 type capture struct {
 	Policy
-	ctx       context.Context
-	seen      map[string]bool
-	stage     *stage
-	selection *selection
+	ctx           context.Context
+	seen          map[string]bool
+	stage         *stage
+	scratchCharge *storage.Charge
+	selection     *selection
 }
 
 func (p Policy) start(ctx context.Context) (*capture, context.CancelFunc) {
@@ -83,6 +85,9 @@ func (c *capture) entry(name string, dir bool) (bool, error) {
 }
 
 func (c *capture) failure(err error) error {
+	if errors.Is(err, storage.ErrLimit) {
+		return err
+	}
 	if cause := c.ctx.Err(); cause != nil {
 		if errors.Is(err, ErrCleanup) {
 			return errors.Join(cause, ErrCleanup)

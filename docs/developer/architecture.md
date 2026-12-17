@@ -33,7 +33,8 @@ Implementation roadmap: `docs/product/implementation-roadmap.md`.
 | `internal/language/contract` | The exported contract test kit every language module runs from its own tests. |
 | `internal/language/golang` | Go manifest discovery, toolchain facts, dependency preparation, applicability and mutation checks. |
 | `internal/language/testlang` | The synthetic language module used by architecture tests. |
-| `internal/workspace` | Private working copies, contained materialization and release. |
+| `internal/storage` | Per-assessment reservations, allocated blocks, volume checks and private runner handoff. |
+| `internal/workspace` | Admission, private generations, verified transfer, restoration and release. |
 | `internal/mutation` | Deterministic template rendering, synthetic secrets and immutable add-only plans with checked replay. |
 | `internal/report` | The versioned assessment report model built from engine results, with terminal, JSON and standalone HTML renderings. Gate arguments never enter the report. |
 
@@ -446,9 +447,25 @@ is idempotent. `Close` retries cleanup for every allocation still owned after
 an earlier release failure. Callers must invoke `Close` during assessment
 finalization. The engine verifies the preparation tree against the capture and
 releases it before baseline gates. Each baseline gate gets the original
-capture. Internal native commands stream the current workspace, including
-applied additions, into a disposable copy. Their writes to manifests or
-checksums stay private while authorized caches persist.
+capture. Before an internal command, the manager checks the current generation
+against the snapshot and frozen additions, suspends module access and hands
+that generation to the command. After supervision and scratch cleanup it
+removes the tree, streams a fresh generation, replays the additions and
+verifies the result before publishing it. The slot stays reserved throughout.
+The Go module maps absolute diagnostics using the issued root spelling and
+checks the corresponding regular files in the restored generation.
+
+The CLI and Web host establish a storage budget before opening the source.
+The ceiling is the smallest of 4 GiB, initial available space and the host
+limit. A 64 MiB margin stays free. Admission checks current free space
+against unwritten commitments and the ceiling against all charges, including
+Git scratch and staged files. Each slot reserves its tree and 64 MiB for
+writes. Removal failures stop admission. The Web parent retains the captured
+snapshot through queueing and freezes its ledger before runner startup.
+The child accounts for the borrowed data once, reserves 256 MiB for job
+caches and samples growth during commands. The parent reconciles residuals
+after child exit and owns final removal. Persistent CLI caches remain outside
+the ledger. Sampling cannot enforce hard quotas between observations.
 
 After baseline success, each applicable scenario freezes ordered additions
 bound to the capture, target and versioned scenario. The worker applies

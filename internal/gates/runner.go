@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/unstablehumans/gateproof/internal/storage"
 	"io"
 	"io/fs"
 	"math"
@@ -178,7 +179,7 @@ func terminationReason(err error) string {
 func safeExecutionError(err error) error {
 	var causes []error
 	for _, candidate := range []error{
-		execution.ErrCleanup, execution.ErrCleanupTimeout, execution.ErrTimeout, execution.ErrOverflow,
+		storage.ErrLimit, execution.ErrCleanup, execution.ErrCleanupTimeout, execution.ErrTimeout, execution.ErrOverflow,
 		execution.ErrSignal, execution.ErrCapture, execution.ErrStart,
 		execution.ErrDenied, execution.ErrUnsupported, context.Canceled,
 		context.DeadlineExceeded,

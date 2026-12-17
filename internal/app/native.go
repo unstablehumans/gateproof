@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+
+	"github.com/unstablehumans/gateproof/internal/storage"
 	"path/filepath"
 	"slices"
 	"time"
@@ -31,6 +33,7 @@ type NativeOptions struct {
 	GoModCache          string
 	GoBuildCache        string
 	ScenarioConcurrency int
+	StorageLimit        int64
 	Policy              native.Policy
 	Adapters            *gates.Registry
 }
@@ -89,7 +92,15 @@ func (a *App) RunNative(ctx context.Context, assessment engine.Assessment, src e
 		return engine.Result{State: domain.StateFailed, Err: err}
 	}
 	run.languages = registry
-	manager, root, err := workspace.NewAssessment(options.Parent, sourceRoot)
+	budget := storage.From(ctx)
+	if budget == nil {
+		budget, err = storage.New(options.Parent, max(1, options.ScenarioConcurrency), options.StorageLimit)
+		if err != nil {
+			return engine.Result{State: domain.StateFailed, Err: err}
+		}
+	}
+	ctx = storage.WithBudget(ctx, budget)
+	manager, root, err := workspace.NewBoundAssessment(options.Parent, sourceRoot, budget)
 	if err != nil {
 		return engine.Result{State: domain.StateFailed, Err: err}
 	}

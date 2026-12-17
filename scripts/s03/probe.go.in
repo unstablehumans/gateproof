@@ -42,7 +42,11 @@ func Disk() {
 	}
 	var size int64
 	seen := map[[2]uint64]bool{}
-	filepath.WalkDir(os.Getenv("JOB_STORAGE"), func(p string, d fs.DirEntry, err error) error {
+	root := os.Getenv("JOB_STORAGE")
+	if os.Getenv("PAIRED_TRACK") == "s04" {
+		root = os.Getenv("WORK")
+	}
+	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err == nil {
 			if i, e := d.Info(); e == nil {
 				v := i.Sys().(*syscall.Stat_t)
@@ -56,4 +60,22 @@ func Disk() {
 		return nil
 	})
 	Record("disk", Now(), size)
+}
+
+
+func Scratch(root string) {
+	if os.Getenv("SPACE") == "" {
+		return
+	}
+	Disk()
+	var size int64
+	filepath.WalkDir(root, func(_ string, d fs.DirEntry, err error) error {
+		if err == nil {
+			if i, e := d.Info(); e == nil {
+				size += i.Sys().(*syscall.Stat_t).Blocks * 512
+			}
+		}
+		return nil
+	})
+	Record("command_scratch_disk", Now(), size)
 }

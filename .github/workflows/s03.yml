@@ -1,14 +1,22 @@
-name: S03 paired measurements
+name: Source and workspace paired measurements
 on:
   pull_request:
     branches: [main]
-    paths: ['.github/workflows/s03.yml', 'scripts/s03/**']
   workflow_dispatch:
+    inputs:
+      track:
+        description: Paired acceptance comparison
+        type: choice
+        options: [s04, s03]
+        default: s04
 permissions:
   contents: read
 jobs:
   compare:
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'codex/s04-pool'
     runs-on: ubuntu-24.04
+    env:
+      PAIRED_TRACK: ${{ inputs.track || 's04' }}
     strategy:
       fail-fast: false
       matrix:
@@ -18,6 +26,8 @@ jobs:
         exclude:
           - shape: sweeps
             cache: warm
+          - shape: sweeps
+            provider: ${{ inputs.track != 's03' && 'git' || 'none' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -32,7 +42,15 @@ jobs:
         run: |
           set -euo pipefail
           test "$(id -u)" -ne 0
-          for rev in 3e6eb678376aa702511d396e292667e24fe6f3f6 "$(git rev-parse HEAD)" ; do
+          if [[ "$PAIRED_TRACK" == s03 ]]; then
+            base=3e6eb678376aa702511d396e292667e24fe6f3f6
+            head=343e9c1cea8cb3207697537eabaf666aa8c0d495
+          else
+            base=343e9c1cea8cb3207697537eabaf666aa8c0d495
+            head=$(git rev-parse HEAD)
+          fi
+          echo "PAIRED_HEAD=$head" >> "$GITHUB_ENV"
+          for rev in "$base" "$head"; do
             mkdir "$RUNNER_TEMP/$rev"
             git archive "$rev" | tar -x -C "$RUNNER_TEMP/$rev"
             echo "$rev"
@@ -43,6 +61,7 @@ jobs:
           df -h "$RUNNER_TEMP"
       - name: Test source lifecycle on Linux
         if: matrix.shape == 'sweeps'
+        working-directory: ${{ runner.temp }}/${{ env.PAIRED_HEAD }}
         run: go test -race -tags integration ./internal/source
       - name: Test the measurement harness
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/s03
@@ -53,5 +72,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: s03-${{ github.event.pull_request.head.sha || github.sha }}-${{ matrix.provider }}-${{ matrix.shape }}-${{ matrix.cache }}
+          name: ${{ env.PAIRED_TRACK }}-${{ env.PAIRED_HEAD }}-${{ matrix.provider }}-${{ matrix.shape }}-${{ matrix.cache }}
           path: ${{ runner.temp }}/evidence

@@ -149,4 +149,5 @@ report.cause.findings: "cannot read findings"
 report.cause.validation: "validation failed"
 report.sparse: "Only recorded cells are shown. Omitted gates did not run."
 
+scan.capacity: "Assessment storage is insufficient or unavailable. Free space or select fewer files."
 scan.storage: "Use a temporary directory and Go caches outside the assessed project."

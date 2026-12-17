@@ -81,6 +81,7 @@ type ScanOptions struct {
 	Parent              string
 	Source              engine.SourceProvider
 	ScenarioConcurrency int
+	StorageLimit        int64
 	Warn                func(string) error
 }
 
@@ -100,7 +101,7 @@ func (a *App) Scan(ctx context.Context, opts ScanOptions, progress engine.Publis
 		},
 	}
 	return a.RunNative(ctx, assessment, opts.Source, NativeOptions{
-		Parent:              opts.Parent,
+		Parent: opts.Parent, StorageLimit: opts.StorageLimit,
 		GoPath:              goPath,
 		ScenarioConcurrency: opts.ScenarioConcurrency,
 		Adapters:            a.adapters,

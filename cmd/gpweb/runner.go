@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	disk "github.com/unstablehumans/gateproof/internal/storage"
 	"io"
 	"os"
 	"os/signal"
@@ -29,6 +30,7 @@ import (
 const maxInput = 16 << 20
 
 type request struct {
+	Storage disk.Handoff
 	Job     backend.Job
 	Capture source.Descriptor
 	GoPath  string
@@ -97,6 +99,11 @@ func work(dir string, parentPID int) (err error) {
 	ctx, cancel := workerContext(parent, j.Deadline)
 	defer cancel()
 	enc := json.NewEncoder(os.Stdout)
+	budget, err := disk.Resume(dir, max(1, j.ScenarioConcurrency), req.Storage)
+	if err != nil {
+		return enc.Encode(message{Failure: runnerFailure(err)})
+	}
+	ctx = disk.WithBudget(ctx, budget)
 	capture, err := source.Borrow(ctx, dir, req.Capture)
 	if err != nil {
 		return enc.Encode(message{Failure: runnerFailure(err)})
@@ -109,9 +116,16 @@ func work(dir string, parentPID int) (err error) {
 	if binding != j.Binding {
 		return enc.Encode(message{Failure: runnerFailure(execution.ErrDenied)})
 	}
-	workDir, err := prepareRunnerWorkspace(dir, pinned, j.Explicit)
+	setup := budget.NewCharge()
+	if setup.Entry(0) != nil || setup.Entry(int64(len(j.Explicit))) != nil || budget.ReserveCaches(filepath.Join(dir, "work", "mod"), filepath.Join(dir, "work", "build")) != nil {
+		return enc.Encode(message{Failure: "storage"})
+	}
+	workDir, err := prepareRunnerWorkspace(dir, pinned, j.Explicit, setup)
 	if err != nil {
-		return enc.Encode(message{Failure: runnerFailure(err)})
+		return enc.Encode(message{Failure: runnerFailure(budget.Fail(err))})
+	}
+	if budget.ObserveCaches() != nil {
+		return enc.Encode(message{Failure: "storage"})
 	}
 	a, err := app.New()
 	if err != nil {
@@ -148,7 +162,7 @@ func work(dir string, parentPID int) (err error) {
 	return enc.Encode(message{Result: &r})
 }
 
-func prepareRunnerWorkspace(dir string, pinned os.FileInfo, explicit string) (path string, err error) {
+func prepareRunnerWorkspace(dir string, pinned os.FileInfo, explicit string, setup *disk.Charge) (path string, err error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return "", err
@@ -165,9 +179,26 @@ func prepareRunnerWorkspace(dir string, pinned os.FileInfo, explicit string) (pa
 	if err := root.Mkdir("work", 0700); err != nil {
 		return "", err
 	}
+	for _, name := range []string{"work/mod", "work/build"} {
+		if err := root.Mkdir(name, 0700); err != nil {
+			return "", err
+		}
+	}
 	if explicit != "" {
 		if err := root.WriteFile("work/review.yaml", []byte(explicit), 0600); err != nil {
 			return "", err
+		}
+	}
+	for _, name := range []string{"work", "work/review.yaml"} {
+		if name != "work" && explicit == "" {
+			continue
+		}
+		file, e := root.Lstat(name)
+		if e != nil {
+			return "", e
+		}
+		if e = setup.Materialize(file); e != nil {
+			return "", e
 		}
 	}
 	return filepath.Join(dir, "work"), nil
@@ -215,7 +246,12 @@ func runLeased(ctx context.Context, j backend.Job, dir, goPath string, lease *os
 	if err != nil {
 		return nil, execution.ErrDenied
 	}
-	data, err := json.Marshal(request{Job: j, Capture: descriptor, GoPath: goPath})
+	handoff, err := j.Budget.Freeze()
+	if err != nil {
+		return nil, err
+	}
+
+	data, err := json.Marshal(request{Storage: handoff, Job: j, Capture: descriptor, GoPath: goPath})
 	if err != nil || len(data) > maxInput {
 		return nil, execution.ErrDenied
 	}
@@ -249,6 +285,8 @@ func runLeased(ctx context.Context, j backend.Job, dir, goPath string, lease *os
 			publish(*m.Update)
 		case m.Result != nil && m.Update == nil && m.Failure == "":
 			result = m.Result
+		case m.Result == nil && m.Update == nil && m.Failure == "storage":
+			failure = disk.ErrLimit
 		case m.Result == nil && m.Update == nil && m.Failure == "capture":
 			failure = execution.ErrCapture
 		case m.Result == nil && m.Update == nil && m.Failure == "cleanup":
@@ -280,6 +318,9 @@ func runLeased(ctx context.Context, j backend.Job, dir, goPath string, lease *os
 func runnerFailure(err error) string {
 	if errors.Is(err, source.ErrCleanup) || errors.Is(err, execution.ErrCleanup) {
 		return "cleanup"
+	}
+	if errors.Is(err, disk.ErrLimit) {
+		return "storage"
 	}
 	return "capture"
 }

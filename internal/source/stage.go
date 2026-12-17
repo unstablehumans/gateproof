@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"os"
 	"path"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/execution"
+	"github.com/unstablehumans/gateproof/internal/storage"
 )
 
 const configName = ".gateproof.yaml"
@@ -49,7 +51,12 @@ type stage struct {
 	mu               sync.RWMutex
 	borrowed, closed bool
 	closeErr         error
+	writeCloseErr    error
 	buf              []byte
+	budget           *storage.Budget
+	charge           *storage.Charge
+	workspaceBytes   int64
+	dirs             map[string]bool
 }
 
 var ErrCleanup = execution.ErrCleanup
@@ -83,6 +90,14 @@ func newStage(ctx context.Context, original string) (*stage, error) {
 			return nil, err
 		}
 	}
+	budget := storage.From(ctx)
+	if err := budget.Check(parent); err != nil {
+		return nil, err
+	}
+	charge := budget.NewCharge()
+	if err := charge.Entry(0); err != nil {
+		return nil, errors.Join(err, charge.Release(nil))
+	}
 	dir := filepath.Join(parent, "snapshot")
 	if fixed {
 		err = os.Mkdir(dir, 0700)
@@ -90,29 +105,29 @@ func newStage(ctx context.Context, original string) (*stage, error) {
 		dir, err = os.MkdirTemp(parent, "gateproof-source-")
 	}
 	if err != nil {
-		return nil, ErrRead
+		return nil, errors.Join(diskError(budget, err, ErrRead), charge.Release(nil))
 	}
-	s := &stage{dir: dir, buf: make([]byte, chunk)}
+	s := &stage{dir: dir, buf: make([]byte, chunk), budget: budget, charge: charge, dirs: make(map[string]bool)}
 	s.info, err = os.Lstat(dir)
 	if err != nil || !s.info.IsDir() {
 		// There is no trustworthy identity with which to remove the directory.
-		return nil, errors.Join(ErrUnsafe, ErrCleanup)
+		return nil, errors.Join(ErrUnsafe, charge.Release(ErrCleanup))
+	}
+	if err := charge.Materialize(s.info); err != nil {
+		return nil, errors.Join(err, s.Close())
 	}
 	s.descriptor.Parent = identity(pi)
 	s.descriptor.Root = identity(s.info)
 	s.root, err = os.OpenRoot(dir)
-	if err == nil {
-		var pinned os.FileInfo
-		pinned, err = s.root.Stat(".")
-		if err == nil && !os.SameFile(pinned, s.info) {
-			err = ErrUnsafe
-		}
-	}
-	if err == nil {
-		err = s.root.Mkdir("files", 0700)
-	}
 	if err != nil {
-		return nil, errors.Join(ErrRead, s.Close())
+		return nil, errors.Join(diskError(budget, err, ErrRead), s.Close())
+	}
+	pinned, err := s.root.Stat(".")
+	if err != nil || !os.SameFile(pinned, s.info) {
+		return nil, errors.Join(ErrUnsafe, s.Close())
+	}
+	if err = s.ensureDir("."); err != nil {
+		return nil, errors.Join(err, s.Close())
 	}
 	return s, nil
 }
@@ -161,7 +176,7 @@ func (s *stage) close(remove bool) error {
 	if s.root != nil {
 		s.closeErr = cleanup(s.root.Close())
 	}
-	if remove && !s.borrowed {
+	if !s.borrowed && remove {
 		info, err := os.Lstat(s.dir)
 		if err != nil || !os.SameFile(info, s.info) {
 			s.closeErr = ErrCleanup
@@ -169,7 +184,62 @@ func (s *stage) close(remove bool) error {
 			s.closeErr = ErrCleanup
 		}
 	}
+	s.closeErr = errors.Join(s.closeErr, s.writeCloseErr)
+	if !s.borrowed {
+		if !remove {
+			// A recovery owner still needs to remove the directory.
+			_ = s.charge.Release(ErrCleanup)
+			return s.closeErr
+		}
+		s.closeErr = s.charge.Release(s.closeErr)
+	}
 	return s.closeErr
+}
+
+// WorkspaceBytes is the estimated storage for the selected files and their
+// directory tree, excluding the snapshot manifest and staging metadata.
+func (s *stage) WorkspaceBytes() int64 { return s.workspaceBytes }
+
+func (s *stage) addWorkspaceEntry(size int64) error {
+	cost, err := s.budget.Estimate(size)
+	if err != nil {
+		return err
+	}
+	if cost > math.MaxInt64-s.workspaceBytes {
+		return storage.ErrLimit
+	}
+	s.workspaceBytes += cost
+	return nil
+}
+
+func (s *stage) ensureDir(dir string) error {
+	if s.dirs[dir] {
+		return nil
+	}
+	if dir != "." {
+		if err := s.ensureDir(path.Dir(dir)); err != nil {
+			return err
+		}
+	}
+	if err := s.charge.Entry(0); err != nil {
+		return err
+	}
+	name := path.Join("files", dir)
+	if err := s.root.Mkdir(name, 0700); err != nil {
+		return diskError(s.budget, err, ErrUnsafe)
+	}
+	info, err := s.root.Lstat(name)
+	if err != nil || !info.IsDir() {
+		return ErrUnsafe
+	}
+	if err := s.charge.Materialize(info); err != nil {
+		return err
+	}
+	if err := s.addWorkspaceEntry(0); err != nil {
+		return err
+	}
+	s.dirs[dir] = true
+	return nil
 }
 
 type checkedReader struct {
@@ -189,23 +259,39 @@ func (s *stage) Add(ctx context.Context, name string, r io.Reader, size int64) e
 		return ErrUnsafe
 	}
 	p := "files/" + name
-	if err := s.root.MkdirAll(path.Dir(p), 0700); err != nil {
-		return ErrUnsafe
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := s.ensureDir(path.Dir(name)); err != nil {
+		return err
+	}
+	if err := s.charge.Entry(size); err != nil {
+		return err
 	}
 	f, err := s.root.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
-		return ErrRead
+		return diskError(s.budget, err, ErrRead)
 	}
 	h := sha256.New()
 	n, err := io.CopyBuffer(io.MultiWriter(f, h), checkedReader{ctx, io.LimitReader(r, size)}, s.buf)
 	info, e := f.Stat()
 	closeErr := f.Close()
-	if err != nil || e != nil || closeErr != nil || n != size {
-		return errors.Join(ErrRead, ctx.Err())
+	var accountErr error
+	if e == nil {
+		accountErr = s.charge.Materialize(info)
+	}
+	if closeErr != nil {
+		s.writeCloseErr = s.charge.Release(ErrCleanup)
+	}
+	if err != nil || e != nil || closeErr != nil || n != size || accountErr != nil {
+		return errors.Join(ErrRead, ctx.Err(), diskError(s.budget, err, nil), diskError(s.budget, closeErr, nil), cleanup(closeErr), accountErr)
 	}
 	var b [1]byte
 	if n, e := io.ReadFull(r, b[:]); n != 0 || e != io.EOF {
 		return ErrRead
+	}
+	if err := s.addWorkspaceEntry(size); err != nil {
+		return err
 	}
 	s.entries = append(s.entries, entry{name, size, [32]byte(h.Sum(nil)), identity(info)})
 	return ctx.Err()
@@ -213,12 +299,16 @@ func (s *stage) Add(ctx context.Context, name string, r io.Reader, size int64) e
 
 func (s *stage) Seal(ctx context.Context, revision string) (domain.Snapshot, error) {
 	slices.SortFunc(s.entries, func(a, b entry) int { return strings.Compare(a.Name, b.Name) })
+	if err := s.charge.Entry(0); err != nil {
+		return domain.Snapshot{}, err
+	}
 	f, err := s.root.OpenFile("manifest", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
-		return domain.Snapshot{}, ErrRead
+		return domain.Snapshot{}, diskError(s.budget, err, ErrRead)
 	}
 	h := sha256.New()
-	enc := json.NewEncoder(io.MultiWriter(f, h))
+	out := extentWriter{budget: s.budget, charge: s.charge, file: f}
+	enc := json.NewEncoder(io.MultiWriter(&out, h))
 	for _, item := range s.entries {
 		if err = ctx.Err(); err != nil {
 			break
@@ -227,17 +317,24 @@ func (s *stage) Seal(ctx context.Context, revision string) (domain.Snapshot, err
 			break
 		}
 	}
-	n, e := f.Seek(0, io.SeekCurrent)
-	if errors.Join(err, e, f.Close()) != nil {
-		return domain.Snapshot{}, errors.Join(ErrRead, ctx.Err())
+	closeErr := f.Close()
+	if closeErr != nil {
+		s.writeCloseErr = s.charge.Release(ErrCleanup)
+	}
+	if err != nil || closeErr != nil {
+		return domain.Snapshot{}, errors.Join(ErrRead, ctx.Err(), diskError(s.budget, err, nil), diskError(s.budget, closeErr, nil), cleanup(closeErr))
 	}
 	if !s.current() {
 		return domain.Snapshot{}, ErrUnsafe
 	}
+	if err = s.charge.Observe(s.dir); err != nil {
+		return domain.Snapshot{}, err
+	}
 	s.descriptor.Revision = revision
-	s.descriptor.Length = n
+	s.descriptor.Length = out.offset
 	s.descriptor.Digest = [32]byte(h.Sum(nil))
 	s.buf = nil
+	s.dirs = nil
 	if err = ctx.Err(); err != nil {
 		return domain.Snapshot{}, err
 	}
@@ -266,7 +363,7 @@ func Borrow(ctx context.Context, parent string, d Descriptor) (domain.Snapshot, 
 	if err != nil {
 		return domain.Snapshot{}, ErrRead
 	}
-	s := &stage{dir: dir, info: info, root: root, descriptor: d, borrowed: true}
+	s := &stage{dir: dir, info: info, root: root, descriptor: d, borrowed: true, budget: storage.From(ctx)}
 	pinned, err := root.Stat(".")
 	if err != nil || !os.SameFile(pinned, info) {
 		return domain.Snapshot{}, errors.Join(ErrUnsafe, s.Close())
@@ -321,6 +418,27 @@ func (s *stage) readManifest(ctx context.Context) (err error) {
 	}
 	if err = ctx.Err(); err != nil {
 		return err
+	}
+	// Include each selected file and each distinct workspace directory.
+	dirs := map[string]bool{}
+	for _, item := range entries {
+		if err := s.addWorkspaceEntry(item.Size); err != nil {
+			return err
+		}
+		for dir := path.Dir(item.Name); !dirs[dir]; dir = path.Dir(dir) {
+			dirs[dir] = true
+			if err := s.addWorkspaceEntry(0); err != nil {
+				return err
+			}
+			if dir == "." {
+				break
+			}
+		}
+	}
+	if !dirs["."] {
+		if err := s.addWorkspaceEntry(0); err != nil {
+			return err
+		}
 	}
 	s.entries = entries
 	return nil

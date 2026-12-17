@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	disk "github.com/unstablehumans/gateproof/internal/storage"
 	"net/http"
 	"path"
 	"regexp"
@@ -51,6 +52,7 @@ type launch struct {
 	Ack     bool   `json:"native_acknowledged"`
 }
 type Job struct {
+	Budget                     *disk.Budget `json:"-"`
 	Scope                      domain.Scope
 	Binding                    [32]byte
 	ID, Target, Name, Explicit string
@@ -219,6 +221,14 @@ func (s *Server) review(ctx context.Context, input setup, ref string, inspect, r
 			result, fail = nil, cleanupFailure()
 		}
 	}()
+	budget, err := disk.New(storage.dir, max(1, s.o.ScenarioConcurrency), s.o.StorageLimit)
+	if err != nil || budget.NewCharge().Entry(0) != nil {
+		return nil, unavailable
+	}
+	if job != nil {
+		job.Budget = budget
+	}
+	ctx = disk.WithBudget(ctx, budget)
 	capture, cancel := context.WithDeadline(source.WithParent(ctx, storage.dir), started.Add(ceiling))
 	defer cancel()
 	snap, has, cfg, ids, fail := s.captureSession(capture, s.o.Repositories[i], ref, input, inspect, started, cfg, ids)
@@ -234,7 +244,10 @@ func (s *Server) review(ctx context.Context, input setup, ref string, inspect, r
 		capture, stop = context.WithDeadline(capture, started.Add(cfg.Limits.Timeout))
 		defer stop()
 	}
-	m, _, err := workspace.NewAssessment(storage.dir, "")
+	m, _, err := workspace.NewBoundAssessment(storage.dir, "", budget)
+	if errors.Is(err, execution.ErrCleanupTimeout) {
+		storage.recoverOnRestart = true
+	}
 	if err != nil {
 		if errors.Is(err, execution.ErrCleanup) {
 			return nil, cleanupFailure()
@@ -242,12 +255,19 @@ func (s *Server) review(ctx context.Context, input setup, ref string, inspect, r
 		return nil, unavailable
 	}
 	defer func() {
-		if m.Close() != nil {
+		if closeErr := m.Close(); closeErr != nil {
+			if errors.Is(closeErr, execution.ErrCleanupTimeout) {
+				storage.recoverOnRestart = true
+			}
 			result = nil
 			fail = cleanupFailure()
 		}
 	}()
+
 	w, err := m.Allocate(capture, snap)
+	if errors.Is(err, execution.ErrCleanupTimeout) {
+		storage.recoverOnRestart = true
+	}
 	if err != nil {
 		if errors.Is(err, execution.ErrCleanup) {
 			return nil, cleanupFailure()
@@ -302,6 +322,8 @@ func acquisitionFailure(err error, inspect bool) *failure {
 	switch {
 	case errors.Is(err, execution.ErrCleanup), errors.Is(err, source.ErrCleanup):
 		return cleanupFailure()
+	case errors.Is(err, disk.ErrLimit):
+		return unavailable
 	case errors.Is(err, source.ErrUnsafe):
 		return denied
 	case inspect:

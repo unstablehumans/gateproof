@@ -125,7 +125,10 @@ gateproof scan . --profile custom \
 
 ## 4. Launch and follow progress {#run}
 
-Both interfaces run one scenario at a time by default.
+Both interfaces run one scenario at a time by default. After the baseline
+passes, GateProof starts scenarios in selection order as working copies
+and [temporary storage](./safety.md#storage) become available. Actual
+concurrency can be lower than the configured maximum.
 
 <TaskTabs section="run">
 <div data-interface="web">

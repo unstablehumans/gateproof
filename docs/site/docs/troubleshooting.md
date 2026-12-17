@@ -80,10 +80,16 @@ every gate for the scenario finished without an execution error.
 
 ## Temporary storage is unavailable or cleanup failed {#storage}
 
+Storage exhaustion stops the assessment. In the CLI, look for exit code 4
+and read the diagnostic on standard error. Keep any available partial report
+and rerun after resolving the storage problem.
+
 - **CLI** — Check free space and write access in the system temporary
   directory. On Linux and macOS, set `TMPDIR` to an existing private
   writable directory outside the project if you need a different volume.
-  For a local scan, keep the checkout available until capture finishes.
+  Try fewer concurrent scenarios with `--parallel 1` to reduce peak
+  temporary use. For a local scan, keep the checkout available until
+  capture finishes.
 - **Web** — Ask the server operator to check write access and disk space
   for both Git acquisition and working copies. Choose **Check status**
   for an existing run. After an unsuccessful launch, inspect the project

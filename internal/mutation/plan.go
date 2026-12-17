@@ -66,6 +66,11 @@ func NewPlan(b Binding, ops []AddFile, validate Validator) (*Plan, error) {
 	return p, nil
 }
 
+// AllocationContext supplies the frozen additions before admission.
+func (p *Plan) AllocationContext(ctx context.Context) context.Context {
+	return workspace.WithAdditions(ctx, p.additions)
+}
+
 // Apply verifies the binding and reconstructs the exact files without validation.
 func (p *Plan) Apply(ctx context.Context, w *language.Workspace, b Binding) error {
 	expected := p.binding

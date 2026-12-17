@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	disk "github.com/unstablehumans/gateproof/internal/storage"
 	"io"
 	"os"
 	"os/exec"
@@ -78,6 +79,15 @@ func nativeFixture(t *testing.T, body string) (backend.Runner, backend.Job, stri
 				t.Error(err)
 			}
 		}()
+		limit := int64(0)
+		if job.Budget != nil {
+			limit = job.Budget.Ceiling()
+		}
+		job.Budget, err = disk.New(parent, max(1, job.ScenarioConcurrency), limit)
+		if err != nil {
+			return nil, err
+		}
+		ctx = disk.WithBudget(ctx, job.Budget)
 		job.Snapshot, err = (source.Local{Dir: checkout, Policy: source.Policy{Include: func(string) bool { return true }}}).Capture(source.WithParent(ctx, parent))
 		if err != nil {
 			return nil, err
@@ -583,5 +593,17 @@ func testGitHandoff(t *testing.T, private source.Repository, scoped bool) {
 				t.Fatalf("reviewed project did not complete: %v %v", status, r["project"])
 			}
 		})
+	}
+}
+
+func TestRunnerInsufficientCacheAllowance(t *testing.T) {
+	run, j, dir := nativeFixture(t, "exit 0")
+	j.Budget, _ = disk.New(dir, 1, 200<<20)
+	r, err := run(t.Context(), j, func(backend.Update) { t.Error("runner started before reservation") })
+	if !errors.Is(err, disk.ErrLimit) || r != nil {
+		t.Fatalf("expected resource refusal, got %v %v", r, err)
+	}
+	if entries, e := os.ReadDir(dir); e != nil || len(entries) > 0 {
+		t.Fatal(entries, e)
 	}
 }

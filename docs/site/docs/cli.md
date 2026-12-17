@@ -123,7 +123,9 @@ Repeat a filter with one value each time. Categories are `CRYPTO`,
 
 - `--parallel N` limits concurrent scenarios after the baseline to an
   integer from 1 to 32.
-  The default is 1. Start low if the host has limited resources.
+  The default is 1. Available [temporary storage](./safety.md#storage)
+  can reduce effective concurrency. Start low if the host has limited
+  resources.
 - `--timeout DURATION` caps assessment time. Use a positive duration
   such as `10m`. A shorter YAML timeout still applies. The YAML default
   is `15m`. Without this flag, the CLI also caps repository-provided
@@ -136,7 +138,12 @@ Repeat a filter with one value each time. Categories are `CRYPTO`,
   evaluated scenarios must reach that percentage of blocked scenarios
   to confirm the threshold. By default, misses alone do not fail the scan.
 
-[Look up scan exit codes](./ci.md#exit-codes)
+If temporary storage cannot be safely used or the scan exhausts its
+storage budget, the CLI exits with code 4. Read the diagnostic on
+`stderr`. An available report can describe completed work only.
+
+[Look up scan exit codes](./ci.md#exit-codes) or
+[recover from storage errors](./troubleshooting.md#storage).
 
 ## report {#report}
 

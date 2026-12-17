@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/unstablehumans/gateproof/internal/storage"
 	"io"
 	"slices"
 	"sync"
@@ -182,7 +183,7 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 		}
 		cause := contextCause(ctx)
 		if cause != nil {
-			if errors.Is(err, execution.ErrCleanup) {
+			if errors.Is(err, execution.ErrCleanup) || errors.Is(err, storage.ErrLimit) {
 				err = errors.Join(cause, err)
 			} else {
 				err = cause
@@ -193,7 +194,7 @@ func Run(ctx context.Context, assessment Assessment, ports Ports) Result {
 			state = domain.StateTimeout
 		case cause != nil:
 			state = domain.StateCancelled
-		case errors.Is(err, execution.ErrCleanup):
+		case (errors.Is(err, execution.ErrCleanup) || errors.Is(err, storage.ErrLimit)):
 			// A cleanup deadline is independent of the assessment deadline.
 			state = domain.StateFailed
 		case errors.Is(err, context.DeadlineExceeded):
@@ -348,6 +349,12 @@ func scheduleScenarios(
 	if limit < 1 {
 		limit = 1
 	}
+	if pool, ok := ports.Workspaces.(interface{ Capacity(domain.Snapshot) int }); ok && len(inventory) > 0 {
+		limit = min(limit, pool.Capacity(capture.Snapshot()))
+		if limit == 0 {
+			return nil, storage.ErrLimit
+		}
+	}
 	if limit > len(inventory) {
 		limit = len(inventory)
 	}
@@ -392,7 +399,7 @@ func scheduleScenarios(
 					ScenarioID: scenario.ID,
 				})
 				run := runScenario(ctx, ports, progress, assessment, inventory[i], target, capture, baselineByGate, halt)
-				cleanupFailed := errors.Is(run.Err, execution.ErrCleanup)
+				cleanupFailed := (errors.Is(run.Err, execution.ErrCleanup) || errors.Is(run.Err, storage.ErrLimit))
 				if cleanupFailed {
 					halt()
 				}
@@ -569,7 +576,7 @@ func runGates(
 			if gateWorkspace != nil {
 				return runs, releaseWorkspace(ctx, ports, gateWorkspace, input.halt)
 			}
-			if errors.Is(inputErr, execution.ErrCleanup) {
+			if errors.Is(inputErr, execution.ErrCleanup) || errors.Is(inputErr, storage.ErrLimit) {
 				return runs, inputErr
 			}
 			break
@@ -601,7 +608,7 @@ func runGates(
 			ScenarioID: scenarioID,
 			Gate:       gate.Name,
 		})
-		if releaseErr != nil || errors.Is(result.Err, execution.ErrCleanup) {
+		if releaseErr != nil || (errors.Is(result.Err, execution.ErrCleanup) || errors.Is(result.Err, storage.ErrLimit)) {
 			return runs, errors.Join(result.Err, releaseErr)
 		}
 	}
@@ -617,7 +624,7 @@ type gateInput struct {
 }
 
 func (in gateInput) haltOnCleanup(err error) {
-	if in.halt != nil && errors.Is(err, execution.ErrCleanup) {
+	if in.halt != nil && (errors.Is(err, execution.ErrCleanup) || errors.Is(err, storage.ErrLimit)) {
 		in.halt()
 	}
 }
@@ -625,6 +632,9 @@ func (in gateInput) haltOnCleanup(err error) {
 func (in gateInput) create(ctx context.Context, ports Ports) (*language.Workspace, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if in.plan != nil {
+		ctx = in.plan.AllocationContext(ctx)
 	}
 	w, err := ports.Workspaces.Allocate(ctx, in.binding.Capture.Snapshot())
 	if err != nil {

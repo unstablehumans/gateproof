@@ -134,10 +134,23 @@ func (g Git) open(ctx context.Context, access Repository) (domain.Session, error
 	scratch, err := c.createScratch()
 	if err != nil {
 		cancel()
-		return nil, errors.Join(ErrRead, c.stage.Close())
+		return nil, errors.Join(err, c.stage.Close())
 	}
 	stage := c.stage
-	release := sync.OnceValue(func() error { return cleanup(errors.Join(scratch.Close(), stage.root.Remove("objects"))) })
+	release := sync.OnceValue(func() error {
+		opened, statErr := scratch.Stat()
+		current, lookupErr := stage.root.Lstat("objects")
+		err := cleanup(scratch.Close())
+		if statErr != nil || lookupErr != nil || !os.SameFile(opened, current) {
+			err = ErrCleanup
+		} else {
+			err = errors.Join(err, cleanup(stage.root.Remove("objects")))
+		}
+		if err != nil {
+			stage.writeCloseErr = err
+		}
+		return c.scratchCharge.Release(err)
+	})
 	pack, err := g.fetch(c, base, access, scratch)
 	if err != nil {
 		err = errors.Join(c.failure(err), release(), stage.Close())

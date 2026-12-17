@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/unstablehumans/gateproof/internal/storage"
 	"log/slog"
 	"slices"
 	"time"
@@ -252,13 +253,15 @@ func (s *Server) execute(j *run, job Job) {
 		defer s.mu.Unlock()
 		j.progress(u)
 	})
-	cleanupErr := job.storage.close()
+	resourceErr, cleanupErr := job.storage.finish(job.Budget)
+	err = errors.Join(err, resourceErr)
 	cleanupFailed := cleanupErr != nil || errors.Is(err, execution.ErrCleanup) || result != nil && result.CleanupFailed
 	var doc []byte
 	state := interrupted(j.ctx)
-	if (err == nil || errors.Is(err, execution.ErrCleanup)) && result != nil && result.AssessmentID == j.id && result.State.IsTerminal() {
-		if cleanupFailed {
-			result.CleanupFailed = true
+	resourceFailed := errors.Is(err, storage.ErrLimit)
+	if (err == nil || errors.Is(err, execution.ErrCleanup) || resourceFailed) && result != nil && result.AssessmentID == j.id && result.State.IsTerminal() {
+		if cleanupFailed || resourceFailed {
+			result.CleanupFailed = cleanupFailed
 			switch {
 			case result.State == domain.StateCancelled || result.State == domain.StateTimeout:
 				// Preserve the runner's recorded interruption.
@@ -269,7 +272,11 @@ func (s *Server) execute(j *run, job Job) {
 			default:
 				result.State = domain.StateFailed
 				if result.Err == "" {
-					result.Err = "cleanup"
+					if cleanupFailed {
+						result.Err = "cleanup"
+					} else {
+						result.Err = "error"
+					}
 				}
 			}
 			result.Incomplete = true

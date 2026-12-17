@@ -81,6 +81,10 @@ refuses the request. Read **Native execution**, confirm trust and choose
 For `BASELINE_FAILED`, fix that failure before retrying. No defect was injected.
 If the server requests a [fresh review](./troubleshooting.md#setup),
 inspect and validate the intended setup again before retrying.
+If the server reports insufficient temporary storage, follow the
+[storage recovery steps](./troubleshooting.md#storage) with the operator.
+For an accepted run, check its status in the same browser session.
+Save any available partial report before starting a new assessment.
 
 ![Assessment progress shows RUNNING, a count of zero out of two and Cancel assessment.](./images/en-progress.png)
 

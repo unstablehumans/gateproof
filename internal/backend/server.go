@@ -40,6 +40,7 @@ type Options struct {
 	// ScenarioConcurrency is the operator's per-assessment limit on
 	// scenarios executing at once; zero runs scenarios sequentially.
 	ScenarioConcurrency int
+	StorageLimit        int64
 	Repositories        []source.Repository
 	Commands            []Command
 	Ports               engine.Ports

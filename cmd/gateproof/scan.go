@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/unstablehumans/gateproof/internal/storage"
 	"io"
 	"net/url"
 	"os"
@@ -176,17 +177,17 @@ func runScan(
 	}
 	started := time.Now()
 	result := application.Scan(scanCtx, app.ScanOptions{
-		ConfigFile:           flags.configFile,
-		Target:               flags.target,
-		Locale:               flags.locale,
-		Timeout:              flags.timeout,
-		Parent:               parent,
-		Source:               src,
-		Selection:            selection,
-		Format:               flags.format,
-		ScenarioConcurrency:  parallel,
-		OnLocale:             printer.resolve,
-		Warn:                 warnOnce(stderr),
+		ConfigFile:          flags.configFile,
+		Target:              flags.target,
+		Locale:              flags.locale,
+		Timeout:             flags.timeout,
+		Parent:              parent,
+		Source:              src,
+		Selection:           selection,
+		Format:              flags.format,
+		ScenarioConcurrency: parallel,
+		OnLocale:            printer.resolve,
+		Warn:                warnOnce(stderr),
 	}, progress)
 
 	format := flags.format
@@ -249,6 +250,8 @@ func scanDiagnostic(w io.Writer, t *i18n.Translator, locale string, err error) {
 	var g *app.GateError
 	var target *engine.TargetError
 	switch {
+	case errors.Is(err, storage.ErrLimit):
+		_, _ = fmt.Fprintln(w, t.Message(locale, "scan.capacity"))
 	case errors.Is(err, workspace.ErrStorage):
 		_, _ = fmt.Fprintln(w, t.Message(locale, "scan.storage"))
 	case errors.As(err, &d):

@@ -112,5 +112,14 @@ func captureOnce(ctx context.Context, s domain.Session, err error) (domain.Snaps
 }
 
 func (c *capture) createScratch() (*os.File, error) {
-	return c.stage.root.OpenFile("objects", os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	b := c.stage.budget
+	c.scratchCharge = b.NewCharge()
+	if err := c.scratchCharge.Entry(0); err != nil {
+		return nil, errors.Join(err, c.scratchCharge.Release(nil))
+	}
+	f, err := c.stage.root.OpenFile("objects", os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, errors.Join(diskError(b, err, ErrRead), c.scratchCharge.Release(nil))
+	}
+	return f, nil
 }
