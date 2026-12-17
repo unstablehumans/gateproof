@@ -96,8 +96,8 @@ func (l changingLocal) Open(ctx context.Context) (domain.Session, error) {
 	s, e := l.Local.Open(ctx)
 	return changingSession{s, l}, e
 }
-func (l changingSession) Capture(ctx context.Context) (domain.Snapshot, error) {
-	snap, err := l.Session.Capture(ctx)
+func (l changingSession) Capture(ctx context.Context, scope domain.Scope) (domain.Snapshot, error) {
+	snap, err := l.Session.Capture(ctx, scope)
 	if err == nil {
 		for _, file := range []string{"go.mod", ".gateproof.yaml"} {
 			if e := os.WriteFile(filepath.Join(l.Dir, file), []byte("changed"), 0600); e != nil {
@@ -113,7 +113,7 @@ func TestProjectSourcesThroughComposition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc := []byte(strings.Replace(string(example), "services/api", ".", 1))
+	doc := []byte(strings.Replace(string(example), "services/api", ".", 1) + "\nsource: {include: [go.mod]}\n")
 	root := t.TempDir()
 	for file, data := range map[string][]byte{"go.mod": []byte("module example.org/project\n"), ".gateproof.yaml": doc} {
 		if err := os.WriteFile(filepath.Join(root, file), data, 0600); err != nil {

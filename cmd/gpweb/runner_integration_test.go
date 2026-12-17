@@ -83,6 +83,10 @@ func nativeFixture(t *testing.T, body string) (backend.Runner, backend.Job, stri
 			return nil, err
 		}
 		defer func() { _ = job.Snapshot.Close() }()
+		job.Binding, err = source.Binding(ctx, job.Snapshot, job.Scope, job.Explicit)
+		if err != nil {
+			return nil, err
+		}
 		lease, err := lease.Own(parent)
 		if err != nil {
 			return nil, err
@@ -472,11 +476,23 @@ func TestAmbientHandle(t *testing.T) {
 
 func TestLeasedGitHandoff(t *testing.T) {
 	private := source.Repository{URL: source.FixtureURL, User: "reader", Password: "synthetic-private"}
+	testGitHandoff(t, private, false)
+	testGitHandoff(t, private, true)
+	testGitHandoff(t, source.Repository{URL: source.FixtureURL}, true)
+}
+func testGitHandoff(t *testing.T, private source.Repository, scoped bool) {
 	const size = 16 << 20
 	ts, commit := privateGitWithPayload(t, private, size)
 	for _, tamper := range []bool{false, true} {
 		t.Run(strconv.FormatBool(tamper), func(t *testing.T) {
-			_, fixtureJob, _ := nativeFixture(t, fmt.Sprintf(`test -z "$SYNTHETIC_MARKER" && test "$(/usr/bin/wc -c < synthetic.dat)" -eq %d && /usr/bin/grep -qx 'package sample' sample.go`, size))
+			body := fmt.Sprintf(`test -z "$SYNTHETIC_MARKER" && test "$(/usr/bin/wc -c < synthetic.dat)" -eq %d && /usr/bin/grep -qx 'package sample' sample.go`, size)
+			if scoped {
+				body = "test ! -e synthetic.dat && test -f go.mod && test -f sample.go"
+			}
+			_, fixtureJob, _ := nativeFixture(t, body)
+			if scoped {
+				fixtureJob.Explicit += "source: {include: [sample.go, go.mod]}\n"
+			}
 			goPath, err := exec.LookPath("go")
 			if err != nil {
 				t.Fatal(err)
@@ -499,11 +515,26 @@ func TestLeasedGitHandoff(t *testing.T) {
 				Repositories: []source.Repository{private}, Commands: fixtureJob.Commands,
 				Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}),
 				Open: func(ctx context.Context, repo source.Repository, ref string) (domain.Session, error) {
-					opens.Add(1)
+					if opens.Add(1) > 1 && ref != commit {
+						t.Error("resolved branch again")
+					}
 					return source.OpenFixture(ctx, ts, repo, ref)
 				},
 				Run: func(ctx context.Context, job backend.Job, publish func(backend.Update)) (*backend.Result, error) {
-					if tamper {
+					if scoped {
+						var files []string
+						err := job.Snapshot.Walk(ctx, func(name string, _ int64, r io.Reader) error {
+							files = append(files, name)
+							_, err := io.Copy(io.Discard, r)
+							return err
+						})
+						if err != nil || !reflect.DeepEqual(files, []string{"go.mod", "sample.go"}) {
+							t.Error("wrong scoped snapshot")
+						}
+					}
+					if scoped && tamper {
+						job.Explicit += "# changed\n"
+					} else if tamper {
 						if err := os.WriteFile(filepath.Join(job.Parent(), "snapshot", "manifest"), []byte("tampered"), 0600); err != nil {
 							t.Error(err)
 							return nil, err

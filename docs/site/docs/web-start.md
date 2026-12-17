@@ -45,14 +45,18 @@ your own approved repository for the example.
 
 *Use a URL without credentials.* Enter a branch, tag or full commit SHA,
 or leave **Git ref** empty for the default branch. Choose **Inspect project**.
-Check the resolved SHA and select one Go module. If access is denied,
-confirm the URL and revision with the server operator.
+Check the resolved SHA. The initial Go module list is provisional and
+can change when configuration is validated. Inspection checks the whole
+eligible tree and can hit acquisition limits. If access is denied, confirm
+the URL and revision with the server operator.
 
 ## 3. Check what will run {#review}
 
-1. Keep the repository's `.gateproof.yaml` or choose **Use my YAML** to
-   supply the full configuration. Validation sends your replacement to the
-   server. Keep secrets out of it.
+1. Keep the repository's `.gateproof.yaml` or choose **Use my YAML**.
+   Paste the full replacement into the editor or choose **Load file** to
+   upload a UTF-8 YAML file. For a monorepo, use the [file selection example](./configuration.md#source)
+   as a starting point. The server receives the entire document during
+   validation. Keep secrets out of it.
 2. Keep the configured scenarios or choose **Load catalog** to [change
    the selection](./assessment.md#selection). Check the [scenario
    prerequisites](./catalog.md) before widening the selection.
@@ -65,12 +69,18 @@ confirm the URL and revision with the server operator.
 will run for each applicable scenario. If a target disappeared after a YAML
 change, choose **Clear target**, validate, select the new target and validate again.
 
+Validation uses files selected by the active YAML at the inspected SHA.
+If a required path is missing, [correct the selection](./troubleshooting.md#setup)
+and validate again. To assess a different Git ref, inspect that ref first.
+
 ## 4. Launch and follow progress {#launch}
 
 Save any edits separately. Launch clears the draft even if the server
 refuses the request. Read **Native execution**, confirm trust and choose
 **Launch assessment**. The baseline checks the unchanged project first.
 For `BASELINE_FAILED`, fix that failure before retrying. No defect was injected.
+If the server requests a [fresh review](./troubleshooting.md#setup),
+inspect and validate the intended setup again before retrying.
 
 ![Assessment progress shows RUNNING, a count of zero out of two and Cancel assessment.](./images/en-progress.png)
 

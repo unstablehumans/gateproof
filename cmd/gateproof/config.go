@@ -41,6 +41,9 @@ func newValidateCommand(translator *i18n.Translator) *cobra.Command {
 			}
 			cfg, err := config.Load(path, nil)
 			if err == nil {
+				err = config.ValidateOrigin(cfg, !cmd.Flags().Changed("config"))
+			}
+			if err == nil {
 				_, err = cfg.Validate(application.Languages(), application.Catalog(), application.Adapters())
 			}
 			if err != nil {

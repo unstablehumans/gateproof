@@ -51,6 +51,8 @@ type launch struct {
 	Ack     bool   `json:"native_acknowledged"`
 }
 type Job struct {
+	Scope                      domain.Scope
+	Binding                    [32]byte
 	ID, Target, Name, Explicit string
 	Snapshot                   domain.Snapshot `json:"-"`
 	storage                    *launchStorage
@@ -103,6 +105,9 @@ func (s *Server) configuration(input setup, data []byte, present bool) (config.C
 		cfg, err = config.Load("", nil)
 	}
 	if err != nil {
+		return cfg, nil, invalid(err)
+	}
+	if err = config.ValidateOrigin(cfg, input.Config.YAML == nil); err != nil {
 		return cfg, nil, invalid(err)
 	}
 	list, err := cfg.Validate(p.Languages, p.Catalog, p.Adapters)
@@ -281,6 +286,11 @@ func (s *Server) review(ctx context.Context, input setup, ref string, inspect, r
 	}
 	result["gate_names"] = names
 	result["target_id"] = input.Target
+	job.Scope = cfg.Source
+	job.Binding, err = source.Binding(capture, snap, job.Scope, job.Explicit)
+	if err != nil {
+		return nil, acquisitionFailure(err, false)
+	}
 	job.Target = input.Target
 	job.Name = strings.TrimSuffix(path.Base(input.URL), ".git")
 	job.Started = started
@@ -327,7 +337,11 @@ func (s *Server) captureSession(ctx context.Context, repo source.Repository, ref
 			defer cancel()
 		}
 	}
-	snap, err = session.Capture(ctx)
+	snap, err = session.Capture(ctx, cfg.Source)
+	var missing *domain.MissingInput
+	if errors.As(err, &missing) {
+		return snap, has, cfg, ids, invalid(err)
+	}
 	if err != nil {
 		return snap, has, cfg, ids, acquisitionFailure(err, inspect)
 	}
@@ -405,7 +419,7 @@ func (s *Server) prepare(ctx context.Context, w http.ResponseWriter, r *http.Req
 		if err != nil || len(v.reviews) >= 32 {
 			f = unavailable
 		} else {
-			v.reviews[id] = binding{input: digest(in.Setup), effective: digest(review), until: cutoff, budget: job.Deadline.Sub(job.Started), total: len(review["scenario_ids"].([]string))}
+			v.reviews[id] = binding{source: job.Binding, input: digest(in.Setup), effective: digest(review), until: cutoff, budget: job.Deadline.Sub(job.Started), total: len(review["scenario_ids"].([]string))}
 			review["assessment_id"] = id
 		}
 	}

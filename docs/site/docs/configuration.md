@@ -39,6 +39,64 @@ are rejected. `gateproof init` prints a template with no active checks.
 > Gates run natively. Review the project and every command before launching
 > on a trusted host where gates cannot access credentials or production.
 
+## Select files for a monorepo assessment {#source}
+
+Save this example as `.gateproof.yaml` in the repository root. It assumes
+`services/api` contains a Go module, `libs/common` contains a sibling module
+used through a local `replace`, and `.golangci.yml` contains tool settings.
+The example runs only `go vet`. The root settings file is retained for
+other configured tools that need it.
+
+```yaml example=config-scoped
+version: 1
+source:
+  include: [services/api, libs/common, .golangci.yml]
+  exclude: [services/api/testdata/large]
+targets:
+  - id: api
+    language: go
+    path: services/api
+    gates:
+      - name: vet
+        executable: go
+        args: [vet, ./...]
+        adapter: text
+        findings: stderr
+        timeout: 2m
+        success: {exit_codes: [0]}
+        blocking: {exit_codes: [1]}
+selection:
+  profile: custom
+  include:
+    ids: [QLT-001]
+```
+
+`source.include` takes the union of listed files and directories. Each
+entry must contribute at least one permitted regular file, even if another
+entry includes its parent. `source.exclude` then removes listed files and
+whole directories. An exclusion may name an absent path or a descendant
+of an include. An exclusion equal to an include or naming one of its
+ancestors fails validation.
+
+Use unique, case-sensitive paths relative to the repository root, with
+forward slashes. Use literal names without `.`, `..`, empty components or
+wildcard or bracket patterns. Omit `source.include` to start with all
+eligible files. `source.include: []` is invalid. Omitted or empty
+`source.exclude` removes nothing. An omitted `source` or `source: {}` keeps
+the usual capture rules. Safety filters and acquisition limits still apply.
+
+When the root `.gateproof.yaml` supplies the settings, GateProof also
+captures that file and rejects any exclusion covering it. An explicit CLI
+file or Web replacement supplies the entire configuration. The repository
+file then follows ordinary selection rules. The explicit document becomes
+part of the source tree only if its repository copy is selected as data.
+
+Keep module manifests, sibling dependencies, tool settings and the
+working directories of all effective gates in the selection. GateProof
+checks every declared target and effective gate directory before running
+commands. Check your [scan or Web review](#validate), and use the
+[recovery steps for missing inputs](./troubleshooting.md#setup) if needed.
+
 ## Targets and working directories {#targets}
 
 Omit `targets` or leave it empty to choose from all detected modules.
@@ -144,7 +202,7 @@ After inspecting the project, keep **Repository file** or choose
 the empty gate list from **Load template**. Validation sends the entire
 replacement to the server. Leave out secrets.
 
-For the example above, choose **Validate configuration** without a target
+For the quick start example, choose **Validate configuration** without a target
 to discover the configured ID. Select `hello`, validate again and check
 **Effective settings** for `vet` and `QLT-001`.
 

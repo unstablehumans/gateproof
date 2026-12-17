@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/hash"
+	"github.com/unstablehumans/gateproof/internal/domain"
 )
 
 type testPack struct {
@@ -121,6 +122,8 @@ func TestDiskPackForwardRefAndOffsetChain(t *testing.T) {
 	p.entry(t, plumbing.BlobObject, base, len(base), nil)
 	result := plumbing.ComputeHash(plumbing.BlobObject, []byte("abcde"))
 	tree := append([]byte("100644 .gateproof.yaml\x00"), result[:]...)
+	tree = append(tree, []byte("100644 base\x00")...)
+	tree = append(tree, baseID[:]...)
 	treeID := p.entry(t, plumbing.TreeObject, tree, len(tree), nil)
 	commit := []byte("tree " + treeID.String() + "\n")
 	id := p.entry(t, plumbing.CommitObject, commit, len(commit), nil)
@@ -136,6 +139,21 @@ func TestDiskPackForwardRefAndOffsetChain(t *testing.T) {
 	config, present, err := pack.ReadConfig(t.Context())
 	if err != nil || !present || string(config) != "abcde" || c.MaxBytes != 0 {
 		t.Fatalf("config = %q, present = %t, bytes left = %d, read = %v", config, present, c.MaxBytes, err)
+	}
+	c.stage, err = newStage(WithParent(c.ctx, t.TempDir()), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := c.stage.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	c.MaxBytes = 5
+	c.Include = func(string) bool { return true }
+	c.selection = selectPaths(domain.Scope{Include: []string{configName}}, false)
+	if err := c.extractPack(pack); err != nil || len(c.stage.entries) != 1 || c.stage.entries[0].Name != configName {
+		t.Fatal(err, c.stage.entries)
 	}
 	limited, stop := (Policy{MaxBytes: expanded - 1}).start(t.Context())
 	defer stop()
@@ -191,6 +209,9 @@ func TestDiskPackExtractModesAndBudget(t *testing.T) {
 			pack, _, err := decodeTestPack(t, c, p.finish(t), id)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if test.name == "unsafe mode" {
+				c.selection = selectPaths(domain.Scope{Include: []string{configName}}, false)
 			}
 			if err := c.extractPack(pack); !errors.Is(err, test.want) {
 				t.Fatalf("capture = %v, want %v", err, test.want)

@@ -107,7 +107,15 @@ func (a *Assessment) capture(ctx context.Context, p Ports, started time.Time) (d
 		}
 	}
 	if err == nil && ctx.Err() == nil {
-		snapshot, err = session.Capture(ctx)
+		var scope domain.Scope
+		if settings != nil {
+			scope = domain.Scope{Include: slices.Clone(settings.Source.Include), Exclude: slices.Clone(settings.Source.Exclude)}
+		}
+		snapshot, err = session.Capture(ctx, scope)
+		var missing *domain.MissingInput
+		if errors.As(err, &missing) {
+			err = &config.Diagnostic{Field: fmt.Sprintf("source.include[%d]", missing.Index), Reason: "required"}
+		}
 	}
 	cleanup, cancel := execution.CleanupContext(ctx)
 	defer cancel()

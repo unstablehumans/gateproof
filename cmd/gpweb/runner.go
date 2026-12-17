@@ -38,10 +38,10 @@ type message struct {
 	Result  *report.Report  `json:",omitempty"`
 	Failure string          `json:",omitempty"`
 }
-type snapshot domain.Snapshot
+type snapshot struct{ domain.Prepared }
 
 func (s snapshot) Open(context.Context) (domain.Session, error) {
-	return domain.Prepared{Snapshot: domain.Snapshot(s)}, nil
+	return s.Prepared, nil
 }
 
 type publisher func(backend.Update)
@@ -102,6 +102,13 @@ func work(dir string, parentPID int) (err error) {
 		return enc.Encode(message{Failure: runnerFailure(err)})
 	}
 	defer func() { err = errors.Join(err, capture.Close()) }()
+	binding, e := source.Binding(ctx, capture, j.Scope, j.Explicit)
+	if e != nil {
+		return enc.Encode(message{Failure: runnerFailure(e)})
+	}
+	if binding != j.Binding {
+		return enc.Encode(message{Failure: runnerFailure(execution.ErrDenied)})
+	}
 	workDir, err := prepareRunnerWorkspace(dir, pinned, j.Explicit)
 	if err != nil {
 		return enc.Encode(message{Failure: runnerFailure(err)})
@@ -120,7 +127,7 @@ func work(dir string, parentPID int) (err error) {
 		project.ConfigFile = filepath.Join(workDir, "review.yaml")
 	}
 	opts := app.NativeOptions{Parent: workDir, GoPath: req.GoPath, GoModCache: filepath.Join(workDir, "mod"), GoBuildCache: filepath.Join(workDir, "build"), ScenarioConcurrency: j.ScenarioConcurrency, Adapters: a.Adapters(), Policy: policy}
-	result := a.RunNative(ctx, engine.Assessment{TargetID: j.Target, Project: project}, snapshot(capture), opts, engine.NewPublisher(publisher(func(u backend.Update) {
+	result := a.RunNative(ctx, engine.Assessment{TargetID: j.Target, Project: project}, snapshot{domain.Prepared{Snapshot: capture, Accepted: j.Scope}}, opts, engine.NewPublisher(publisher(func(u backend.Update) {
 		if send(u) != nil {
 			cancel()
 		}

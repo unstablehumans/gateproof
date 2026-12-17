@@ -47,6 +47,10 @@ file can still refer to tools missing on the host.
 - `--config FILE` selects a local file. The default is `.gateproof.yaml`
   in the current directory.
 
+`validate` checks [source path syntax and conflicts](./configuration.md#source)
+in the chosen document. Run `scan` to check whether the selected files,
+declared targets and gate working directories are present.
+
 ## scenarios {#scenarios}
 
 `gateproof scenarios [command]`
@@ -92,6 +96,12 @@ directory or the HTTPS URL of a public Git repository.
   current directory.
 - `--target ID` selects one eligible target. A single candidate is
   automatic. If there are several, retry with one of the IDs shown.
+
+Use `source` in the [chosen YAML](./configuration.md#source) to limit the
+files captured from the project. Choosing a target or scenario changes
+what is assessed. The captured files still come from `source`. When a
+required input is missing, `scan` exits with code `2` before commands run.
+[Check the selection and retry](./troubleshooting.md#setup).
 
 ### Scenario selection {#selection}
 

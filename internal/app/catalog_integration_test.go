@@ -241,6 +241,9 @@ targets:
         blocking: {exit_codes: [1]}
 %s
 `, tt.root, leaks, tt.selection)
+			if strings.HasPrefix(tt.name, "extended") {
+				doc += "source: {include: [services/api, sibling, .golangci.yml]}\n"
+			}
 			cfg, err := config.Read(strings.NewReader(doc))
 			if err != nil {
 				t.Fatal(err)
@@ -268,6 +271,10 @@ targets:
 				files["internal/gateproof/leak002/defect.go"] = []byte("package existing\n")
 			}
 			snapshot := map[string][]byte{".gateproof.yaml": []byte(doc), "sibling/go.mod": []byte("module example.org/sibling\n\ngo 1.24\nrequire go.opentelemetry.io/otel/trace v1.30.0\n")}
+			if strings.HasPrefix(tt.name, "extended") {
+				snapshot[".golangci.yml"] = []byte("version: '2'\n")
+				snapshot["unrelated/go.mod"] = []byte("invalid")
+			}
 			for name, data := range files {
 				snapshot[path.Join(tt.root, name)] = data
 			}

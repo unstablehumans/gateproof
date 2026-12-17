@@ -42,6 +42,14 @@ Keep credentials out of URLs, arguments and YAML. If access fails,
 [check the source and ref](./troubleshooting.md#source) before you
 [retry setup](./assessment.md#source).
 
+[File selection](./configuration.md#source) narrows the initial snapshot.
+Local capture can read names in a selected file's parent directory while
+skipping unrelated file contents and directory trees. Git still processes
+pack data within the server or CLI limits, even when only a small tree is
+materialized. Mandatory filters still exclude links and sensitive entries.
+Once commands run, the host account's permissions determine what they can
+access.
+
 ## Allow space for a scan {#storage}
 
 Keep a local checkout available and avoid editing it while GateProof

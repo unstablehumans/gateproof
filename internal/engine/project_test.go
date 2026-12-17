@@ -16,6 +16,8 @@ import (
 	"github.com/unstablehumans/gateproof/internal/gates"
 	"github.com/unstablehumans/gateproof/internal/language"
 	"github.com/unstablehumans/gateproof/internal/language/testlang"
+	"github.com/unstablehumans/gateproof/internal/source"
+	"github.com/unstablehumans/gateproof/internal/workspace"
 )
 
 type textAdapter struct{}
@@ -462,9 +464,9 @@ type failingSession struct {
 }
 
 func (s *failingSession) Open(context.Context) (domain.Session, error) { return s, nil }
-func (s *failingSession) Capture(ctx context.Context) (domain.Snapshot, error) {
+func (s *failingSession) Capture(ctx context.Context, scope domain.Scope) (domain.Snapshot, error) {
 	s.captured = true
-	return s.Prepared.Capture(ctx)
+	return s.Prepared.Capture(ctx, scope)
 }
 func (s *failingSession) Close() error { s.closed = true; return errors.New("release failed") }
 func TestInvalidDefaultClosesBeforeCapture(t *testing.T) {
@@ -485,4 +487,53 @@ func (s stoppedSource) Open(ctx context.Context) (domain.Session, error) {
 func (s deadlineSource) Open(ctx context.Context) (domain.Session, error) {
 	snap, err := s.Capture(ctx)
 	return domain.Prepared{Snapshot: snap}, err
+}
+
+type scopedDetector struct{ testlang.Module }
+
+func (d scopedDetector) Detect(ctx context.Context, w *language.Workspace) ([]language.Target, error) {
+	return d.DetectProjects(ctx, w)
+}
+
+func TestScopedPreparationStopsBeforeAuthorization(t *testing.T) {
+	for _, test := range []struct{ name, roots, extra string }{
+		{"no targets", "support", ""},
+		{"declared target missing", "project", "targets: [{id: first, language: testlang, path: project}, {id: second, language: testlang, path: other}]\n"},
+		{"gate directory missing", "project", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			doc := document + "source: {include: [" + test.roots + "]}\n" + test.extra
+			if test.name == "gate directory missing" {
+				doc = strings.Replace(doc, "adapter:", "scope: support, adapter:", 1)
+			}
+			p, _, _ := projectPorts(t, doc)
+			dir := t.TempDir()
+			for name, value := range map[string]string{config.DefaultFile: doc, "project/testlang.project": "demo", "other/testlang.project": "other", "support/data": "file"} {
+				file := filepath.Join(dir, name)
+				if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(file, []byte(value), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			p.Source = source.Local{Dir: dir, Policy: source.Policy{Include: func(string) bool { return true }}}
+			wm, err := workspace.New(t.TempDir(), dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				if err := wm.Close(); err != nil {
+					t.Error(err)
+				}
+			}()
+			p.Workspaces = wm
+			p.Detector = scopedDetector{}
+			p.Authorize = func([]gates.Gate) error { t.Fatal("unexpected gate authorization"); return nil }
+			result := engine.Run(t.Context(), engine.Assessment{Project: &engine.Project{}}, p)
+			if result.State != domain.StateFailed || result.Revision == "" || result.Err == nil || len(result.Baseline) != 0 {
+				t.Fatal(result)
+			}
+		})
+	}
 }

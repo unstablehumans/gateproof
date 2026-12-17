@@ -386,3 +386,22 @@ func TestHTMLFormatHelp(t *testing.T) {
 		})
 	}
 }
+
+func TestScopedScanDiagnostics(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, ".gateproof.yaml")
+	doc := "version: 1\nsource: {include: [synthetic-private]}\ngates: [{name: gate, executable: unused, adapter: text, timeout: 1m, findings: stdout, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}]\n"
+	if err := os.WriteFile(file, []byte(doc), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := executeScan(t, t.Context(), io.Discard, io.Discard, "validate", "--config", file); err != nil {
+		t.Fatal(err)
+	}
+	for _, locale := range []string{"en", "ru"} {
+		var out, diagnostic strings.Builder
+		err := executeScan(t, t.Context(), &out, &diagnostic, "scan", "--locale", locale, "--format", "json", dir)
+		if exitCodeOf(t, err) != 2 || out.Len() != 0 || !strings.Contains(diagnostic.String(), "source.include[0]") || strings.Contains(diagnostic.String(), "synthetic-private") {
+			t.Fatal(err, out.String(), diagnostic.String())
+		}
+	}
+}
