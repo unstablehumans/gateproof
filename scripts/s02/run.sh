@@ -7,7 +7,7 @@ scripts=$PWD/scripts/s02
 cd "$RUNNER_TEMP"
 mkdir evidence
 printf "%s\n" "$base" "$head" > evidence/revisions
-{ uname -a; lscpu; df -h .; go version; go env GOARCH GOOS GOAMD64; python3 --version; } > evidence/environment
+{ uname -a; lscpu; nproc; cat /sys/fs/cgroup/cpu.max; df -h .; go version; go env GOARCH GOOS GOAMD64; python3 --version; } > evidence/environment
 cc -O2 -Wall -Werror "$scripts/launch.c" -o launch
 cp "$scripts/gate.go.in" gate.go
 go build -trimpath -o s02gate gate.go

@@ -469,12 +469,17 @@ func (s *stage) walk(ctx context.Context, visit func(string, int64, io.Reader) e
 	if err := s.countFiles(ctx, "files", &remaining); err != nil || remaining != 0 {
 		return errors.Join(err, ErrUnsafe)
 	}
-	// Cap each operation at two streams. A single stream avoids goroutines
+	// Use up to four streams for large files and two for small files.
+	// A single stream avoids goroutines
 	// for small inputs and keeps path order deterministic when requested.
 	var total int64
+	large := 0
 	if independent {
 		for _, e := range s.entries {
 			total += e.Size
+			if e.Size >= 1<<20 {
+				large++
+			}
 		}
 	}
 	if total < chunk || len(s.entries) < 2 {
@@ -483,9 +488,13 @@ func (s *stage) walk(ctx context.Context, visit func(string, int64, io.Reader) e
 	parent := ctx
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	done := make(chan error, 1)
+	streams := 2
+	if large >= 4 {
+		streams = 4
+	}
+	done := make(chan error, streams-1)
 	run := func(first int) error {
-		err := s.stream(ctx, first, 2, visit)
+		err := s.stream(ctx, first, streams, visit)
 		if err != nil {
 			// Sibling cancellation is internal. Keep the originating failure and
 			// any close failure without manufacturing a user interruption.
@@ -499,8 +508,14 @@ func (s *stage) walk(ctx context.Context, visit func(string, int64, io.Reader) e
 		}
 		return err
 	}
-	go func() { done <- run(1) }()
-	return errors.Join(run(0), <-done)
+	for i := 1; i < streams; i++ {
+		go func() { done <- run(i) }()
+	}
+	err := run(0)
+	for i := 1; i < streams; i++ {
+		err = errors.Join(err, <-done)
+	}
+	return err
 }
 
 func (s *stage) ReadConfig(ctx context.Context) ([]byte, bool, error) {

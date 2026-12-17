@@ -229,17 +229,15 @@ func TestIndependentStreamsDrainBeforeClose(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	var reached sync.WaitGroup
-	reached.Add(2)
+	reached.Add(4)
 	together := make(chan struct{})
 	go func() { reached.Wait(); close(together) }()
-	err = snap.WalkIndependent(ctx, func(name string, _ int64, r io.Reader) error {
-		if name == "a" || name == "b" {
-			reached.Done()
-			select {
-			case <-together:
-			case <-ctx.Done():
-				return ctx.Err()
-			}
+	err = snap.WalkIndependent(ctx, func(_ string, _ int64, r io.Reader) error {
+		reached.Done()
+		select {
+		case <-together:
+		case <-ctx.Done():
+			return ctx.Err()
 		}
 		_, e := io.Copy(io.Discard, r)
 		return e
