@@ -772,3 +772,40 @@ test("the first outcome expires while a second remains readable", async () => {
   expect(clock.timers.size).toBe(0);
   await expect(api.status(second)).rejects.toMatchObject({ status: 401 });
 });
+
+test("path opt-in binds the original selector and replacement policy", async () => {
+  const { api } = await start();
+  const base = {
+    url,
+    revision,
+    config: setup.config,
+    target_preview: true,
+  } as const;
+  const discovery = await api.validate(base);
+  expect(discovery.allow_custom_targets).toBe(true);
+  expect(discovery.target_id).toBeUndefined();
+  const path = { ...base, target_path: "services/api/internal" };
+  const result = await api.validate(path);
+  expect(result.target_preview?.target.id).toBe(
+    "custom:go:services/api/internal",
+  );
+  expect(result.targets).toEqual(discovery.targets);
+  const config = {
+    source: "explicit",
+    yaml: readFileSync("mock/explicit.yaml", "utf8"),
+  } as const;
+  await expect(api.validate({ ...path, config })).rejects.toMatchObject({
+    code: "AMBIGUOUS_TARGET",
+  });
+  expect(
+    (await api.validate({ ...path, config, target_path: "services/api" }))
+      .target_id,
+  ).toBe("api");
+  await expect(
+    api.launch({
+      ...launch,
+      setup: { ...base, target_id: "custom:go:services/api/internal" },
+    }),
+  ).rejects.toMatchObject({ code: "STALE_SETUP" });
+  await api.launch({ ...launch, setup: path });
+});

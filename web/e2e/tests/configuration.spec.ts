@@ -206,6 +206,7 @@ test("discovery after 422 requires an explicit choice and editing the file resto
   )[7].response;
   const discovery = {
     ...review,
+    allow_custom_targets: false,
     targets: [{ id: "module", language: "go", path: "services/new-module" }],
   };
   const error = { code: "AMBIGUOUS_TARGET" };

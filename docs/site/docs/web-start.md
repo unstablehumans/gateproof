@@ -73,6 +73,12 @@ Validation uses files selected by the active YAML at the inspected SHA.
 If a required path is missing, [correct the selection](./troubleshooting.md#setup)
 and validate again. To assess a different Git ref, inspect that ref first.
 
+For a [shared check](./configuration.md#common), validate without a target first.
+If **Target directory** appears, enter `service2` and validate again.
+Compare the manifest and gate directories under **Effective settings**.
+Choosing a list item clears the path. After editing YAML, validate again
+to refresh permission and reenter the path.
+
 ## 4. Launch and follow progress {#launch}
 
 Save any edits separately. Launch clears the draft even if the server

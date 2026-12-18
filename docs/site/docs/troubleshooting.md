@@ -51,6 +51,11 @@ keep the root manifest and dependencies, then retry.
 revision and validate the chosen YAML again. If the branch advanced and
 you want the earlier revision, enter its full SHA in **Git ref**.
 
+If `--target-path` fails, remove any `--target` flag. Check spelling, case,
+the [active policy](./configuration.md#common) and available shared gates.
+Use a listed ID for ambiguous paths. Rename a declaration that collides
+with a generated ID. In Web, clear the path and validate again after edits.
+
 ## The run stops before injection {#baseline}
 
 If the CLI or Web reports `FAILED` during dependency preparation, check

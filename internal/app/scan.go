@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"path/filepath"
 	"slices"
 	"time"
 
+	"github.com/unstablehumans/gateproof/internal/catalog"
 	"github.com/unstablehumans/gateproof/internal/config"
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/engine"
@@ -29,7 +31,7 @@ func (e *GateError) Unwrap() error { return e.Err }
 // AuthorizeGates resolves all gates in a caller-supplied configuration.
 // Scan uses only the gates bound to the selected target instead.
 func (a *App) AuthorizeGates(cfg *config.Config) ([]native.Command, error) {
-	defs := slices.Clone(cfg.Gates)
+	defs := slices.Concat(cfg.Gates, cfg.TargetGates)
 	for _, target := range cfg.Targets {
 		defs = append(defs, target.Gates...)
 	}
@@ -63,6 +65,16 @@ func authorizeBound(defs []gates.Gate) ([]native.Command, error) {
 	return commands, nil
 }
 
+// ScanPreview contains only relative paths and display fields from bound gates.
+type ScanPreview struct {
+	Locale, ID, Language, Directory, ProjectRoot, Manifest string
+	Gates                                                  []GateDirectory
+}
+
+type GateDirectory struct {
+	Name, Directory string
+}
+
 // ScanOptions carries the caller decisions for one scan. Source is
 // the caller-assembled project selection: the source package's policy is
 // supplied by the trusted caller, and scan's documented selection lives
@@ -76,6 +88,8 @@ type ScanOptions struct {
 	OnLocale            func(string)
 	ConfigFile          string
 	Target              string
+	TargetPath          string
+	Preview             func(ScanPreview) error
 	Locale              string
 	Timeout             time.Duration
 	Parent              string
@@ -93,12 +107,23 @@ func (a *App) Scan(ctx context.Context, opts ScanOptions, progress engine.Publis
 	// A missing tool must not mask configuration or target errors.
 	goPath, toolErr := native.Resolve("go")
 	assessment := engine.Assessment{
-		TargetID: opts.Target,
+		TargetID:   opts.Target,
+		TargetPath: opts.TargetPath,
 		Project: &engine.Project{
 			ConfigFile: opts.ConfigFile, Selection: opts.Selection, Format: opts.Format,
 			Locale: opts.Locale,
 			Limits: config.Limits{Timeout: opts.Timeout},
 		},
+	}
+	if opts.Preview != nil {
+		assessment.OnResolved = func(res engine.Resolution, bound []gates.Gate, cfg *config.Config, _ []catalog.Scenario) error {
+			target := res.Target
+			preview := ScanPreview{Locale: cfg.Locale, ID: target.ID, Language: string(target.Language), Directory: path.Clean(target.Path), ProjectRoot: target.ProjectRoot(), Manifest: res.Manifest}
+			for _, gate := range bound {
+				preview.Gates = append(preview.Gates, GateDirectory{Name: gate.Name, Directory: gate.Scope})
+			}
+			return opts.Preview(preview)
+		}
 	}
 	return a.RunNative(ctx, assessment, opts.Source, NativeOptions{
 		Parent: opts.Parent, StorageLimit: opts.StorageLimit,

@@ -238,6 +238,13 @@ export function createMock(
               ? 409
               : 422,
           result,
+          body.target_path && result === "AMBIGUOUS_TARGET"
+            ? {
+                field: "target_path",
+                reason:
+                  body.config.source === "repository" ? "UNKNOWN" : "FORBIDDEN",
+              }
+            : undefined,
         );
       }
       if (!result.target_id || !result.gate_names.length)
@@ -246,7 +253,9 @@ export function createMock(
         return reject(res, 503, "SERVICE_UNAVAILABLE");
       const assessment_id = uuid();
       const digest = fingerprint({
-        setup: { ...body, target_id: result.target_id },
+        setup: body.target_preview
+          ? body
+          : { ...body, target_id: result.target_id },
         catalog_version: result.catalog_version,
       });
       session.bindings.set(assessment_id, {

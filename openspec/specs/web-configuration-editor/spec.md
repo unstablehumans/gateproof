@@ -64,7 +64,7 @@ cancellation or failed replacement and SHALL NOT execute or interpret YAML.
 
 Only explicit validation SHALL send a draft for review. It SHALL send
 the inspected URL, resolved revision, active configuration and chosen
-target ID if present through the session-bound Web API, omitting the ref
+target ID or path if present through the session-bound Web API, omitting the ref
 and any selection unless explicitly overridden. Validation SHALL accept
 only a current valid response, prevent duplicates and remain separate
 from launch. Validation SHALL NOT create or access a run, start commands
@@ -104,7 +104,7 @@ substitute a different choice or confirm a conflicting result.
 - **AND** empty, duplicate and unsupported candidates have the same explanations and restrictions as in project inspection
 
 #### Scenario: Confirm a selected identity
-- **WHEN** a chosen target is validated
+- **WHEN** a target chosen from the list is validated
 - **THEN** confirmation requires the same resolved ID and one supported matching ID, language and path in the response
 - **AND** a conflicting response clears the incompatible choice with an explanation and allows validation without a target
 
@@ -194,3 +194,26 @@ the scope in both languages and retain all server checks.
 - **WHEN** the user cancels replacement or the target or selection is ineligible
 - **THEN** no automatic substitution occurs
 - **AND** if the example itself is denied, the user can edit it and execution stays unavailable
+
+### Requirement: Enter a directory for one review
+
+The UI SHALL request extended validation, keep the list available and offer a labeled relative path input only with current server permission. List and path choices SHALL replace each other. Manual selection SHALL require explicit server validation. The UI SHALL support keyboard operation, EN/RU guidance and safe correction without losing the document.
+
+#### Scenario: Manual selection
+- **WHEN** validation permits extra paths and a user enters a directory
+- **THEN** the ID choice clears and the next explicit validation submits only the path selector with the pinned setup
+- **AND** choosing a list item clears the manual path
+
+#### Scenario: Permission expires
+- **WHEN** the user edits YAML, replaces the document, changes configuration source or changes revision
+- **THEN** previous permission, manual selection, preview and launch readiness clear immediately and late responses cannot restore them
+- **AND** a restricted response leaves list selection usable
+
+#### Scenario: Resolve a path
+- **WHEN** a response confirms the requested path and supported language with a unique matching eligible target
+- **THEN** that identity is required even if custom selection is enabled
+- **AND** an unlisted resolution is accepted only with permission, matching path and no conflicting listed ID
+
+#### Scenario: Recover
+- **WHEN** validation denies or cannot resolve a path
+- **THEN** the UI explains how to clear the path and revalidate the current document without launch

@@ -170,6 +170,14 @@ main > .container { margin-block: 2.25rem; }
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* Keep YAML booleans legible against either syntax theme. */
+.markdown .language-yaml .token.boolean { color: inherit !important; }
+@media (max-width: 480px) {
+  .docs-doc-id-configuration .markdown :is(th, td) {
+    padding: .35rem;
+    font-size: .9rem;
+  }
+}
 .markdown .theme-code-block button,
 .markdown .theme-code-block:hover button { opacity: 1; }
 

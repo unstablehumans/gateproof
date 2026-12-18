@@ -25,6 +25,7 @@ const worker = { id: "worker", language: "go", path: "cmd/worker" };
 const targets = [api, worker];
 const limits = { timeout_ns: 100, output_bytes: 100, scenario_concurrency: 2 };
 const review = {
+  allow_custom_targets: true,
   targets,
   limits,
   gate_names: [],
@@ -150,6 +151,7 @@ test("a chosen file replaces text only after confirmation and preserves exact by
   expect(calls).toHaveLength(3);
   await run(validate, replies, review);
   expect(await calls[3]?.json()).toEqual({
+    target_preview: true,
     url,
     revision,
     config: { source: "explicit", yaml: raw },
@@ -158,6 +160,7 @@ test("a chosen file replaces text only after confirmation and preserves exact by
   edit(changed);
   await run(validate, replies, review);
   expect(await calls[4]?.json()).toEqual({
+    target_preview: true,
     url,
     revision,
     config: { source: "explicit", yaml: changed },
@@ -238,6 +241,7 @@ test("template loading is explicit, guarded and non-destructive on failure", asy
   edit(`${templateText}limits:\n  timeout: 1h\n`);
   await run(validate, replies, review);
   expect(await calls[6]?.json()).toEqual({
+    target_preview: true,
     url,
     revision,
     config: { source: "explicit", yaml: text().value },
@@ -256,6 +260,7 @@ test("sends a repository reference and explicit choice without bootstrap, duplic
   expect(calls[3]?.method).toBe("POST");
   expect(calls[3]?.url).toMatch(/config\/validate$/);
   expect(await calls[3]?.json()).toEqual({
+    target_preview: true,
     url,
     revision,
     config: { source: "repository" },
@@ -263,7 +268,17 @@ test("sends a repository reference and explicit choice without bootstrap, duplic
   });
   const id = "deca0001-4123-4fdb-8f6e-0123456789ab";
   await act(async () =>
-    held.resolve({ ...review, target_id: "worker", assessment_id: id }),
+    held.resolve({
+      ...review,
+      target_preview: {
+        target: worker,
+        project_root: ".",
+        manifest: "go.mod",
+        gates: [],
+      },
+      target_id: "worker",
+      assessment_id: id,
+    }),
   );
   expect(screen.getByText("Configuration validated.")).toBeTruthy();
   expect(document.body.textContent).not.toContain(id);
@@ -279,7 +294,6 @@ test("fresh discovery narrows or replaces the list without automatic selection, 
   await run(validate, replies, {
     ...review,
     targets: [extra],
-    target_id: "new",
   });
   expect(screen.getAllByRole("radio")).toHaveLength(1);
   expect(radio(/new/).checked).toBe(false);
@@ -314,13 +328,23 @@ test.each([
 ])("rejects a conflicting selected identity %j", async (result) => {
   const { replies } = await open();
   fireEvent.click(radio(/^api/));
-  await run(validate, replies, { ...review, ...result });
+  await run(validate, replies, {
+    ...review,
+    ...result,
+    ...(result.target_id && {
+      target_preview: { target: api, project_root: ".", gates: [] },
+    }),
+  });
   expect(screen.getByText(/Target mismatch/)).toBeTruthy();
   expect(radio(/^api/).checked).toBe(false);
 });
 test("rejects an impossible resolved identity even during discovery", async () => {
   const { replies } = await open();
-  await run(validate, replies, { ...review, target_id: "unknown" });
+  await run(validate, replies, {
+    ...review,
+    target_preview: { target: api, project_root: ".", gates: [] },
+    target_id: "unknown",
+  });
   expect(screen.getByText(/Target mismatch/)).toBeTruthy();
 });
 test("target rejection permits deliberate clearing and rediscovery", async () => {
@@ -331,7 +355,10 @@ test("target rejection permits deliberate clearing and rediscovery", async () =>
   expect(screen.getByText(/Clear the target/)).toBeTruthy();
   click("Clear target");
   expect(text().value).toBe(templateText);
-  await run(validate, replies, { ...review, targets: [api], target_id: "api" });
+  await run(validate, replies, {
+    ...review,
+    targets: [api],
+  });
   expect((await calls[4]?.json())?.target_id).toBeUndefined();
   expect(radio(/^api/).checked).toBe(false);
 });
@@ -466,7 +493,18 @@ for (const action of [template, validate]) {
       await run(
         validate,
         replies,
-        mode === "target" ? { ...review, target_id: "worker" } : review,
+        mode === "target"
+          ? {
+              ...review,
+              target_preview: {
+                target: worker,
+                project_root: ".",
+                manifest: "go.mod",
+                gates: [],
+              },
+              target_id: "worker",
+            }
+          : review,
       );
       await act(async () => held.resolve(error(401, "SESSION_UNAVAILABLE")));
       expect(screen.getByText("Configuration validated.")).toBeTruthy();
@@ -624,7 +662,16 @@ test("immediate reinspection of the same commit drops all editor data without re
   click(explicit);
   edit("version: 1");
   fireEvent.click(radio(/^worker/));
-  await run(validate, replies, { ...review, target_id: "worker" });
+  await run(validate, replies, {
+    ...review,
+    target_preview: {
+      target: worker,
+      project_root: ".",
+      manifest: "go.mod",
+      gates: [],
+    },
+    target_id: "worker",
+  });
   replies.push(
     { setup_expires_at: new Date(Date.now() + 60000).toISOString() },
     { languages: ["future", "go"], adapters: [], limits },
@@ -646,6 +693,7 @@ test("switching to repository validation excludes the held draft from the wire",
   click(repository);
   await run(validate, replies, review);
   expect(await calls[3]?.json()).toEqual({
+    target_preview: true,
     url,
     revision,
     config: { source: "repository" },
@@ -687,6 +735,7 @@ test("a profile override preserves the exact uploaded document and omits the ref
   await run(validate, replies, review);
   expect(calls).toHaveLength(5);
   expect(await calls[4]?.json()).toEqual({
+    target_preview: true,
     url,
     revision,
     config: { source: "explicit", yaml: raw },
@@ -744,4 +793,114 @@ test("policy denial never offers the root go vet example to other targets", asyn
     await run(validate, replies, error(403, "POLICY_DENIED"));
     expect(screen.queryByText(vetExample)).toBeNull();
   }
+});
+
+test("manual paths require fresh permission, replace list choices and reset on YAML replacement", async () => {
+  const { calls, replies } = await open();
+  const field = () =>
+    screen.queryByRole("textbox", { name: "Target directory" });
+  expect(field()).toBeNull();
+  await run(validate, replies, { ...review, allow_custom_targets: true });
+  fireEvent.click(radio(/worker/));
+  set(
+    screen.getByRole("textbox", { name: "Target directory" }),
+    "cmd/worker/pkg",
+  );
+  expect(radio(/worker/).checked).toBe(false);
+  await run(validate, replies, {
+    ...review,
+    allow_custom_targets: true,
+    target_id: "worker",
+    target_preview: {
+      target: worker,
+      project_root: ".",
+      manifest: "go.mod",
+      gates: [],
+    },
+  });
+  expect(await calls.at(-1)?.json()).toMatchObject({
+    target_preview: true,
+    target_path: "cmd/worker/pkg",
+  });
+  expect(await screen.findByText(/Target mismatch/)).toBeTruthy();
+  click(explicit);
+  expect(field()).toBeNull();
+});
+
+test("late path responses cannot restore a previous document or selector", async () => {
+  const { replies } = await open(false);
+  edit(templateText);
+  const path = () =>
+    screen.getByRole<HTMLInputElement>("textbox", { name: "Target directory" });
+  await run(validate, replies, review);
+  set(path(), worker.path);
+  const held = deferred();
+  replies.push(held.promise);
+  click(validate);
+  edit(`${templateText}# new document`);
+  expect(
+    screen.queryByRole("textbox", { name: "Target directory" }),
+  ).toBeNull();
+  await act(async () =>
+    held.resolve({
+      ...review,
+      target_id: worker.id,
+      target_preview: {
+        target: worker,
+        project_root: ".",
+        manifest: "go.mod",
+        gates: [],
+      },
+    }),
+  );
+  expect(
+    screen.queryByRole("textbox", { name: "Target directory" }),
+  ).toBeNull();
+  expect(screen.queryByText("Configuration validated.")).toBeNull();
+  await run(validate, replies, review);
+  expect(path().value).toBe("");
+  set(path(), "missing");
+  await run(validate, replies, error(422, "AMBIGUOUS_TARGET"));
+  expect(screen.getByText(/Check the directory/)).toBeTruthy();
+  fireEvent.click(radio(/worker/));
+  expect(path().value).toBe("");
+  expect(text().value).toBe(`${templateText}# new document`);
+  await run(validate, replies, {
+    ...review,
+    target_id: worker.id,
+    allow_custom_targets: false,
+    target_preview: {
+      target: worker,
+      project_root: ".",
+      manifest: "go.mod",
+      gates: [],
+    },
+  });
+  expect(
+    screen.queryByRole("textbox", { name: "Target directory" }),
+  ).toBeNull();
+});
+
+test("list and preview preserve repeated spaces in technical labels", async () => {
+  const item = { id: "two  words", language: "go", path: "two  dirs" };
+  const { replies } = await open(true, [item]);
+  fireEvent.click(radio(/two/));
+  await run(validate, replies, {
+    ...review,
+    targets: [item],
+    target_id: item.id,
+    gate_names: ["two  checks"],
+    target_preview: {
+      target: item,
+      project_root: item.path,
+      manifest: `${item.path}/go.mod`,
+      gates: [{ name: "two  checks", directory: item.path }],
+    },
+  });
+  const labels = Array.from(document.querySelectorAll("code")).filter((label) =>
+    label.textContent?.includes("two  "),
+  );
+  expect(labels.length).toBeGreaterThanOrEqual(7);
+  for (const label of labels)
+    expect(label.closest(".whitespace-break-spaces")).toBeTruthy();
 });

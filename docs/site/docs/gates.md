@@ -29,6 +29,10 @@ Start with [go vet](#vet) to see a defect caught, then try
    minutes per invocation. Exit `1` is configured to block. Check **Evidence**
    for a match before crediting the gate.
 
+To reuse vet for different services, follow the [common gate example](./configuration.md#common).
+A `scope` of `cmd` under `target_gates` runs in `service1/cmd` for `service1`.
+The same scope under root `gates` runs in `cmd`. Arguments stay unchanged.
+
 ## go vet {#vet}
 
 Use `text` for diagnostics like `file:line:column: message` on standard

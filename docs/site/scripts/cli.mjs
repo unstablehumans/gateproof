@@ -17,7 +17,7 @@ const commands = {
   scan: {
     args: '[source]',
     flags: [
-      '--config', '--target', '--ref', '--trust-remote', '--profile',
+      '--config', '--target', '--target-path', '--ref', '--trust-remote', '--profile',
       '--include-id', '--exclude-id', '--include-category', '--exclude-category',
       '--parallel', '--timeout', '--format', '--min-prevention-rate',
     ],

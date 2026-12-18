@@ -25,6 +25,10 @@ The **baseline** runs your gates on the unchanged code. If one fails,
 the assessment stops with `BASELINE_FAILED`. [Fix the original failure](./troubleshooting.md#baseline)
 before looking for defects.
 
+A [one-run path](./configuration.md#common) such as `service2` can have a
+generated ID like `custom:go:service2`. Repeat it by path. The ID in the
+report does not add a choice to the list.
+
 ## Try one defect at a time {#scenario}
 
 Each [scenario in the catalog](./catalog.md) describes a known defect.

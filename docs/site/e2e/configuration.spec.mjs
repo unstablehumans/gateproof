@@ -3,7 +3,7 @@ import { checkArticle, follow } from './article.mjs';
 
 const homes = { en: '/', ru: '/ru/' };
 const guides = {
-  configuration: ['source', 'targets', 'gates', 'limits', 'validate'],
+  configuration: ['source', 'targets', 'common', 'gates', 'limits', 'validate'],
   gates: ['vet', 'test', 'lint', 'leaks', 'sarif', 'pattern'],
 };
 
@@ -61,6 +61,10 @@ for (const [lang, home] of Object.entries(homes)) {
               heading.scrollIntoView({ block: 'start', behavior: 'instant' }));
             await expect(page.locator('#source')).toBeInViewport();
             await page.screenshot({ path: info.outputPath(`source-${lang}-${theme}-${width}.png`) });
+            const policy = page.locator('article table').filter({ hasText: 'false' });
+            await policy.evaluate(table => table.scrollIntoView({ block: 'center', behavior: 'instant' }));
+            await expect(policy).toBeInViewport();
+            await page.screenshot({ path: info.outputPath(`policy-${lang}-${theme}-${width}.png`) });
           }
 
           const hash = '#' + anchors.at(-1);

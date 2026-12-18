@@ -94,6 +94,10 @@ directory or the HTTPS URL of a public Git repository.
 - `--config FILE` uses one local file instead of `.gateproof.yaml` from
   the root of the captured project. Relative paths start in your
   current directory.
+- `--target-path PATH` chooses a directory relative to the captured root.
+  Use `.` for the root or a path such as `service1/cmd` without a leading
+  `./`. Use only one selector. Before execution, check the target, owner,
+  manifest and gate directories on stderr. JSON stays on stdout.
 - `--target ID` selects one eligible target. A single candidate is
   automatic. If there are several, retry with one of the IDs shown.
 

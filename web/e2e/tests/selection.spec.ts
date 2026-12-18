@@ -100,7 +100,9 @@ test("explicit discovery, confirmed file and command-free template", async ({
   await project.editor.input.setInputFiles("mock/explicit.yaml");
   await expect(page.getByText("Document loaded.")).toBeVisible();
   const discovery = await submit(project);
-  expect(discovery.result.assessment_id).toBeTruthy();
+  expect(discovery.result.assessment_id).toBeUndefined();
+  expect(discovery.result.target_preview).toBeUndefined();
+  expect(discovery.result.allow_custom_targets).toBe(false);
   const summary = project.review;
   await expect(summary).toContainText("Choose a target");
   await expect(project.target(/^api/)).not.toBeChecked();
@@ -227,6 +229,7 @@ test("long catalog data and gate names wrap at 320px and stay literal", async ({
       leaked.push(r.url());
   });
   await project.openSelection();
+  await project.target(/^api/).check();
   await page.route("**/api/v1/scenarios", async (route) => {
     const response = await route.fetch();
     const json = await response.json();
@@ -252,6 +255,7 @@ test("long catalog data and gate names wrap at 320px and stay literal", async ({
         scenario_ids: [id],
         gate_names: [label],
       };
+      json.target_preview.gates = [{ name: label, directory: "." }];
       expect(matches("Review", json)).toBe(true);
       await route.fulfill({ response, json });
     },
@@ -300,3 +304,60 @@ test("contrast guard detects a hidden checkbox focus cue", async ({
   });
   await expect(checkContrast(page)).rejects.toThrow(/focus/);
 });
+
+for (const { width, locale, theme } of displays)
+  test(`directory review ${width} ${locale} ${theme}`, async ({
+    page,
+    project,
+  }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    await project.openEditor();
+    await project.validate.press("Enter");
+    const path = page.getByRole("textbox", {
+      name: /Target directory|Каталог оценки/,
+    });
+    await expect(path).toBeVisible();
+    await path.fill("services/api/internal");
+    await project.validate.press("Enter");
+    await expect(project.review).toContainText(
+      "custom:go:services/api/internal",
+    );
+    await expect(project.review).toContainText("go.mod");
+    await header(page).apply(locale, theme);
+    await path.focus();
+    await expect(path).toHaveCSS("outline-style", "solid");
+    await checkLayout(page);
+    await checkContrast(page);
+    await project.review.screenshot({
+      path: info.outputPath("directories.png"),
+    });
+    await page.screenshot({
+      path: info.outputPath("manual.png"),
+      fullPage: true,
+    });
+    await project.consent.check();
+    await path.fill("services/api");
+    await expect(project.consent).toHaveCount(0);
+    await project.validate.press("Enter");
+    await expect(project.review).toContainText("api · go · services/api");
+    await expect(project.consent).not.toBeChecked();
+  });
+
+for (const path of ["services/api", "services/api/internal"])
+  test(`launch sends the reviewed path ${path}`, async ({ page, project }) => {
+    await project.openEditor();
+    await project.validate.click();
+    await page.getByRole("textbox", { name: "Target directory" }).fill(path);
+    const response = await project.requestReview();
+    const setup = response.request().postDataJSON();
+    expect(setup.target_path).toBe(path);
+    expect(setup.target_id).toBeUndefined();
+    await project.consent.check();
+    const posted = page.waitForRequest(
+      (r) => r.method() === "POST" && r.url().endsWith("/assessments"),
+    );
+    await project.launch.click();
+    const request = await posted;
+    expect(request.postDataJSON().setup).toEqual(setup);
+    expect((await request.response())?.status()).toBe(202);
+  });

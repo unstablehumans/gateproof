@@ -7,9 +7,9 @@ import { checkConfig, checkReferences, readConfigs, validateConfigs } from './co
 
 const vet = readFileSync('examples/quick-vet.yaml.txt', 'utf8');
 
-test('all nine configurations are complete, shared by EN/RU and cover the registered adapters', () => {
+test('all ten configurations are complete, shared by EN/RU and cover the registered adapters', () => {
   const configs = readConfigs();
-  assert.equal(configs.size, 9);
+  assert.equal(configs.size, 10);
   const adapters = [...configs].filter(([name]) => name.startsWith('gate-'))
     .map(([, text]) => parse(text).gates[0].adapter);
   assert.deepEqual(adapters.sort(), ['gitleaks', 'go-test', 'golangci-lint', 'pattern', 'sarif', 'text']);
@@ -17,7 +17,7 @@ test('all nine configurations are complete, shared by EN/RU and cover the regist
 
 test('only a real YAML block in the expected guide counts as a recipe', () => {
   const block = '~~~yaml example=config-module\nversion: 1\n~~~';
-  const scoped = block.replace('config-module', 'config-scoped');
+  const scoped = block.replace('config-module', 'config-scoped') + '\n\n' + block.replace('config-module', 'config-common');
   const path = 'ru/configuration.md';
   checkReferences(path, block + '\n\n' + scoped);
   for (const changed of [
@@ -40,6 +40,7 @@ test('rejects empty, malformed or incomplete examples without printing content',
 
 test('validates the target example separately and detects misplaced or incomplete adapters', () => {
   checkConfig('gate-vet', vet);
+  assert.throws(() => checkConfig('config-common', vet), /config-common/);
   assert.throws(() => checkConfig('config-module', vet), /config-module/);
   assert.throws(() => checkConfig('gate-test', vet), /gate-test/);
   assert.throws(() => checkConfig('gate-pattern', vet.replace('adapter: text', 'adapter: pattern')), /pattern/);

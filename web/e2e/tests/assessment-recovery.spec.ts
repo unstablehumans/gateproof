@@ -171,6 +171,7 @@ test("queue refusal retries the exact reviewed upload and override only on Enter
     setup: {
       url: sample,
       revision: "a1b2c3d4".repeat(5),
+      target_preview: true,
       target_id: "api",
       config: { source: "explicit", yaml },
       selection: { profile: "custom", include: { ids: ["REL-001"] } },

@@ -175,6 +175,7 @@
             "ref",
             "revision",
             "target_id",
+            "target_path",
             "config",
             "selection",
             "gates",
@@ -450,12 +451,42 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["url", "revision", "config"],
+      "not": { "required": ["target_id", "target_path"] },
+      "dependentRequired": { "target_path": ["target_preview"] },
       "properties": {
         "url": { "$ref": "#/$defs/GitURL" },
         "revision": { "$ref": "#/$defs/Revision" },
         "config": { "$ref": "#/$defs/Config" },
+        "target_preview": {
+          "type": "boolean",
+          "const": true,
+          "description": "Request permission and resolved execution directories."
+        },
+        "target_path": { "type": "string", "minLength": 1 },
         "target_id": { "type": "string", "minLength": 1 },
         "selection": { "$ref": "#/$defs/Selection" }
+      }
+    },
+    "TargetPreview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target", "project_root", "gates"],
+      "properties": {
+        "target": { "$ref": "#/$defs/Target" },
+        "project_root": { "type": "string", "minLength": 1 },
+        "manifest": { "type": "string", "minLength": 1 },
+        "gates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "directory"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "directory": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
       }
     },
     "Review": {
@@ -469,7 +500,11 @@
         "limits",
         "catalog_version"
       ],
+      "if": { "required": ["allow_custom_targets", "target_id"] },
+      "then": { "required": ["target_preview"] },
       "properties": {
+        "allow_custom_targets": { "type": "boolean" },
+        "target_preview": { "$ref": "#/$defs/TargetPreview" },
         "targets": { "type": "array", "items": { "$ref": "#/$defs/Target" } },
         "target_id": { "type": "string", "minLength": 1 },
         "selection": { "$ref": "#/$defs/Selection" },
@@ -485,7 +520,10 @@
         "catalog_version": { "type": "string", "minLength": 1 },
         "assessment_id": { "$ref": "#/$defs/Id" }
       },
-      "dependentRequired": { "assessment_id": ["target_id"] }
+      "dependentRequired": {
+        "target_preview": ["allow_custom_targets", "target_id"],
+        "assessment_id": ["target_id"]
+      }
     },
     "Terminal": {
       "type": "string",
@@ -532,16 +570,15 @@
       "properties": {
         "assessment_id": { "$ref": "#/$defs/Id" },
         "setup": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["url", "revision", "config", "target_id"],
-          "properties": {
-            "url": { "$ref": "#/$defs/GitURL" },
-            "revision": { "$ref": "#/$defs/Revision" },
-            "config": { "$ref": "#/$defs/Config" },
-            "target_id": { "type": "string", "minLength": 1 },
-            "selection": { "$ref": "#/$defs/Selection" }
-          }
+          "allOf": [
+            { "$ref": "#/$defs/Setup" },
+            {
+              "anyOf": [
+                { "required": ["target_id"] },
+                { "required": ["target_path"] }
+              ]
+            }
+          ]
         },
         "catalog_version": { "type": "string", "minLength": 1 },
         "native_acknowledged": { "type": "boolean", "const": true }

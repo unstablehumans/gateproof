@@ -67,14 +67,14 @@ export function reviewedSetup(
 ): ReviewedSetup {
   const { assessment_id, ...settings } = response;
   const { catalog_version } = settings;
-  // Discovery can also return an ID. Keep only a complete explicit binding.
+  // Never synthesize a selector from a response.
   const binding =
-    setup.target_id &&
+    (setup.target_id || setup.target_path) &&
     assessment_id &&
     settings.gate_names.length &&
     settings.scenario_ids.length
       ? {
-          setup: { ...setup, target_id: setup.target_id },
+          setup,
           assessment_id,
           catalog_version,
         }
@@ -85,4 +85,76 @@ export function reviewedSetup(
     source: setup.config.source,
     binding,
   };
+}
+
+function relative(path: string) {
+  return (
+    path === "." ||
+    path
+      .split("/")
+      .every(
+        (part) =>
+          part.length > 0 &&
+          !/[. ]$|[\\:<>"|?*]/.test(part) &&
+          !/\p{Cc}/u.test(part),
+      )
+  );
+}
+
+export function previewMatches(
+  request: Wire["Setup"],
+  response: Wire["Review"],
+  languages: string[],
+) {
+  const {
+    target_preview: preview,
+    target_id,
+    targets,
+    allow_custom_targets: allowed,
+    gate_names,
+  } = response;
+  if (allowed === undefined) return false;
+  if (!request.target_path && !request.target_id)
+    return !target_id && !preview && !response.assessment_id;
+  if (
+    !preview ||
+    preview.target.id !== target_id ||
+    !languages.includes(preview.target.language)
+  )
+    return false;
+  const { target, project_root, manifest, gates } = preview;
+  if (
+    (target.language === "go" &&
+      manifest !==
+        (project_root === "." ? "go.mod" : `${project_root}/go.mod`)) ||
+    !relative(target.path) ||
+    !relative(project_root) ||
+    (project_root !== "." &&
+      target.path !== project_root &&
+      !target.path.startsWith(`${project_root}/`)) ||
+    (manifest !== undefined &&
+      (!relative(manifest) ||
+        manifest === "." ||
+        (manifest.split("/").slice(0, -1).join("/") || ".") !==
+          project_root)) ||
+    gates.length !== gate_names.length ||
+    gates.some((g, i) => g.name !== gate_names[i] || !relative(g.directory))
+  )
+    return false;
+  const sameID = targets.filter((t) => t.id === target_id);
+  const exact = targets.filter((t) => t.path === target.path);
+  if (request.target_path) {
+    if (request.target_path !== target.path || exact.length > 1) return false;
+    if (!exact.length)
+      return (
+        allowed &&
+        !sameID.length &&
+        target_id === `custom:${target.language}:${target.path}`
+      );
+  }
+  return (
+    sameID.length === 1 &&
+    sameID[0]?.path === target.path &&
+    sameID[0].language === target.language
+  );
 }

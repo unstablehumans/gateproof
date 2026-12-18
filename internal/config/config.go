@@ -34,12 +34,14 @@ var template string
 func Template() string { return template }
 
 type Config struct {
-	Source         domain.Scope
-	Targets        []Target
-	Gates          []gates.Gate
-	Selection      Selection
-	Limits         Limits
-	Locale, Format string
+	Source             domain.Scope
+	Targets            []Target
+	TargetGates        []gates.Gate
+	AllowCustomTargets *bool
+	Gates              []gates.Gate
+	Selection          Selection
+	Limits             Limits
+	Locale, Format     string
 }
 
 type Limits struct {
@@ -137,7 +139,7 @@ func Read(r io.Reader) (Config, error) {
 	}
 	p := parser{}
 	root := field{doc.Content[0], ""}
-	m := p.mapping(root, "version locale limits report selection gates targets source")
+	m := p.mapping(root, "version locale limits report selection gates targets source target_gates allow_custom_targets")
 	if p.integer(m.get("version"), 0) != 1 {
 		p.fail(m.get("version"), "version")
 	}
@@ -157,7 +159,8 @@ func Read(r io.Reader) (Config, error) {
 			Include: p.filter(sel.get("include")),
 			Exclude: p.filter(sel.get("exclude")),
 		},
-		Gates: p.gates(m.get("gates")),
+		Gates:       p.gates(m.get("gates")),
+		TargetGates: p.gates(m.get("target_gates")),
 	}
 	if c.Limits.OutputBytes <= 0 {
 		p.fail(limits.get("output_bytes"), "value")
@@ -168,6 +171,17 @@ func Read(r io.Reader) (Config, error) {
 	if !slices.Contains([]string{"standard", "extended", "custom"}, c.Selection.Profile) ||
 		c.Selection.Profile == "custom" && c.Selection.Include.empty() {
 		p.fail(sel.get("profile"), "value")
+	}
+	if flag := m.get("allow_custom_targets"); flag.node != nil && p.expect(flag, yaml.ScalarNode, "!!bool") {
+		var allowed bool
+		if flag.node.Decode(&allowed) != nil {
+			p.fail(flag, "value")
+		}
+		c.AllowCustomTargets = &allowed
+	}
+	shared := slices.Concat(c.Gates, c.TargetGates)
+	if gates.Validate(shared) != nil {
+		p.fail(m.get("target_gates"), "duplicate")
 	}
 	ids := map[string]bool{}
 	pairs := map[[2]string]bool{}
@@ -187,7 +201,7 @@ func Read(r io.Reader) (Config, error) {
 			p.fail(f, "duplicate")
 		}
 		ids[target.ID], pairs[pair] = true, true
-		if gates.Validate(slices.Concat(c.Gates, target.Gates)) != nil {
+		if gates.Validate(slices.Concat(shared, target.Gates)) != nil {
 			p.fail(tm.get("gates"), "duplicate")
 		}
 		c.Targets = append(c.Targets, target)
@@ -350,6 +364,9 @@ func (c Config) Validate(reg *language.Registry, cat *catalog.Catalog, adapters 
 	if err := check("", c.Gates); err != nil {
 		return nil, err
 	}
+	if err := check("target_", c.TargetGates); err != nil {
+		return nil, err
+	}
 	for i, t := range c.Targets {
 		if err := check(fmt.Sprintf("targets[%d].", i), t.Gates); err != nil {
 			return nil, err
@@ -360,4 +377,12 @@ func (c Config) Validate(reg *language.Registry, cat *catalog.Catalog, adapters 
 		return nil, &Diagnostic{Field: "selection", Reason: "value"}
 	}
 	return selected, err
+}
+
+// CustomTargetsAllowed evaluates the active document after replacement.
+func (c Config) CustomTargetsAllowed() bool {
+	if c.AllowCustomTargets != nil {
+		return *c.AllowCustomTargets
+	}
+	return len(c.Targets) == 0
 }

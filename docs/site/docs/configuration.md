@@ -121,9 +121,50 @@ absent. For example, including just `go.mod` and `services/api` could hide
 `services/go.mod`. Include `services` instead and exclude unwanted siblings
 individually. If `services/api` has its own manifest, coverage stops there.
 
-GateProof runs the root `gates` first, then the selected target's `gates`.
-Both lists default to empty. An assessment needs at least one gate across
-the two lists. Gate names must be unique in the combined list.
+### Reuse a check across directories {#common}
+
+For two services under a shared root module, save this complete file at
+the root. Each service needs a package under its directory.
+
+```yaml example=config-common
+version: 1
+selection:
+  profile: custom
+  include: {ids: [QLT-001]}
+allow_custom_targets: true
+targets: [{id: api, language: go, path: service1}]
+target_gates:
+  - name: vet
+    executable: go
+    args: [vet, ./...]
+    adapter: text
+    findings: stderr
+    timeout: 5m
+    success: {exit_codes: [0]}
+    blocking: {exit_codes: [1]}
+```
+
+Run `gateproof scan --target api` and `gateproof scan --target-path service2`
+separately. Check that vet runs in `service1` and then in `service2`. Both
+use the same root manifest. In Web, [validate before entering a path](./web-start.md#review).
+
+The table shows when `allow_custom_targets` permits **additional paths**.
+
+| Value | Empty list | With IDs |
+| --- | --- | --- |
+| Unset | Yes | No |
+| `true` | Yes | Yes |
+| `false` | No | No |
+
+An exact listed path always keeps its ID and checks. A new path leaves
+the list unchanged. Replacing YAML replaces the permission too.
+
+For the baseline and each validated scenario, GateProof runs `gates` from
+the repository, then `target_gates` from the selected directory, then
+`targets[].gates` from that directory only for the matching declaration.
+Each list defaults to empty and retains its order. Use unique names within
+the combined set and include at least one check for the chosen directory.
+A child directory gets no extra checks from a named parent.
 
 ## Gate fields {#gates}
 

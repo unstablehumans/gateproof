@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/unstablehumans/gateproof/internal/app"
+	"github.com/unstablehumans/gateproof/internal/i18n"
 	"github.com/unstablehumans/gateproof/internal/report"
 )
 
@@ -403,5 +405,43 @@ func TestScopedScanDiagnostics(t *testing.T) {
 		if exitCodeOf(t, err) != 2 || out.Len() != 0 || !strings.Contains(diagnostic.String(), "source.include[0]") || strings.Contains(diagnostic.String(), "synthetic-private") {
 			t.Fatal(err, out.String(), diagnostic.String())
 		}
+	}
+}
+
+func TestScanPathInvocation(t *testing.T) {
+	requireText(t, runCLI(t, 0, "scan", "--help"), "--target-path", "relative directory")
+	requireText(t, runCLI(t, 0, "scan", "--help", "--locale=ru"), "--target-path", "относительный путь")
+	for _, args := range [][]string{{"--target="}, {"--target-path="}, {"--target", "api", "--target-path", "service1"}} {
+		requireText(t, runCLI(t, 2, append([]string{"scan"}, args...)...), "--target", "--target-path")
+	}
+	requireText(t, runCLI(t, 2, "scan", "--target-path", "api", "https://code.example/project.git"), "--trust-remote")
+	dir := t.TempDir()
+	writeConfig(t, filepath.Join(dir, "go.mod"), "module example.org/project\n\ngo 1.24\n")
+	writeConfig(t, filepath.Join(dir, ".gateproof.yaml"), "version: 1\nallow_custom_targets: false\ntarget_gates: ["+staticGate+"]\n")
+	if err := os.Mkdir(filepath.Join(dir, "api"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	writeConfig(t, filepath.Join(dir, "api", "lib.go"), "package api\n")
+	requireText(t, runCLI(t, 2, "scan", dir, "--target-path", "api"), "--target-path", "--target ID")
+	requireText(t, runCLI(t, 2, "scan", dir, "--target-path", "../PRIVATE", "--locale=ru"), "--target-path", "путь")
+}
+
+func TestScanPreviewEscapesFieldsInOrder(t *testing.T) {
+	tr, err := i18n.NewEmbedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	p := app.ScanPreview{Locale: "en", ID: "api\n", Language: "go", Directory: "api", ProjectRoot: ".", Manifest: "go.mod", Gates: []app.GateDirectory{
+		{Name: "repo", Directory: "."},
+		{Name: "common\x1b", Directory: "api"},
+		{Name: "named", Directory: "api/cmd"},
+	}}
+	if err := printScanPreview(&out, tr, p); err != nil {
+		t.Fatal(err)
+	}
+	const want = "Target api� (go) → api\nProject root .\nManifest go.mod\nGate repo → .\nGate common� → api\nGate named → api/cmd\n"
+	if out.String() != want {
+		t.Fatalf("preview = %q, want %q", out.String(), want)
 	}
 }

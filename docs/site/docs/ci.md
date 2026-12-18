@@ -60,6 +60,10 @@ the gate tools, [choose the target and scenarios](./assessment.md#selection)
 and set a minimum appropriate for that selection. Configure your CI policy
 separately if the job must block a merge.
 
+For the [two-service example](./configuration.md#common), run from the root
+and add `--target-path service2` to the scan step. Use a separate job and
+report path per service. Keep the directory preview in stderr.
+
 ## Check the threshold {#threshold}
 
 `--min-prevention-rate` takes a percentage from `0` to `100` without a

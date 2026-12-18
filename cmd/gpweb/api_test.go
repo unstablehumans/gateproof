@@ -124,7 +124,7 @@ func captureFixture(t *testing.T, run backend.Runner, ttl time.Duration, approve
 		if repo.URL != approved {
 			t.Fatal("unapproved source")
 		}
-		return domain.Prepared{Snapshot: domain.Snapshot{Revision: revision, Files: map[string][]byte{"go.mod": []byte("module example.test/sample\n\ngo 1.24\n"), "sample.go": []byte("package sample\n"), ".gateproof.yaml": []byte(document)}}}, nil
+		return domain.Prepared{Snapshot: domain.Snapshot{Revision: revision, Files: map[string][]byte{"go.mod": []byte("module example.test/sample\n\ngo 1.24\n"), "sample.go": []byte("package sample\n"), "service1/cmd/api.go": []byte("package api\n"), ".gateproof.yaml": []byte(document)}}}, nil
 	}
 	root := t.TempDir()
 	s := backend.New(backend.Options{Origin: origin, Root: root, TTL: ttl, Workers: 1, Pending: 1, ScenarioConcurrency: 4, Repositories: []source.Repository{{URL: approved}}, Commands: []backend.Command{{Program: "go", Path: "/trusted/go", Arguments: []string{"test", "-json", "./..."}}}, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Open: open, Run: run})

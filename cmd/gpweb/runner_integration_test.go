@@ -22,10 +22,12 @@ import (
 
 	"github.com/unstablehumans/gateproof/internal/app"
 	"github.com/unstablehumans/gateproof/internal/backend"
+	"github.com/unstablehumans/gateproof/internal/config"
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/engine"
 	"github.com/unstablehumans/gateproof/internal/execution/lease"
 	"github.com/unstablehumans/gateproof/internal/execution/native"
+	"github.com/unstablehumans/gateproof/internal/language"
 	"github.com/unstablehumans/gateproof/internal/source"
 	disk "github.com/unstablehumans/gateproof/internal/storage"
 )
@@ -36,6 +38,49 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 	os.Exit(m.Run())
+}
+
+// Native-only fixtures bypass HTTP admission. Bind the synthetic checkout
+// using the same resolver and approved commands before handing it to the child.
+func reviewFixture(ctx context.Context, dir string, j *backend.Job) error {
+	a, err := app.New()
+	if err != nil {
+		return err
+	}
+	cfg, err := config.Read(strings.NewReader(j.Explicit))
+	if err != nil {
+		return err
+	}
+	cfg = cfg.Effective(config.Limits{}.RepositoryCeilings(), "")
+	if j.Selection != nil {
+		cfg.Selection = *j.Selection
+	}
+	scenarios, err := cfg.Validate(a.Languages(), a.Catalog(), a.Adapters())
+	if err != nil {
+		return err
+	}
+	ids := make([]string, len(scenarios))
+	for i, sc := range scenarios {
+		ids[i] = sc.ID
+	}
+	w, err := language.OpenWorkspace(dir)
+	if err != nil {
+		return err
+	}
+	detected, err := a.EnginePorts(nil, nil, nil, engine.Publisher{}).Detector.Detect(ctx, w)
+	if err != nil {
+		return err
+	}
+	r, err := engine.ResolveTarget(ctx, w, a.Languages(), &cfg, detected, j.Target, j.TargetPath)
+	if err != nil {
+		return err
+	}
+	defs, err := r.BindGates(&cfg, w, a.Adapters())
+	if err != nil {
+		return err
+	}
+	j.Operation, err = j.ExecutionDigest(r, defs, &cfg, ids, a.Catalog().Version())
+	return err
 }
 
 func nativeFixture(t *testing.T, body string) (backend.Runner, backend.Job, string) {
@@ -97,6 +142,9 @@ func nativeFixture(t *testing.T, body string) (backend.Runner, backend.Job, stri
 		defer func() { _ = job.Snapshot.Close() }()
 		job.Binding, err = source.Binding(ctx, job.Snapshot, job.Scope, job.Explicit)
 		if err != nil {
+			return nil, err
+		}
+		if err := reviewFixture(ctx, checkout, &job); err != nil {
 			return nil, err
 		}
 		lease, err := lease.Own(parent)
@@ -806,4 +854,90 @@ func TestEnvironment(t *testing.T) {
 	}
 	t.Logf("revision=%s state=%v target=%v gates=%v evaluated=%v", commit, r["state"], target, gates, r["metrics"].(object)["evaluated"])
 	b.storageCount(0)
+}
+
+func TestCustomDirectoryLaunch(t *testing.T) {
+	repo := source.Repository{URL: source.FixtureURL}
+	ts, commit := gitWithFiles(t, repo, 0, map[string]string{
+		".gateproof.yaml":     strings.Replace(document, "gates:", "target_gates:", 1),
+		"go.mod":              "module example.test/sample\n\ngo 1.24\n",
+		"service1/cmd/api.go": "package api\n",
+		"service2/broken.go":  "package sibling\nvar _ = missing\n",
+	})
+	goPath, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := app.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	var opens atomic.Int32
+	api := backend.New(backend.Options{
+		Origin: origin, Root: root, TTL: time.Minute, Workers: 1, Pending: 1,
+		Repositories: []source.Repository{repo},
+		Commands:     []backend.Command{{Program: "go", Path: goPath, Arguments: []string{"test", "-json", "./..."}}},
+		Translator:   a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}),
+		Open: func(ctx context.Context, r source.Repository, ref string) (domain.Session, error) {
+			opens.Add(1)
+			if ref != commit {
+				t.Error("wrong revision")
+			}
+			return source.OpenFixture(ctx, ts, r, ref)
+		},
+		Run: func(ctx context.Context, j backend.Job, publish func(backend.Update)) (*backend.Result, error) {
+			if j.TargetPath == "." {
+				// Same resolved target and gates, different selector.
+				j.TargetPath, j.Target = "", "go:."
+				return runner(goPath)(ctx, j, func(u backend.Update) {
+					if u.Warning != "" || u.Gate != nil {
+						t.Error("native work on changed selector")
+					}
+					publish(u)
+				})
+			}
+			return runner(goPath)(ctx, j, publish)
+		},
+	})
+	defer api.Close()
+	b := &browser{t: t, h: api, root: root}
+	b.call("POST", "session", nil, 201)
+	for _, dir := range []string{".", "service1/cmd"} {
+		input := object{"url": repo.URL, "revision": commit, "config": object{"source": "repository"}, "target_preview": true, "target_path": dir}
+		review := b.call("POST", "config/validate", input, 200)
+		req := object{"assessment_id": review["assessment_id"], "catalog_version": review["catalog_version"], "native_acknowledged": true, "setup": input}
+		before := opens.Load()
+		b.call("POST", "assessments", req, 202)
+		b.call("POST", "assessments", req, 200)
+		path := "assessments/" + review["assessment_id"].(string)
+		other := &browser{t: t, h: api}
+		other.call("POST", "session", nil, 201)
+		other.call("GET", path, nil, 404)
+		for deadline := time.Now().Add(2 * time.Minute); ; time.Sleep(20 * time.Millisecond) {
+			status := b.call("GET", path, nil, 200)
+			if status["report"] != "pending" {
+				if dir == "." && status["state"] != "FAILED" {
+					t.Fatal(status)
+				}
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal(status)
+			}
+		}
+		if opens.Load() != before+1 {
+			t.Fatal("unexpected recapture")
+		}
+		b.storageCount(0)
+		if dir == "." {
+			continue
+		}
+		r := b.call("GET", path+"/report", nil, 200)
+		if r["state"] != "COMPLETED" || r["target"].(object)["id"] != "custom:go:"+dir || r["selection"].(object)["gates"].([]any)[0].(object)["scope"] != dir || r["metrics"].(object)["evaluated"] != float64(1) {
+			t.Fatal(r["state"], r["target"], r["metrics"])
+		}
+		t.Logf("revision=%s preview=%v state=%v evaluated=%v", commit, review["target_preview"], r["state"], r["metrics"].(object)["evaluated"])
+		checkCLIScan(t, ts, commit, dir, r)
+	}
 }

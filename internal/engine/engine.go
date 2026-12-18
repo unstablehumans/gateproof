@@ -90,9 +90,10 @@ type Ports struct {
 type Assessment struct {
 	// Project selects YAML preparation. When set, it supplies Gates and Scenarios.
 	Project *Project
-	// TargetID optionally selects the assessed target; empty selects the
-	// only detected target and fails when several are detected.
-	TargetID string
+	// TargetID and TargetPath are mutually exclusive project selectors.
+	TargetID, TargetPath string
+	// OnResolved verifies or displays the bound plan before native preparation.
+	OnResolved func(Resolution, []gates.Gate, *config.Config, []catalog.Scenario) error
 	// Gates are the configured quality gates.
 	Gates []gates.Gate
 	// Scenarios are the selected scenarios, in selection order.

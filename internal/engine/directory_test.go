@@ -149,12 +149,188 @@ func TestServiceGateScopes(t *testing.T) {
 	if _, err := engine.Eligible(t.Context(), w, r, c, nil); err == nil {
 		t.Fatal("missing owner")
 	}
-	targets, err := engine.Eligible(t.Context(), w, r, c, []language.Target{{Language: "go"}})
+	resolved, err := engine.ResolveTarget(t.Context(), w, r, c, []language.Target{{Language: "go"}}, "api", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	bound, err := engine.BindGates(c, targets[0], w, adapters)
+	bound, err := resolved.BindGates(c, w, adapters)
 	if err != nil || len(bound) != 2 || bound[0].Scope != "cmd" || bound[1].Scope != "service1/cmd" || c.Targets[0].Gates[0].Scope != "cmd" {
 		t.Fatal(bound, err)
+	}
+}
+
+func TestPathSelection(t *testing.T) {
+	root := t.TempDir()
+	w, err := language.OpenWorkspace(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{"api/sub/x", "tool/cmd/x", "vendor/x", ".hidden/x", "bad/go.mod/file"} {
+		if err := w.WriteFile(file, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("api", filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
+	reg, err := language.NewRegistry(golang.Module{}, testlang.Module{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	det := []language.Target{{ID: "go:.", Language: "go"}, {ID: "go:tool", Language: "go", Path: "tool"}}
+	g := gates.Gate{Adapter: "text", Scope: ".", Name: "vet"}
+	adapters, err := gates.NewRegistry(textAdapter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &config.Config{Targets: []config.Target{{ID: "api", Language: "go", Path: "api", Gates: []gates.Gate{g}}}}
+	resolve := func(dir string) (engine.Resolution, error) {
+		return engine.ResolveTarget(t.Context(), w, reg, c, det, "", dir)
+	}
+	check := func(dir, id, manifest string) engine.Resolution {
+		t.Helper()
+		r, err := resolve(dir)
+		if err != nil || r.Target.ID != id || r.Manifest != manifest {
+			t.Fatalf("%s: %+v %v", dir, r, err)
+		}
+		return r
+	}
+	reject := func(dirs ...string) {
+		t.Helper()
+		for _, dir := range dirs {
+			if r, err := resolve(dir); err == nil {
+				t.Errorf("%s unexpectedly resolved %+v", dir, r)
+			}
+		}
+	}
+	named := check("api", "api", "go.mod")
+	if !named.Declared {
+		t.Fatal("missing declaration")
+	}
+	reject("api/sub", "tool", ".")
+	c.AllowCustomTargets = new(true)
+	check("api", "api", "go.mod")
+	check("tool", "custom:go:tool", "tool/go.mod")
+	check(".", "custom:go:.", "go.mod")
+	check("tool/cmd", "custom:go:tool/cmd", "tool/go.mod")
+	sub := check("api/sub", "custom:go:api/sub", "go.mod")
+	if sub.Declared || len(sub.Eligible) != 1 {
+		t.Fatal(sub)
+	}
+	if _, err := sub.BindGates(c, w, adapters); err == nil {
+		t.Fatal("inherited named gates")
+	}
+	c.TargetGates = []gates.Gate{{Adapter: "text", Name: "common", Scope: "."}}
+	c.Gates = []gates.Gate{{Adapter: "text", Name: "repo", Scope: "."}}
+	bound, err := named.BindGates(c, w, adapters)
+	if err != nil || len(bound) != 3 || bound[0].Scope != "." || bound[1].Name != "common" || bound[1].Scope != "api" || bound[2].Name != "vet" {
+		t.Fatal(bound, err)
+	}
+	bound, err = sub.BindGates(c, w, adapters)
+	if err != nil || len(bound) != 2 || bound[1].Scope != "api/sub" {
+		t.Fatal(bound, err)
+	}
+	reject("link", "API", "vendor", ".hidden", "bad", "api/sub/x", "missing", "..", "/api", "./api", "api/", "api//sub", "C:/api")
+	c.Targets[0].ID = sub.Target.ID
+	reject("api/sub")
+	c.Targets[0].ID = "api"
+	c.Targets = append(c.Targets, config.Target{Language: "go", ID: "broken", Path: "missing"})
+	reject("api", "api/sub")
+	c.Targets = c.Targets[:1]
+	det = append(det, language.Target{Language: "testlang", ID: "other", Path: "api/sub"})
+	reject("api/sub")
+	c.Source.Exclude = []string{"api/sub/go.mod"}
+	var d *config.Diagnostic
+	if _, err := resolve("api/sub"); !errors.As(err, &d) || d.Field != "source" {
+		t.Fatal(err)
+	}
+	c.Source = domain.Scope{}
+	c.Targets = nil
+	c.AllowCustomTargets = new(false)
+	check(".", "go:.", "go.mod")
+	check("api/sub", "other", "")
+	det = append(det, language.Target{Language: "go", ID: "third", Path: "api/sub"})
+	reject("api/sub")
+}
+
+func TestRootPathIdentity(t *testing.T) {
+	w, err := language.OpenWorkspace(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg, err := language.NewRegistry(golang.Module{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapters, err := gates.NewRegistry(textAdapter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &config.Config{Targets: []config.Target{{ID: "named", Language: "go", Path: ".", Gates: []gates.Gate{{Name: "unit", Adapter: "text", Scope: "."}}}}}
+	det := []language.Target{{ID: "go:.", Language: "go"}}
+	for _, choice := range [][2]string{{"named", ""}, {"", "."}, {"", ""}} {
+		r, err := engine.ResolveTarget(t.Context(), w, reg, c, det, choice[0], choice[1])
+		if err != nil || r.Target.ID != "named" || r.Target.Path != "" || r.Manifest != "go.mod" {
+			t.Errorf("%v: %+v %v", choice, r, err)
+		}
+		bound, err := r.BindGates(c, w, adapters)
+		if err != nil || len(bound) != 1 || bound[0].Name != "unit" || bound[0].Scope != "." {
+			t.Fatal(bound, err)
+		}
+	}
+	_, err = engine.ResolveTarget(t.Context(), w, reg, c, det, "", "unknown")
+	var denied *engine.PathError
+	if !errors.As(err, &denied) || denied.Reason != "FORBIDDEN" {
+		t.Errorf("restricted path probed: %v", err)
+	}
+}
+
+type failingOwner struct {
+	testlang.Module
+	fail func() error
+}
+
+func (m failingOwner) ResolveDirectory(context.Context, *language.Workspace, string, map[string]language.Target, func(string) bool) (string, error) {
+	return "", m.fail()
+}
+
+func TestOwnerErrorsPreventFallback(t *testing.T) {
+	w, err := language.OpenWorkspace(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = w.WriteFile("api/input", nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	det := []language.Target{{Language: "go", ID: "go:."}, {Language: "testlang", ID: "other", Path: "other"}}
+	for _, cause := range []error{os.ErrPermission, context.Canceled, language.ErrNoOwner} {
+		ctx, cancel := context.WithCancel(t.Context())
+		other := failingOwner{fail: func() error {
+			if errors.Is(cause, context.Canceled) {
+				cancel()
+			}
+			return cause
+		}}
+		reg, err := language.NewRegistry(golang.Module{}, other)
+		if err != nil {
+			cancel()
+			t.Fatal(err)
+		}
+		got, err := engine.ResolveTarget(ctx, w, reg, &config.Config{}, det, "", "api")
+		cancel()
+		switch cause {
+		case language.ErrNoOwner:
+			if err != nil || got.Target.Language != "go" {
+				t.Fatal(got, err)
+			}
+		case context.Canceled:
+			if !errors.Is(err, cause) {
+				t.Fatal(err)
+			}
+		default:
+			if err == nil {
+				t.Fatal("ignored I/O failure")
+			}
+		}
 	}
 }
