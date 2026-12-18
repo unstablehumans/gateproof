@@ -131,7 +131,7 @@ Native Go preparation SHALL let the approved go command select its own toolchain
 - **THEN** preparation fails before baseline with an explicit error identifying the involved versions without exposing raw tool output
 
 ### Requirement: Native Go mutation validation
-Go validation SHALL compile the selected module's packages including test sources without running project tests, adding a user gate or changing the gate input. Checks SHALL use contained project inputs, resolve missing dependencies from the pinned public proxy via the caller-resolved host caches, and reject escaping local replacements before execution. Unresolvable dependencies, unclassifiable output and interruptions SHALL fail the check explicitly; benign fetch progress is not a diagnostic.
+Go validation SHALL compile the target subtree including test sources without running project tests, adding a user gate or changing the gate input. Checks SHALL use contained project inputs, resolve missing dependencies from the pinned public proxy via the caller-resolved host caches, and reject escaping local replacements before execution. Unresolvable dependencies, unclassifiable output and interruptions SHALL fail the check explicitly; benign fetch progress is not a diagnostic.
 
 #### Scenario: Successful offline check
 - **WHEN** a valid mutation is compiled with all required dependencies vendored
@@ -159,10 +159,15 @@ Go validation SHALL compile the selected module's packages including test source
 - **WHEN** compilation fails with unclassified output, the diagnostic stream overflows or the command is interrupted
 - **THEN** validation reports the check failure or interruption and the scenario's gates do not run
 
+#### Scenario: Compile one service
+- **WHEN** a selected service imports a shared library and an unrelated sibling package has a compilation error
+- **THEN** validation compiles the service, its test sources and required imports without compiling the unrelated sibling
+- **AND** compiler paths relative to the service resolve from the service directory
+
 ### Requirement: Compile-clean Go scenarios
 
 Go mutation validation SHALL require successful compilation of the selected
-module including added source and test files. A completed check reporting
+target subtree including added source and test files. A completed check reporting
 compiler errors SHALL invalidate the mutation even when all errors are in
 added files. Validation SHALL preserve diagnostic locations and membership,
 run no project tests and supply no gate evidence.
@@ -183,6 +188,10 @@ run no project tests and supply no gate evidence.
 #### Scenario: Interrupted or indeterminate check
 - **WHEN** validation cannot complete because of interruption, unresolved input or unclassifiable output
 - **THEN** the execution failure or interruption remains distinguishable from a completed invalid mutation and contributes no gate evidence
+
+#### Scenario: Owner ignores the injected package
+- **WHEN** the owning manifest ignores the injected package by its module-relative path including the service prefix
+- **THEN** validation returns INVALID without running scenario gates
 
 ### Requirement: Dependency preparation operation
 
@@ -263,3 +272,35 @@ missing dependency.
 #### Scenario: Baseline and scenario gates share one policy
 - **WHEN** the same gate runs on the baseline and on a mutated workspace
 - **THEN** both runs receive the same dependency policy and cache locations
+
+### Requirement: Configured Go directory ownership
+
+For a declared Go directory the Go module SHALL resolve the closest eligible manifest at or above that directory within the captured project, without invoking tools. It SHALL preserve discovery exclusions and use that owner's module identity, version constraints, dependencies, vendor directory and local replacement base. Undeclared discovery SHALL continue to expose only eligible module roots.
+
+#### Scenario: Service with code only in descendants
+- **WHEN** `service1` contains only child packages and the nearest manifest is `go.mod`
+- **THEN** the configured service uses the root module for toolchain, dependencies and applicability without adding service candidates to automatic discovery
+
+#### Scenario: Nested tool overrides the root
+- **WHEN** the root and `tools/tool2` have different modules and either `tools/tool2` or `tools/tool2/cmd` is declared
+- **THEN** both choices use only the nested module's facts and resolve local replacements and vendor mode there
+
+#### Scenario: No eligible owner
+- **WHEN** the path has no ancestor module, traverses a hidden or vendored directory, or a nearer eligible manifest is malformed
+- **THEN** binding fails before native work without falling back to another module
+
+### Requirement: Verifiable Go module boundaries
+
+Binding SHALL require the source selection to cover every possible nearer manifest path between a declared directory and its owner. A gap SHALL cause a selection error before native work without expanding capture, consulting the original tree or following links.
+
+#### Scenario: Direct service inclusion
+- **WHEN** selection includes `go.mod` and the whole `service1` directory without excluding its manifest path and the service has no manifest
+- **THEN** the root module can own the service
+
+#### Scenario: Excluded nested manifest
+- **WHEN** selection excludes `tools/tool2/go.mod` while retaining the root manifest and selected `tools/tool2/cmd`
+- **THEN** the service cannot bind to the root and the error identifies a source selection problem
+
+#### Scenario: Uncovered intermediate directory
+- **WHEN** only `go.mod` and `services/api` are included and the snapshot has no API manifest
+- **THEN** binding fails because the selection could conceal `services/go.mod`

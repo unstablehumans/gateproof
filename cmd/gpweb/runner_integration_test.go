@@ -676,3 +676,134 @@ func TestRestartReclaimsAbandonedBudget(t *testing.T) {
 		t.Fatal("abandoned data survived startup", err)
 	}
 }
+
+func TestConfiguredServiceReviewAndLaunch(t *testing.T) {
+	const service = `version: 1
+targets:
+  - id: api
+    language: go
+    path: service1
+    gates:
+      - name: tests
+        executable: go
+        args: [test, -json, ./...]
+        adapter: go-test
+        findings: stdout
+        timeout: 1m
+        success: {exit_codes: [0]}
+        blocking: {exit_codes: [1]}
+selection: {profile: custom, include: {ids: [CRYPTO-001]}}
+`
+	t.Setenv("SYNTHETIC_MARKER", "synthetic-private")
+	repo := source.Repository{URL: source.FixtureURL}
+	ts, commit := gitWithFiles(t, repo, 0, map[string]string{
+		".gateproof.yaml":     service,
+		"go.mod":              "module example.test/platform\n\ngo 1.24\n",
+		"service1/cmd/api.go": "package api\n",
+		"service1/cmd/api_test.go": `package api
+
+import (
+    "os"
+    "testing"
+)
+
+func TestEnvironment(t *testing.T) {
+    if os.Getenv("SYNTHETIC_MARKER") != "" {
+        t.Fatal("inherited server environment")
+    }
+}
+`,
+		"service2/broken.go":      "package sibling\nvar _ = missing\n",
+		"tools/tool2/go.mod":      "module example.test/tool\n\ngo 1.24\n",
+		"tools/tool2/cmd/main.go": "package main\nfunc main() {}\n",
+	})
+	goPath, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := app.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	var opens atomic.Int32
+	api := backend.New(backend.Options{
+		Origin: origin, Root: root, TTL: time.Minute, Workers: 1, Pending: 1,
+		Repositories: []source.Repository{repo},
+		Commands:     []backend.Command{{Program: "go", Path: goPath, Arguments: []string{"test", "-json", "./..."}}},
+		Translator:   a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}),
+		Open: func(ctx context.Context, r source.Repository, ref string) (domain.Session, error) {
+			if opens.Add(1) > 1 && ref != commit {
+				t.Error("not pinned")
+			}
+			return source.OpenFixture(ctx, ts, r, ref)
+		},
+		Run: runner(goPath),
+	})
+	defer api.Close()
+	b := &browser{t: t, h: api, root: root}
+	b.call("POST", "session", nil, 201)
+	inspection := b.call("POST", "projects/inspect", object{"url": repo.URL, "ref": "refs/heads/main"}, 200)
+	if inspection["revision"] != commit || len(inspection["targets"].([]any)) != 2 {
+		t.Fatal(inspection)
+	}
+	input := object{"url": repo.URL, "revision": commit}
+	repository := object{"source": "repository"}
+	explicit := object{"source": "explicit", "yaml": service + "source: {include: [go.mod, service1]}\n"}
+	for _, cfg := range []object{repository, explicit} {
+		input["config"] = cfg
+		input["target_id"] = "go:."
+		if failure := b.call("POST", "config/validate", input, 422); failure["code"] != "AMBIGUOUS_TARGET" {
+			t.Fatal(failure)
+		}
+		delete(input, "target_id")
+		discovery := b.call("POST", "config/validate", input, 200)
+		if discovery["assessment_id"] != nil || !reflect.DeepEqual(discovery["targets"], []any{object{"id": "api", "language": "go", "path": "service1"}}) {
+			t.Fatal(discovery)
+		}
+		input["target_id"] = "api"
+		review := b.call("POST", "config/validate", input, 200)
+		if review["assessment_id"] == nil || !reflect.DeepEqual(review["gate_names"], []any{"tests"}) {
+			t.Fatal(review)
+		}
+	}
+	input["config"] = repository
+	review := b.call("POST", "config/validate", input, 200)
+	req := object{"assessment_id": review["assessment_id"], "catalog_version": review["catalog_version"], "native_acknowledged": true, "setup": input}
+	input["config"] = object{"source": "explicit", "yaml": strings.Replace(service, "path: service1", "path: tools/tool2/cmd", 1) + "source: {exclude: [tools/tool2/go.mod]}\n"}
+	for _, failure := range []object{b.call("POST", "config/validate", input, 422), b.call("POST", "assessments", req, 422)} {
+		if failure["code"] != "INVALID_CONFIG" || failure["assessment_id"] != nil || strings.Contains(fmt.Sprint(failure), "tools") || strings.Contains(fmt.Sprint(failure), root) {
+			t.Fatal(failure)
+		}
+	}
+	input["config"] = explicit
+	b.call("POST", "assessments", req, 409)
+	b.storageCount(0)
+	input["config"] = repository
+	before := opens.Load()
+	b.call("POST", "assessments", req, 202)
+	path := "assessments/" + review["assessment_id"].(string)
+	for deadline := time.Now().Add(2 * time.Minute); ; time.Sleep(20 * time.Millisecond) {
+		status := b.call("GET", path, nil, 200)
+		if status["report"] == "available" {
+			break
+		}
+		if status["report"] != "pending" || time.Now().After(deadline) {
+			t.Fatal(status)
+		}
+	}
+	r := b.call("GET", path+"/report", nil, 200)
+	target := r["target"].(object)
+	gates := r["selection"].(object)["gates"].([]any)
+	if opens.Load() != before+1 || r["state"] != "COMPLETED" || r["project"].(object)["revision"] != commit || r["metrics"].(object)["evaluated"] != float64(1) {
+		t.Fatal(r["state"], r["project"], r["metrics"], opens.Load())
+	}
+	if target["id"] != "api" || target["path"] != "service1" || target["metadata"].(object)["module"] != "example.test/platform" || strings.Contains(fmt.Sprint(r), "project_root") {
+		t.Fatal(target)
+	}
+	if len(gates) != 1 || gates[0].(object)["scope"] != "service1" || gates[0].(object)["name"] != "tests" {
+		t.Fatal(gates)
+	}
+	t.Logf("revision=%s state=%v target=%v gates=%v evaluated=%v", commit, r["state"], target, gates, r["metrics"].(object)["evaluated"])
+	b.storageCount(0)
+}

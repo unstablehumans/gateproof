@@ -288,7 +288,7 @@ func (s *Server) review(ctx context.Context, input setup, ref string, inspect, r
 	if inspect {
 		return object{"revision": snap.Revision, "targets": targets(detected), "has_repository_config": has}, nil
 	}
-	tt, err := engine.Eligible(cfg.Targets, detected)
+	tt, err := engine.Eligible(capture, w, s.o.Ports.Languages, &cfg, detected)
 	if err != nil {
 		return nil, invalid(err)
 	}

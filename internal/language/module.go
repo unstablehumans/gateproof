@@ -6,7 +6,9 @@ package language
 
 import (
 	"context"
+	"errors"
 	"io/fs"
+	"path"
 
 	"github.com/unstablehumans/gateproof/internal/domain"
 )
@@ -145,4 +147,21 @@ func (r ValidationResult) UnrelatedIssues() []ValidationIssue {
 		}
 	}
 	return unrelated
+}
+
+// DirectoryResolver optionally identifies the discovered project owning a directory.
+// Candidates are indexed by canonical directory for this language only.
+type DirectoryResolver interface {
+	ResolveDirectory(context.Context, *Workspace, string, map[string]Target, func(string) bool) (string, error)
+}
+
+// ErrUncoveredBoundary means selection could conceal a nearer project.
+var ErrUncoveredBoundary = errors.New("language: source scope may hide a project boundary")
+
+// ProjectRoot returns the owning project directory, including "." for the repository root.
+func (t Target) ProjectRoot() string {
+	if owner := t.Metadata["project_root"]; owner != "" {
+		return owner
+	}
+	return path.Clean(t.Path)
 }

@@ -51,7 +51,7 @@ func (n NativeTools) Version(ctx context.Context, w *language.Workspace, target 
 		return "", err
 	}
 	out := n.Executor.Run(ctx, execution.Request{
-		Program: "go", Arguments: VersionArgs(), Scope: targetScope(target),
+		Program: "go", Arguments: VersionArgs(), Scope: target.ProjectRoot(),
 		Workspace: w, Internal: true, Env: n.goEnvironment(),
 	})
 	if out.Err != nil {
@@ -94,7 +94,7 @@ func (n NativeTools) Check(ctx context.Context, w *language.Workspace, target la
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	moduleDir := target.Path
+	moduleDir := target.ProjectRoot()
 	modName := path.Join(moduleDir, "go.mod")
 
 	data, err := w.ReadFile(modName)
@@ -125,7 +125,7 @@ func (n NativeTools) Check(ctx context.Context, w *language.Workspace, target la
 	if out.Err != nil {
 		return nil, fmt.Errorf("golang: mutation check interrupted: %w", out.Err)
 	}
-	issues, parseErr := parseDiagnostics(w, issuedRoot, moduleDir, out.Stdout+"\n"+out.Stderr)
+	issues, parseErr := parseDiagnostics(w, issuedRoot, targetScope(target), out.Stdout+"\n"+out.Stderr)
 	if parseErr != nil {
 		return nil, parseErr
 	}
@@ -174,7 +174,7 @@ func (n NativeTools) Download(ctx context.Context, w *language.Workspace, target
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	moduleDir := target.Path
+	moduleDir := target.ProjectRoot()
 	modName := path.Join(moduleDir, "go.mod")
 	data, err := w.ReadFile(modName)
 	if err != nil {
@@ -197,7 +197,7 @@ func (n NativeTools) Download(ctx context.Context, w *language.Workspace, target
 		return nil
 	}
 	out := n.Executor.Run(ctx, execution.Request{
-		Program: "go", Arguments: DownloadArgs(), Scope: targetScope(target), Workspace: w,
+		Program: "go", Arguments: DownloadArgs(), Scope: moduleDir, Workspace: w,
 		Internal: true, Env: n.goEnvironment(),
 	})
 	if out.Err != nil {
@@ -289,10 +289,7 @@ func HostGoCaches() (modCache, buildCache string, err error) {
 }
 
 func requiredGoVersion(w *language.Workspace, target language.Target) (string, error) {
-	name := path.Join(target.Path, "go.mod")
-	if target.Path == "" {
-		name = "go.mod"
-	}
+	name := path.Join(target.ProjectRoot(), "go.mod")
 	data, err := w.ReadFile(name)
 	if err != nil {
 		return "", err
@@ -332,7 +329,7 @@ func validateReplacements(w *language.Workspace, moduleDir string, f *modfile.Fi
 	return nil
 }
 
-func parseDiagnostics(w *language.Workspace, issuedRoot, moduleDir, output string) ([]language.ValidationIssue, error) {
+func parseDiagnostics(w *language.Workspace, issuedRoot, commandDir, output string) ([]language.ValidationIssue, error) {
 	var issues []language.ValidationIssue
 	buildFailed := false
 	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
@@ -355,7 +352,7 @@ func parseDiagnostics(w *language.Workspace, issuedRoot, moduleDir, output strin
 		if match == nil {
 			return nil, fmt.Errorf("golang: mutation check returned unclassified diagnostics")
 		}
-		full, err := diagnosticPath(issuedRoot, moduleDir, match[1])
+		full, err := diagnosticPath(issuedRoot, commandDir, match[1])
 		if err != nil {
 			return nil, err
 		}
@@ -370,7 +367,7 @@ func parseDiagnostics(w *language.Workspace, issuedRoot, moduleDir, output strin
 	return issues, nil
 }
 
-func diagnosticPath(issuedRoot, moduleDir, name string) (string, error) {
+func diagnosticPath(issuedRoot, commandDir, name string) (string, error) {
 	if filepath.IsAbs(name) || path.IsAbs(name) {
 		prefix := strings.TrimSuffix(issuedRoot, string(filepath.Separator)) + string(filepath.Separator)
 		suffix, ok := strings.CutPrefix(name, prefix)
@@ -382,11 +379,21 @@ func diagnosticPath(issuedRoot, moduleDir, name string) (string, error) {
 		}
 		return full, nil
 	}
+	// Shared imports can be above the service. Only consume leading parent
+	// components while still inside the captured project. Keep the remaining
+	// suffix strict so cleaning never masks embedded traversal.
+	for strings.HasPrefix(name, "../") {
+		if commandDir == "." {
+			return "", language.ErrEscapesWorkspace
+		}
+		commandDir = path.Dir(commandDir)
+		name = strings.TrimPrefix(name, "../")
+	}
 	name = strings.TrimPrefix(name, "./")
 	if !domain.ValidPath(name) || name == "." || filepath.VolumeName(name) != "" {
 		return "", language.ErrEscapesWorkspace
 	}
-	full := path.Join(moduleDir, name)
+	full := path.Join(commandDir, name)
 	if full == ".." || strings.HasPrefix(full, "../") {
 		return "", language.ErrEscapesWorkspace
 	}

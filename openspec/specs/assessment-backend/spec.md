@@ -220,7 +220,7 @@ The admitted job SHALL own the revalidated capture through queueing and supervis
 
 ### Requirement: Scope after inspection
 
-Initial Web inspection SHALL remain configuration-neutral and report provisional targets and default availability. Validation SHALL use the inspected SHA and exactly one document. Explicit YAML SHALL replace the default before acquisition. Repository review SHALL resolve settings before extraction. Only scoped candidates SHALL be eligible for review.
+Initial Web inspection SHALL remain configuration-neutral and report provisional targets and default availability. Validation SHALL use the inspected SHA and exactly one document. Explicit YAML SHALL replace the default before acquisition. Repository review SHALL resolve settings before extraction. Review SHALL offer only targets resolved by the same scoped binding rules as CLI preparation.
 
 #### Scenario: Explicit recovery
 - **WHEN** a repository with invalid YAML is successfully inspected and the user supplies a valid replacement
@@ -233,6 +233,15 @@ Initial Web inspection SHALL remain configuration-neutral and report provisional
 #### Scenario: Required input omitted
 - **WHEN** validation encounters an unmet explicit include or an excluded active default
 - **THEN** it returns INVALID_CONFIG without exposing raw paths or granting launch
+
+#### Scenario: Configured service after inspection
+- **WHEN** inspection lists the root and nested modules and repository or replacement YAML declares only `api` at `service1` under the root module
+- **THEN** validation without a choice returns only `api` at `service1` without launch authorization
+- **AND** selecting that ID validates its effective gates against the pinned revision
+
+#### Scenario: Concealed module
+- **WHEN** a configured service could have a nearer manifest hidden by source selection
+- **THEN** review rejects the configuration without disclosing host paths or permitting launch
 
 ### Requirement: Scoped launch binding
 
@@ -249,6 +258,10 @@ Launch SHALL revalidate the owned setup, pinned SHA, active document, scope and 
 #### Scenario: Reviewed run
 - **WHEN** unchanged scoped input is admitted and the original source becomes unavailable
 - **THEN** the runner uses the accepted files and configuration without reacquisition or expansion of scope
+
+#### Scenario: Revalidate service identity
+- **WHEN** launching a reviewed directory target
+- **THEN** the runner receives the same configured ID, directory, owning module context and effective gates for the bound snapshot or launch fails before execution
 
 ### Requirement: Continuous Web storage ownership
 Inspection and review SHALL each budget and release their temporary capture and discovery trees. Launch SHALL preserve one trusted run budget across revalidation, admission, queue, runner and final disposal. Borrowing the accepted snapshot SHALL neither reset capacity nor duplicate its charge. Job-local caches SHALL count until removed.

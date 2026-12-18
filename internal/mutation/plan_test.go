@@ -12,7 +12,7 @@ import (
 )
 
 func TestFrozenPlan(t *testing.T) {
-	b := mutation.Binding{Capture: mutation.NewCapture(domain.Snapshot{Revision: "rev"}), Target: language.Target{ID: "svc", Path: "nested", Language: "go", Metadata: map[string]string{"module": "original"}}, ScenarioID: "S", Version: "1"}
+	b := mutation.Binding{Capture: mutation.NewCapture(domain.Snapshot{Revision: "rev"}), Target: language.Target{ID: "svc", Path: "nested", Language: "go", Metadata: map[string]string{"module": "original", "project_root": "."}}, ScenarioID: "S", Version: "1"}
 	ops := []mutation.AddFile{{Path: "a", Content: "synthetic-marker"}, {Path: "b", Content: "test"}}
 	calls := 0
 	plan, err := mutation.NewPlan(b, ops, func(_ context.Context, w *language.Workspace, target language.Target, m language.Mutation) (language.ValidationResult, error) {
@@ -51,6 +51,9 @@ func TestFrozenPlan(t *testing.T) {
 		func(x *mutation.Binding) { x.Target.ID = "other" },
 		func(x *mutation.Binding) { x.Target.Language = "other" },
 		func(x *mutation.Binding) { x.Target.Metadata = nil },
+		func(x *mutation.Binding) {
+			x.Target.Metadata = map[string]string{"module": "original", "project_root": "nested"}
+		},
 	} {
 		x := b
 		change(&x)

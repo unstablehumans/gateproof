@@ -221,6 +221,9 @@ provide no race evidence.
 
 ## Project capture
 
+`internal/source/selection` shares component matching between snapshot capture
+and checks for possible project boundaries during target binding.
+
 `internal/source` opens a session over a rooted local directory or a
 pinned Git revision. The session can read the root `.gateproof.yaml`
 before capture. Preparation resolves exactly one document and passes its

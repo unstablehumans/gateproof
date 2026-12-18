@@ -56,27 +56,36 @@ gateproof scan https://code.example/project.git \
 </div>
 </TaskTabs>
 
-## 2. Choose one Go module {#target}
+## 2. Choose one Go target {#target}
 
-Use [`.gateproof.yaml`](./configuration.md) at the project root. Each `go.mod` identifies
-a module. GateProof skips `vendor` and directories whose names start with
-a dot when looking for modules. Declared targets limit the choices and supply their IDs. Otherwise
-the root ID is `go:.` and a nested ID looks like `go:services/api`.
+Use [`.gateproof.yaml`](./configuration.md) at the project root.
+Without declared targets, GateProof offers only modules with a `go.mod`,
+skipping `vendor` and directories starting with a dot. The root ID is
+`go:.` and a nested ID looks like `go:services/api`. With declarations,
+choose from the configured IDs only. Try the
+[service example](./configuration.md#targets) with ID `api`.
 
 <TaskTabs section="target">
 <div data-interface="web">
 
 Web uses the repository file when available. **Use my YAML** sends
-the full replacement to the server on validation. Omit secrets. Select
-a target and choose **Validate configuration**. If the IDs changed,
-choose **Clear target**, validate to refresh the list, select one and
-validate again.
+the full replacement to the server on validation. Omit secrets.
+
+For the service example, choose **Clear target** if inspection selected
+a module. Choose **Validate configuration** without a target to refresh
+the list. Select `api` at `service1`, validate again and check the vet
+gate under **Effective settings**.
 
 </div>
 <div data-interface="cli">
 
-The CLI uses the only eligible target automatically. If several match,
-rerun with `--target` and one of the listed IDs. Use `--config FILE`
+From the repository root run `gateproof scan --target api` for the
+service example. Keep the root as the source so the scan can read
+the parent manifest. Confirm the report lists `api` at `service1`.
+The CLI selects a sole eligible target automatically. If the ID is
+unknown or several targets are available, retry with one listed ID.
+
+Use `--config FILE`
 to replace the root configuration. Validate the same file with
 `gateproof validate --config FILE`.
 

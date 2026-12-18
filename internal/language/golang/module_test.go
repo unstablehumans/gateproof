@@ -278,3 +278,29 @@ func TestGoRejectsIgnoredPackages(t *testing.T) {
 		})
 	}
 }
+
+func TestServicePlacement(t *testing.T) {
+	const file = "tools/cmd/api/probe/x.go"
+	target := language.Target{Path: "tools/cmd/api", Metadata: map[string]string{"project_root": "tools"}}
+	for _, tc := range []struct{ name, extra, pattern, want string }{
+		{"owner ignore", "", "./cmd/api/probe", "tools/go.mod"},
+		{"different package", "", "./probe", ""},
+		{"boundary", "tools/cmd/go.mod", "", "tools/cmd/go.mod"},
+		{"conflict", "tools/cmd/api/probe/existing.go", "", "tools/cmd/api/probe/existing.go"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{"tools/go.mod": manifest, file: "package probe"}
+			if tc.extra != "" {
+				files[tc.extra] = "package probe"
+			}
+			if tc.pattern != "" {
+				files["tools/go.mod"] += "ignore " + tc.pattern + "\n"
+			}
+			m := golang.Module{Tools: tools{}}
+			result, err := m.ValidateMutation(t.Context(), workspace(t, files), target, language.Mutation{Files: []string{file}, DefectCheck: func(fs.FS) error { return nil }})
+			if err != nil || result.Invalid != (tc.want != "") || tc.want != "" && (len(result.Issues) != 1 || result.Issues[0].File != tc.want) {
+				t.Fatalf("placement = %+v, %v", result, err)
+			}
+		})
+	}
+}

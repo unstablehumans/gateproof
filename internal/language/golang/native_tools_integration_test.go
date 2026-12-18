@@ -174,3 +174,27 @@ func TestNativeToolsCompilesEveryPackageTestSource(t *testing.T) {
 		t.Fatalf("nested test diagnostics = %#v", issues)
 	}
 }
+
+func TestServiceCompilation(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "ran")
+	files := map[string]string{
+		"go.mod":              "module example.org/root\ngo 1.24\n",
+		"sibling/bad.go":      "package sibling\nvar _ = missing",
+		"shared/lib.go":       "package shared\nconst X = 1",
+		"api/pkg/use_test.go": "package pkg\nimport (\"testing\"; \"os\"; \"example.org/root/shared\")\nfunc TestUse(t *testing.T){ if shared.X==1 { os.WriteFile(" + strconv.Quote(marker) + ",nil,0600) }}",
+	}
+	target := language.Target{Path: "api", Metadata: map[string]string{"project_root": "."}}
+	w, exec := localGoExecutor(t, t.TempDir(), files)
+	p := offlineTools(t, exec)
+	if issues, err := p.Check(t.Context(), w, target); err != nil || len(issues) != 0 {
+		t.Fatalf("valid service: %v, %v", issues, err)
+	}
+	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("test marker: %v", err)
+	}
+	files["shared/lib.go"] = "package shared\nconst X = missing"
+	w, p.Executor = localGoExecutor(t, t.TempDir(), files)
+	if issues, err := p.Check(t.Context(), w, target); err != nil || len(issues) != 1 || issues[0].File != "shared/lib.go" {
+		t.Fatalf("broken import: %v, %v", issues, err)
+	}
+}
