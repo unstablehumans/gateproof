@@ -1,206 +1,165 @@
 # GateProof
 
-GateProof injects known defects into disposable copies of a Go project
-and checks which of your quality gates detect or block them. It keeps
-the original project unchanged.
+Would your linter or tests catch a defect if someone introduced it today?
+GateProof runs your checks on an unchanged copy of a Go project, then
+injects one known defect at a time into fresh copies. The report shows
+which checks caught each defect, which would block it and which missed it.
+Your original files stay untouched.
 
-**Run only reviewed projects on a trusted host without sensitive access.**
-Commands execute natively with your account's permissions. Internal Go
-operations can fetch dependencies and toolchains. Use Linux or macOS with
-Go 1.26 and the tools named by your gates installed.
+[Try the CLI](#try-the-cli) · [Explore the Web demo](#explore-the-web-demo) ·
+[Assess a Git repository](#trusted-web-assessment) ·
+[English guides](docs/site/docs/index.md) ·
+[Русская документация](docs/site/i18n/ru/docusaurus-plugin-content-docs/current/index.md)
 
-Gates run offline against the caller's Go module and build caches, so
-the first assessment of a project needs network access for dependency
-resolution. A gate that downloads tools during its own run, such as
-`go run pkg@version`, is unsupported; use natively installed tools.
-Gates run with Go workspace mode disabled, so a repository that relies
-on a `go.work` file for its gates (for example a root `go test ./...`
-in a workspace without a root `go.mod`) is not supported yet.
+**Demo report.** The linter detected an ignored error while the tests timed
+out. Both checks missed the unreachable code.
 
-## Build and inspect
+![Demo matrix comparing lint and test results for two injected defects](web/docs/readme-analysis.png)
 
-```sh
-go build -o /tmp/gateproof ./cmd/gateproof
-/tmp/gateproof version
-/tmp/gateproof scenarios list
-/tmp/gateproof scenarios show LEAK-002 --locale en
-/tmp/gateproof init
-```
+> **Run only reviewed projects and commands on a trusted Linux or macOS host.**
+> Gates run directly with your account's permissions, without container
+> isolation. Keep credentials and production systems out of reach.
+> [Review the execution model](docs/site/docs/safety.md) before scanning.
 
-For Russian output, replace `--locale en` with `--locale ru` in the
-`scenarios show` and `report` examples.
+## Try the CLI
 
-`init` prints a YAML template with no commands. Set up a gate in
-`.gateproof.yaml` in the project root. For example, for a single Go module
-you can run `go vet` with this configuration.
-
-```yaml
-version: 1
-gates:
-  - name: vet
-    executable: go
-    args: [vet, ./...]
-    adapter: text
-    findings: stderr
-    timeout: 2m
-    success: {exit_codes: [0]}
-    blocking: {exit_codes: [1]}
-```
-
-For SARIF input, use `adapter: sarif` and select one report via
-`findings: stdout`, `findings: stderr` or `findings: {file: findings.sarif}`.
-For example, the pinned golangci-lint can write a fresh file with
-`run --no-config --output.sarif.path findings.sarif --show-stats=false --output.text.path none`.
-The adapter reads SARIF 2.1.0 runs with a named driver and explicit
-results arrays. Each active failure needs a rule ID, message text and
-one physical location with a direct local URI and positive start line.
-Relative paths start at the gate working directory. Suppressed,
-ambiguous, externally referenced or failed runs raise adapter errors.
-GateProof never fetches referenced files or exports SARIF.
-
-Keep the temporary directory and writable Go caches outside the project.
-The CLI checks their resolved paths before use, including symlinks.
-
-## Run from the project root
+Run GateProof on its own Go code from the repository root. You need Make,
+Go 1.26 or later and `golangci-lint` on your `PATH`. If the linter is
+missing, run `go install tool` to install the version pinned in `go.mod`.
 
 ```sh
-/tmp/gateproof validate
-/tmp/gateproof scan --profile custom --include-id QLT-001
-/tmp/gateproof scan --format json > ../gateproof-report.json
-/tmp/gateproof scan --format html > ../gateproof-report.html
-/tmp/gateproof report ../gateproof-report.json --locale en
+make cli
+./bin/gateproof scan
 ```
 
-`validate` checks configuration without running tools. `scan` defaults
-to the current directory and starts with an unmodified baseline. Use
-`--config FILE` to supply a separate configuration or `--target ID`
-to select a module. Any profile or filter flag replaces the YAML selection.
-The default profile is `standard`. Add `--min-prevention-rate 80` in CI to
-require at least 80% prevention and complete results. `--parallel N`
-bounds how many scenarios execute at once: an integer from 1 through 32,
-defaulting to sequential execution.
+GateProof reads [`.gateproof.yaml`](.gateproof.yaml) automatically. It
+runs `golangci-lint run` and `go vet ./...` on an unchanged copy of the
+Go code first (the **baseline**). If both pass, it repeats the checks for
+each applicable scenario in the standard profile.
 
-For a **trusted** public Git repository, substitute a reviewed HTTPS URL
-and ref in this example. The report records the resolved commit.
+Compare the two columns in **Scenario × Gate**. In this run on GateProof,
+both tools caught unreachable code (`QLT-001`), both missed an unused
+parameter (`QLT-002`) and only the linter caught an empty error handler
+(`QLT-003`).
+
+```text
+ID          golangci-lint  go vet
+QLT-001     BLOCKED        BLOCKED
+QLT-002     MISSED         MISSED
+QLT-003     BLOCKED        MISSED
+```
+
+| Verdict | What happened |
+| --- | --- |
+| `BLOCKED` | The gate reported the injected defect and returned a blocking exit code. |
+| `DETECTED` | The gate reported the defect without a confirmed blocking result. |
+| `MISSED` | The gate completed without reporting the defect. |
+
+Check **Evidence** for the diagnostic behind a verdict. A timeout or an
+unrelated failure earns no credit. If the baseline fails, run the failing
+command directly from the repository root and fix the error before retrying.
+
+## Choose scenarios and gates
+
+To check the configuration, browse the catalog or run only the
+unreachable code scenario, use these commands.
 
 ```sh
-/tmp/gateproof scan https://code.example/project.git --ref main --trust-remote
+./bin/gateproof validate
+./bin/gateproof scenarios list
+./bin/gateproof scenarios show QLT-001
+./bin/gateproof scan --profile custom --include-id QLT-001
 ```
 
-Keep saved reports outside the assessed tree. Progress and the native
-warning go to stderr. JSON uses schema 2 with a 64 MiB limit. The viewer
-also reads schema 1. See [developer notes](docs/developer/architecture.md#scan-command)
-for selection rules, exit codes and report compatibility.
+To assess a sibling project, review its `.gateproof.yaml` and run
+`./bin/gateproof scan ../my-project`. If the project has no configuration,
+`./bin/gateproof init` prints a template. See the [gate recipes](docs/site/docs/gates.md)
+for complete examples.
 
-### Offline HTML report
+Go preparation can fetch dependencies and toolchains. GateProof runs Go
+gates with module downloads and `go.work` disabled. Keep writable Go caches
+and temporary directories outside the project.
 
-Choose one format per scan. Use `--format html` to save the
-[interactive report](web/docs/cli-report.png) as a single file. Open it
-in a modern browser with JavaScript enabled. No network connection or
-server is required.
+### Save and reopen a report
 
-Switch between English and Russian, choose a light or dark theme, and
-filter scenarios. Open the scenario details to review the
-[evidence](web/docs/cli-report-mobile.png) for each gate.
+Choose JSON to reopen the report in GateProof or HTML for a standalone
+browser view. Each `scan` starts a new assessment.
+Keep reports private and outside the project.
 
-**Download JSON** saves the full report even with filters applied.
-Use `gateproof report` on that JSON. Older readers may reject the
-recorded `html` format. YAML v1 still accepts only `terminal` and `json`.
+```sh
+./bin/gateproof scan --format json > ../gateproof-report.json
+./bin/gateproof report ../gateproof-report.json
+```
 
-Open only trusted HTML files. Both formats retain project and finding
-details without expiry. Keep them private. A failed write can leave a
-truncated file. Check the exit code and stderr before sharing it.
+```sh
+./bin/gateproof scan --format html > ../gateproof-report.html
+```
 
-### Open a saved JSON report in Web
+Open the HTML file offline in a browser with JavaScript enabled. In Web,
+choose **Open JSON report** on Home to inspect a saved JSON file locally
+without uploading it. Use `--locale ru` for Russian CLI output.
 
-On Home, choose **Open JSON report** and select or drop one GateProof
-JSON file from the CLI or Web. If you have a standalone HTML report,
-open it and choose **Download JSON** first. You can filter results
-and inspect evidence even after online access expires.
+In CI, `./bin/gateproof scan --min-prevention-rate 80` requires complete results and
+at least 80% prevention. Without a threshold, misses alone do not fail
+the command. See [CI exit codes and examples](docs/site/docs/ci.md).
 
-The browser reads the file locally without uploading it or running
-another assessment. Close the report, leave the page or refresh to
-clear the view. See the [file limits and walkthrough](web/README.md#open-a-saved-json-report).
+## Explore the Web demo
+
+Use the [pinned Node.js and pnpm versions](web/README.md#setup).
+From the GateProof checkout, install the Web dependencies and start the
+mock server. No Go project or Git credentials are needed.
+
+```sh
+(cd web && pnpm install --frozen-lockfile)
+make web-mock
+```
+
+Open [the local demo](http://127.0.0.1:5173/#/assessment/demo). Under
+**Scenario analysis**, open **Details** for `REL-001`. The linter flagged
+`orders/store.go` at line 42 but exited successfully. That explains the
+`DETECTED` verdict. The test timeout leaves coverage incomplete.
+
+![Demo evidence showing the errcheck finding, lint exit code 0 and test timeout](web/docs/readme-evidence.png)
+
+Use synthetic inputs only. Stop the mock server with Ctrl+C.
 
 ## Trusted Web assessment
 
-Use a dedicated macOS or Linux host without sensitive access. Review every
-allowed source, tool and argument. Gates run with the host account's
-permissions. The loopback service trusts the local audience.
+Use a dedicated host and browser profile. Keep the service on loopback.
+Cookies for `127.0.0.1` span ports. With the CLI and Web prerequisites
+above, run these commands from the GateProof checkout. Replace the example
+URL with a reviewed public Go repository.
 
 ```sh
-make web-build
-go build -o ./gpweb ./cmd/gpweb
-./gpweb < /path/to/private-policy.json
+go install tool
+make web REPO=https://github.com/owner/repo.git
 ```
 
-Follow [Web setup](web/README.md#setup) for the pinned Node and pnpm
-versions. Replace the example URL and tool paths with approved values.
-Set `assets` to the absolute path of this checkout's freshly built
-`web/dist`. Keep that directory under trusted control. Omit the field
-and skip `make web-build` for API-only use.
+`make web` builds the CLI, Web app, bilingual help and server. It generates
+`bin/web-policy.json` allowing the specified repository and two commands,
+`go vet ./...` and `golangci-lint run`.
 
-Choose **Help** in the header to open the local English or Russian guides
-at `/docs/` or `/docs/ru/`. Links beside a task open that section in a
-new tab so the current draft stays open. Start with the [browser
-walkthrough](docs/site/docs/web-start.md) to explore the demo before
-running a trusted project.
+1. Open [GateProof](http://127.0.0.1:8800/) and choose **Set up an assessment**
+   → **Set up project**. Enter the same URL and a reviewed Git ref.
+2. Choose **Inspect project** and verify the commit. Review the repository
+   YAML or load the [go vet example](web/live/vet.yaml) under **Use my YAML**
+   for a root module.
+3. Choose **Validate configuration**. Confirm the target, commands and
+   scenarios before launching. Save JSON or HTML before **Available until**.
+   Reports expire after 24 hours by default. A restart can end access earlier.
 
-`make web-build` packages the application and guides together. Running
-`pnpm build` inside `web/` alone replaces that directory with just the SPA.
-If help is missing, rebuild the combined package and restart `gpweb`.
-The [standalone documentation build](docs/site/README.md) still serves
-from the origin root. CLI builds require only Go.
+To build just the app and help under `web/dist`, run `make web-build`.
+For a private repository, use the generated policy as a template outside
+the checkout. Add `user` and `password` to the approved repository entry
+and pass the policy to `bin/gpweb` on stdin. Use a repository-scoped,
+read-only credential and keep it inaccessible to gates. Never put it in
+`REPO`, the generated file or project YAML.
+See [Web service boundaries](docs/developer/architecture.md#web-service)
+and the [Web walkthrough](docs/site/docs/web-start.md).
 
-```json
-{
-  "address": "127.0.0.1:8800",
-  "assets": "/absolute/path/to/gateproof/web/dist",
-  "go": "/usr/local/go/bin/go",
-  "repositories": [{"url": "https://git.example.test/team/sample.git"}],
-  "commands": [{"program":"go","path":"/usr/local/go/bin/go","arguments":["vet","./..."]}],
-  "workers": 1,
-  "pending": 2,
-  "session_seconds": 1800,
-  "report_retention_seconds": 86400
-}
-```
+## Further reading
 
-Open <http://127.0.0.1:8800/> in a dedicated browser profile. Cookies on
-127.0.0.1 span ports. Choose **Set up an assessment** and paste an approved
-HTTPS repository URL. If the policy lists `https://github.com/owner/repo.git`,
-you can also paste `https://github.com/owner/repo` with or without a final
-slash. Both public and private repositories require approval. Leave the ref
-empty to inspect the default branch or supply a branch, tag or commit.
-
-Review the resolved commit, select a Go target and validate the configuration.
-If the server denies the repository configuration for a root Go module,
-keep the default scenario selection and choose **Load go vet example**.
-This loads [an editable example](web/live/vet.yaml) for QLT-001 and QLT-002
-for this run only. If the repository has no configuration, load the same
-file in **Use my YAML**. Validate again and review the commands, selection
-and native execution warning before launching. Reloading the execution URL
-resumes the same job while its browser session is valid.
-
-Rebuild the SPA and server together. Each project inspection renews the
-setup window (`session_seconds`, 30 minutes by default). A launch under
-review, queued or running has its own execution time limit.
-
-The server keeps each result in memory for 24 hours by default
-(`report_retention_seconds`), starting when the assessment ends. Viewing
-the report or starting another assessment does not extend that period.
-Both settings accept 1–86400 seconds. With `make web`, use `SESSION_SECONDS`
-and `REPORT_RETENTION_SECONDS`. At capacity, wait for cleanup or reduce
-retention for future runs.
-
-A server restart, access revocation or loss of the browser cookie can end
-access early. Save the report as JSON or offline HTML before the time
-shown under **Available until**. Keep downloaded files private. They
-contain sensitive project details and never expire.
-
-For a pre-approved private repository supply `user` and `password` in
-its entry using a repository-scoped read-only service credential. Keep
-the policy outside the repository and inaccessible to assessed code.
-Prefer piping it from a separate trusted account. Never put credentials
-in a URL, shell argument or project configuration. See the [API](api/README.md)
-and [process boundaries](docs/developer/architecture.md#web-service).
+- [CLI reference](docs/site/docs/cli.md) and [configuration reference](docs/site/docs/configuration.md)
+- [Scenario catalog](docs/site/docs/catalog.md) and [report interpretation](docs/site/docs/reports.md)
+- [Troubleshooting](docs/site/docs/troubleshooting.md)
+- [Architecture](docs/developer/architecture.md) and [Web API](api/README.md)

@@ -1,5 +1,7 @@
 version: 1
 locale: en
+source:
+  include: [go.mod, go.sum, .golangci.yml, cmd, internal]
 gates:
   - name: golangci-lint
     executable: golangci-lint
