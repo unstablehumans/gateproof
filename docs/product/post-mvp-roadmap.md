@@ -16,6 +16,10 @@ run in parallel with each other and with independent product tracks.
 Track S and covers shared Go modules, common target gates and directory
 selection in CLI and Web.
 
+[Track O — Assessment progress and resource usage](assessment-progress-roadmap.md)
+adds live scenario and gate details to Web, then shows memory and disk
+usage during execution and records observed peaks in reports.
+
 ## Track D — Product Documentation
 
 Help users run an assessment, interpret the evidence and improve their
