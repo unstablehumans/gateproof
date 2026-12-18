@@ -22,8 +22,9 @@ URL without credentials and a branch, tag or full commit SHA.
 
 ## Setup fails or the target is missing {#setup}
 
-**No target or several choices.** Check the project root and each
-configured module path for `go.mod`. In the CLI, pass one eligible ID
+**No target or several choices.** Check each declared directory
+and look for a valid `go.mod` there or in a parent inside the project.
+In the CLI, pass one eligible ID
 with `--target`. In Web, choose **Clear target**, then
 **Validate configuration**. Select a listed target and validate again.
 
@@ -40,6 +41,11 @@ declared module's `go.mod` and the files that give its gate directories
 that layout. Check exact case and remove exclusions that hide needed
 inputs. In the CLI, `validate` can succeed even when a scan exits `2`
 for missing files. In Web, validate the corrected configuration again.
+
+**Source filters could hide a module.** Selecting only `go.mod` and
+`services/api` leaves `services/go.mod` unaccounted for.
+[Include the whole directory](./configuration.md#targets) `services`,
+keep the root manifest and dependencies, then retry.
 
 **Web requests a fresh review.** Reopen the setup, inspect the intended
 revision and validate the chosen YAML again. If the branch advanced and
@@ -59,6 +65,13 @@ its exit code and errors.
 On a [disposable copy](./gates.md#retry), check the reviewed command,
 working directory and output format. Fix the underlying failure or
 adapter settings. Retry and confirm every baseline gate succeeds.
+
+Selecting `service1` still prepares dependencies for its whole module.
+Resolve local `replace` paths from the nearest `go.mod` directory and
+include those dependencies in the snapshot. If a repository gate runs
+`go vet ./...` from the root and fails in `service2`, fix that package.
+For a service-only check, declare the command under the `service1`
+target's `gates`. Confirm the gate list meets your team's requirements.
 
 ## Progress stalls or a gate fails {#execution}
 
@@ -131,7 +144,7 @@ and select a module that meets the requirements.
 
 ## Glossary {#glossary}
 
-- [Target](./assessment.md#target) — the module selected for assessment.
+- [Target](./assessment.md#target) — the directory selected for assessment.
 - [Gate](./gates.md) — a configured command and rules for reading its result.
 - [Baseline](#baseline) — gate runs on the project before any defect is added.
 - [Scenario](./catalog.md) — a known defect with prerequisites and expected evidence.

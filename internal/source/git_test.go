@@ -182,6 +182,11 @@ func gitFixtureContent(t *testing.T, name, content string) (string, string, []by
 func remoteFixture(t *testing.T, name string) (Git, string, *body, *body) {
 	t.Helper()
 	id, tag, data := gitFixture(t, name)
+	return remotePack(t, id, tag, data)
+}
+
+func remotePack(t *testing.T, id, tag string, data []byte) (Git, string, *body, *body) {
+	t.Helper()
 	adv := packet("# service=git-upload-pack\n") + "0000" +
 		packet(id+" HEAD\x00shallow ofs-delta\n") + packet(id+" refs/heads/main\n") + packet(tag+" refs/tags/v1\n") + packet(id+" refs/heads/dup\n") + packet(tag+" refs/tags/dup\n") + "0000"
 	refs := &body{Reader: strings.NewReader(adv)}

@@ -440,13 +440,15 @@ func TestNativeToolsUsesVendorTree(t *testing.T) {
 	root := t.TempDir()
 	w, nativeExec := localGoExecutor(t, root, map[string]string{
 		"go.mod":                            "module example.org/vendorfixture\n\ngo 1.24\n\nrequire example.org/local v1.0.0\n",
-		"lib.go":                            "package fixture\nimport \"example.org/local\"\nvar _ = local.Value\n",
+		"api/lib.go":                        "package fixture\nimport \"example.org/local\"\nvar _ = local.Value\n",
 		"vendor/modules.txt":                "# example.org/local v1.0.0\n## explicit; go 1.24\nexample.org/local\n",
 		"vendor/example.org/local/local.go": "package local\nfunc Value() int { return 1 }\n",
 	})
 	p := golang.NativeTools{Executor: nativeExec, Proxy: "off"}
-	if issues, err := p.Check(t.Context(), w, language.Target{}); err != nil || len(issues) != 0 {
-		t.Fatalf("vendored Check() = %#v, %v", issues, err)
+	for _, target := range []language.Target{{}, {Path: "api", Metadata: map[string]string{"project_root": "."}}} {
+		if issues, err := p.Check(t.Context(), w, target); err != nil || len(issues) != 0 {
+			t.Fatalf("vendored Check(%q) = %#v, %v", target.Path, issues, err)
+		}
 	}
 }
 
@@ -541,6 +543,7 @@ func TestNativeToolsDiagnosticsMapToWorkspaceAndMutation(t *testing.T) {
 		{name: "issued absolute root", addedName: "{issued}/" + added, existingName: "{issued}/" + existing},
 		{name: "foreign generation", addedName: "{restored}/" + added, rejected: true},
 		{name: "lookalike prefix", addedName: "{issued}-sibling/" + added, rejected: true},
+		{name: "above workspace", addedName: "../../../" + added, rejected: true},
 		{name: "relative traversal", addedName: "injected/../injected/added.go", rejected: true},
 		{name: "parent traversal", addedName: "{issued}/" + moduleDir + "/injected/../injected/added.go", rejected: true},
 		{name: "dot component", addedName: "{issued}/./" + added, rejected: true},
@@ -623,5 +626,60 @@ func TestNativeToolsRejectsUnclassifiedAndIncompleteDiagnostics(t *testing.T) {
 				t.Fatalf("error leaked raw tool output: %v", err)
 			}
 		})
+	}
+}
+
+func TestServiceNativeScopes(t *testing.T) {
+	target := language.Target{Path: "tools/cmd", Metadata: map[string]string{"project_root": "tools"}}
+	const mod = "module example.org/tool\ngo 1.24\n"
+	files := map[string]string{
+		"go.mod":            "module example.org/root\ngo 1.99\n",
+		"tools/go.mod":      mod + "replace example.org/shared => ../shared\n",
+		"shared/go.mod":     "module example.org/shared\n",
+		"tools/cmd/test.go": "package cmd",
+	}
+	var calls []string
+	p := golang.NativeTools{Executor: executorFunc(func(_ context.Context, req execution.Request) execution.Outcome {
+		calls = append(calls, req.Scope+" "+strings.Join(req.Arguments, " "))
+		return execution.Outcome{Stdout: "go version go1.24.0 linux/amd64"}
+	})}
+	w := workspace(t, files)
+	if _, err := p.Version(t.Context(), w, target); err != nil {
+		t.Error(err)
+	}
+	if err := p.Download(t.Context(), w, target); err != nil {
+		t.Error(err)
+	}
+	if !slices.Equal(calls, []string{"tools version", "tools mod download"}) {
+		t.Errorf("calls = %v", calls)
+	}
+
+	files["tools/vendor/modules.txt"] = ""
+	w = workspace(t, files)
+	calls = nil
+	if err := p.Download(t.Context(), w, target); err != nil || len(calls) != 0 {
+		t.Fatalf("vendored download = %v, %v", err, calls)
+	}
+	p.Executor = executorFunc(func(_ context.Context, req execution.Request) execution.Outcome {
+		if req.Scope != "tools/cmd" || !slices.Equal(req.Arguments, golang.CheckArgs(true)) {
+			t.Fatalf("unexpected check: %+v", req)
+		}
+		return execution.Outcome{ExitCode: 1, Stderr: "./test.go:1:1: bad\n" + filepath.Join(w.Root(), "tools/cmd/test.go") + ":1:1: bad"}
+	})
+	if issues, err := p.Check(t.Context(), w, target); err != nil || len(issues) != 2 || issues[0].File != "tools/cmd/test.go" || issues[1].File != issues[0].File {
+		t.Fatalf("issues = %v, %v", issues, err)
+	}
+
+	files["tools/go.mod"] = mod + "replace example.org/shared => ../../shared\n"
+	w = workspace(t, files)
+	p.Executor = executorFunc(func(context.Context, execution.Request) execution.Outcome {
+		t.Fatal("executed with escaping replacement")
+		return execution.Outcome{}
+	})
+	if err := p.Download(t.Context(), w, target); !errors.Is(err, language.ErrEscapesWorkspace) {
+		t.Error(err)
+	}
+	if _, err := p.Check(t.Context(), w, target); !errors.Is(err, language.ErrEscapesWorkspace) {
+		t.Error(err)
 	}
 }

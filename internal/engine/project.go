@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"path"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/gates"
 	"github.com/unstablehumans/gateproof/internal/language"
+	selector "github.com/unstablehumans/gateproof/internal/source/selection"
 )
 
 // Project requests shared, configuration-driven preparation. ConfigFile
@@ -127,32 +129,109 @@ func (a *Assessment) capture(ctx context.Context, p Ports, started time.Time) (d
 }
 
 // Eligible matches detected targets to the configured identities without running tools.
-func Eligible(declared []config.Target, detected []language.Target) ([]language.Target, error) {
-	if len(declared) == 0 {
+func Eligible(ctx context.Context, w *language.Workspace, registry *language.Registry, c *config.Config, detected []language.Target) ([]language.Target, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if len(c.Targets) == 0 {
 		return detected, nil
 	}
-	type key struct {
-		lang domain.LanguageID
-		dir  string
-	}
-	candidates := map[key]language.Target{}
+	candidates := make(map[domain.LanguageID]map[string]language.Target)
 	for _, t := range detected {
-		k := key{t.Language, path.Clean(t.Path)}
-		if _, ok := candidates[k]; ok {
+		if candidates[t.Language] == nil {
+			candidates[t.Language] = make(map[string]language.Target)
+		}
+		dir := path.Clean(t.Path)
+		if _, ok := candidates[t.Language][dir]; ok {
 			return nil, errors.New("engine: ambiguous detected target path")
 		}
-		candidates[k] = t
+		candidates[t.Language][dir] = t
 	}
-	result := make([]language.Target, 0, len(declared))
-	for i, d := range declared {
-		t, ok := candidates[key{d.Language, d.Path}]
-		if !ok {
-			return nil, &config.Diagnostic{Field: fmt.Sprintf("targets[%d]", i), Reason: "value"}
+	dirs := make(directoryIndex)
+	covers := selector.CoversFile(c.Source)
+	result := make([]language.Target, 0, len(c.Targets))
+	for i, d := range c.Targets {
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
+		invalid := &config.Diagnostic{Field: fmt.Sprintf("targets[%d]", i), Reason: "value"}
+		if !dirs.contains(ctx, w, d.Path) {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, invalid
+		}
+		projects := candidates[d.Language]
+		t, exact := projects[d.Path]
+		if !exact {
+			module, err := registry.Get(d.Language)
+			if err != nil {
+				return nil, invalid
+			}
+			resolver, ok := module.(language.DirectoryResolver)
+			if !ok {
+				return nil, invalid
+			}
+			owner, err := resolver.ResolveDirectory(ctx, w, d.Path, projects, covers)
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if errors.Is(err, language.ErrUncoveredBoundary) {
+				return nil, &config.Diagnostic{Field: "source", Reason: "value"}
+			}
+			t, ok = projects[owner]
+			if err != nil || !ok || !domain.ValidPath(owner) || (owner != "." && !strings.HasPrefix(d.Path, owner+"/")) {
+				return nil, invalid
+			}
+		}
+		facts := make(map[string]string, len(t.Metadata)+1)
+		maps.Copy(facts, t.Metadata)
+		if !exact {
+			facts["project_root"] = path.Clean(t.Path)
+			t.Path = d.Path
+		}
+		t.Metadata = facts
 		t.ID = d.ID
 		result = append(result, t)
 	}
 	return result, nil
+}
+
+// Match snapshot spelling even on case-insensitive filesystems. Read each
+// requested parent once across declarations and never descend through links.
+type directoryIndex map[string]map[string]bool
+
+func (dirs directoryIndex) contains(ctx context.Context, w *language.Workspace, dir string) bool {
+	if !domain.ValidPath(dir) {
+		return false
+	}
+	if dir == "." {
+		return true
+	}
+	parent := "."
+	for part := range strings.SplitSeq(dir, "/") {
+		if ctx.Err() != nil {
+			return false
+		}
+		if dirs[parent] == nil {
+			entries, err := fs.ReadDir(w.FS(), parent)
+			if err != nil {
+				return false
+			}
+			children := make(map[string]bool)
+			for _, entry := range entries {
+				if entry.IsDir() {
+					children[entry.Name()] = true
+				}
+			}
+			dirs[parent] = children
+		}
+		if !dirs[parent][part] {
+			return false
+		}
+		parent = path.Join(parent, part)
+	}
+	return true
 }
 
 // Verify every component so a scope cannot follow a link to a sibling
@@ -217,7 +296,7 @@ func (a *Assessment) prepare(ctx context.Context, p Ports, w *language.Workspace
 	if c == nil {
 		return selectTarget(a.TargetID, detected)
 	}
-	candidates, err := Eligible(c.Targets, detected)
+	candidates, err := Eligible(ctx, w, p.Languages, c, detected)
 	if err != nil {
 		return language.Target{}, err
 	}

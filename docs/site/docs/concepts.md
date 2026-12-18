@@ -13,8 +13,13 @@ determine what happens to a build.
 ## Start from a known state {#baseline}
 
 An **assessment** tests the quality gates you configure, such as a linter
-or a test command. Select one **target**, a Go module in your project.
+or a test command. Select one **target**, a Go module or a directory inside it.
 GateProof works on temporary copies and leaves the original untouched.
+
+For example, two services can share the same root `go.mod`. When you
+[select `service1` by ID](./configuration.md#targets), GateProof adds files
+under `service1` and uses the root module for dependencies. A separate
+`tools/tool2/go.mod` governs `tools/tool2/cmd`. The nearest module wins.
 
 The **baseline** runs your gates on the unchanged code. If one fails,
 the assessment stops with `BASELINE_FAILED`. [Fix the original failure](./troubleshooting.md#baseline)

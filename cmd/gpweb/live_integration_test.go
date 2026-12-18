@@ -27,6 +27,11 @@ func privateGit(t *testing.T, repo source.Repository) (*httptest.Server, string)
 
 func privateGitWithPayload(t *testing.T, repo source.Repository, size int64) (*httptest.Server, string) {
 	t.Helper()
+	return gitWithFiles(t, repo, size, map[string]string{"go.mod": "module example.test/private\n\ngo 1.24\n", "sample.go": "package sample\n"})
+}
+
+func gitWithFiles(t *testing.T, repo source.Repository, size int64, files map[string]string) (*httptest.Server, string) {
+	t.Helper()
 	dir := t.TempDir()
 	git := func(cmd *exec.Cmd) *exec.Cmd {
 		cmd.Dir = dir
@@ -41,7 +46,10 @@ func privateGitWithPayload(t *testing.T, repo source.Repository, size int64) (*h
 		return strings.TrimSpace(string(data))
 	}
 	run(exec.CommandContext(t.Context(), "git", "init", "--template=", "--initial-branch=main"))
-	for name, data := range map[string]string{"go.mod": "module example.test/private\n\ngo 1.24\n", "sample.go": "package sample\n"} {
+	for name, data := range files {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0700); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
 			t.Fatal(err)
 		}

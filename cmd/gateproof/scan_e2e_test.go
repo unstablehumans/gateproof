@@ -621,3 +621,64 @@ func assertUnsafeStorage(t *testing.T, path string) {
 		t.Fatalf("unsafe storage: exit %d, stat %v, stderr %q", code, statErr, diag.String())
 	}
 }
+
+func TestServiceReportRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	const doc = `version: 1
+selection: {profile: custom, include: {ids: [QLT-001]}}
+targets:
+  - id: api
+    language: go
+    path: service1
+    gates:
+      - {name: vet, executable: go, args: [vet, ./...], adapter: text, timeout: 1m, findings: stderr, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}
+  - id: cli
+    language: go
+    path: tools/tool2/cmd
+    gates:
+      - {name: vet, executable: go, args: [vet, ./...], adapter: text, timeout: 1m, findings: stderr, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}
+`
+	files := map[string]string{".gateproof.yaml": doc, "go.mod": "module example.org/platform\n\ngo 1.24\n", "service1/api.go": "package api\n", "service2/broken.go": "package broken\nvar _ = missing\n", "tools/tool2/go.mod": "module example.org/tool\n\ngo 1.24\n", "tools/tool2/cmd/lib.go": "package cmd\n"}
+	for name, body := range files {
+		file := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct{ id, dir, owner string }{{"api", "service1", "platform"}, {"cli", "tools/tool2/cmd", "tool"}} {
+		var stdout, stderr strings.Builder
+		err := executeScan(t, t.Context(), &stdout, &stderr, "scan", "--format", "json", "--target", tc.id, dir)
+		if exitCodeOf(t, err) != 0 || strings.Contains(stdout.String(), "project_root") {
+			t.Fatal(err, stderr.String())
+		}
+		file := filepath.Join(t.TempDir(), "saved.json")
+		if err := os.WriteFile(file, []byte(stdout.String()), 0600); err != nil {
+			t.Fatal(err)
+		}
+		saved, err := report.ReadFile(file)
+		if err != nil || saved.Target.Path != tc.dir || saved.Target.ID != tc.id || saved.Target.Metadata["module"] != "example.org/"+tc.owner || len(saved.Scenarios) != 1 || saved.Scenarios[0].Verdict != evaluator.VerdictBlocked {
+			t.Fatal(err, saved.Target, saved.Scenarios)
+		}
+	}
+	count := 0
+	if err := filepath.WalkDir(dir, func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		count++
+		rel, err := filepath.Rel(dir, name)
+		if err != nil {
+			return err
+		}
+		b, err := fs.ReadFile(os.DirFS(dir), filepath.ToSlash(rel))
+		if string(b) != files[filepath.ToSlash(rel)] {
+			t.Error(rel)
+		}
+		return err
+	}); err != nil || count != len(files) {
+		t.Fatal(err, count)
+	}
+}

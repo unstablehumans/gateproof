@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/unstablehumans/gateproof/internal/domain"
+	selector "github.com/unstablehumans/gateproof/internal/source/selection"
 )
 
 func TestScopedLocal(t *testing.T) {
@@ -182,6 +183,23 @@ func TestScopedFailuresReleaseBothProviders(t *testing.T) {
 			if entries, err := os.ReadDir(parent); err != nil || len(entries) != 0 {
 				t.Fatal(entries, err)
 			}
+		}
+	}
+}
+
+func TestFileCoverage(t *testing.T) {
+	for _, tc := range []struct {
+		scope domain.Scope
+		want  bool
+	}{
+		{domain.Scope{}, true},
+		{domain.Scope{Include: []string{"go.mod", "services"}}, true},
+		{domain.Scope{Include: []string{"go.mod", "services/api"}}, false},
+		{domain.Scope{Exclude: []string{"services/go.mod"}}, false},
+		{domain.Scope{Exclude: []string{"services"}}, false},
+	} {
+		if selector.CoversFile(tc.scope)("services/go.mod") != tc.want {
+			t.Error(tc.scope)
 		}
 	}
 }

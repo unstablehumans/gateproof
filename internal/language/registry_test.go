@@ -8,6 +8,7 @@ import (
 
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/language"
+	"github.com/unstablehumans/gateproof/internal/language/testlang"
 )
 
 // fakeModule is a minimal language.Module fake keyed by its identifier.
@@ -152,5 +153,19 @@ func TestRegistryRejectsAgnosticIdentifier(t *testing.T) {
 	_, err := language.NewRegistry(newFakeModule("agnostic"))
 	if err == nil {
 		t.Fatal("NewRegistry with reserved agnostic identifier succeeded, want error")
+	}
+}
+
+func TestOptionalDirectoryResolver(t *testing.T) {
+	r, err := language.NewRegistry(testlang.Module{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := r.Get("testlang")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m.(language.DirectoryResolver); ok {
+		t.Fatal("unexpected directory support")
 	}
 }

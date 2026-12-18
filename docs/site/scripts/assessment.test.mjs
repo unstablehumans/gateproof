@@ -65,3 +65,13 @@ for (const [lang, labels] of Object.entries(locales)) {
     includesAll(stop, ['Ctrl+C', '130', 'CANCELLED', 'COMPLETED', ...labels.recovery]);
   });
 }
+
+for (const [lang, labels] of Object.entries(locales)) {
+  test(`${lang}: select the configured service from either interface`, () => {
+    const { target } = guide(labels.path);
+    includesAll(target, ['./configuration.md#targets', 'go:.', 'go:services/api']);
+    const [web, cli] = target.split('data-interface="cli"');
+    includesAll(web, ['api', 'service1', ...labels.target]);
+    includesAll(cli, ['--target api', 'service1']);
+  });
+}

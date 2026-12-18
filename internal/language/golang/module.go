@@ -195,7 +195,8 @@ func contained(w *language.Workspace, name string) error {
 // packageConflict detects packages skipped by ./... or mixed with existing Go
 // sources. Reject these before a compiler can report ambiguous setup errors.
 func packageConflict(w *language.Workspace, target language.Target, added []string) (*language.ValidationIssue, error) {
-	root := targetScope(target)
+	root := target.ProjectRoot()
+	scope := targetScope(target)
 	manifest := path.Join(root, "go.mod")
 	data, err := w.ReadFile(manifest)
 	if err != nil {
@@ -207,6 +208,9 @@ func packageConflict(w *language.Workspace, target language.Target, added []stri
 	}
 	seen := map[string]bool{}
 	for _, name := range added {
+		if scope != "." && !strings.HasPrefix(name, scope+"/") {
+			return nil, language.ErrEscapesWorkspace
+		}
 		dir := path.Dir(name)
 		if path.Ext(name) != ".go" || seen[dir] {
 			continue

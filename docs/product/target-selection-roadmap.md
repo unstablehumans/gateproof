@@ -23,7 +23,7 @@ and tasks in a planning PR. Wait for approval and merge before starting a
 separate implementation PR. Sync specs, archive the change and update this
 checklist in that implementation PR.
 
-- [ ] T01. `support-go-subdirectory-targets` — allow a configured Go target
+- [x] T01. `support-go-subdirectory-targets` — allow a configured Go target
   to share an ancestor module. Deliver the original issue's named service
   and nested tool cases through the existing CLI and Web flows.
 - [ ] T02. `support-ad-hoc-assessment-targets` — after the T01 implementation

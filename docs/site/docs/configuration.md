@@ -104,9 +104,22 @@ To restrict the list, supply these three fields for each target.
 
 - `id` — Unique name. Use `--target hello` to select the example in the CLI.
 - `language` — Currently `go`.
-- `path` — Module directory relative to the repository root. Use `.` for
-  the root or a path such as `services/api`. Each language and path pair
-  must be unique and match a detected module.
+- `path` — Existing directory relative to the repository root (`.`).
+  Each language and path pair must be unique. Check all declarations,
+  including those you plan to skip. Avoid links, hidden directories and
+  `vendor`.
+
+For a service with code in `service1/cmd/main.go` and a root `go.mod`,
+change `id: hello` to `id: api` and `path: .` to `path: service1` in the
+first example. Keep the file at the repository root. Selecting `api` runs
+`go vet ./...` from `service1`. The report shows `service1` and the
+module declared in the root manifest.
+
+If you filter the source, include `go.mod`, all of `service1` and its
+dependencies. Keep every possible nearer manifest in scope, even when
+absent. For example, including just `go.mod` and `services/api` could hide
+`services/go.mod`. Include `services` instead and exclude unwanted siblings
+individually. If `services/api` has its own manifest, coverage stops there.
 
 GateProof runs the root `gates` first, then the selected target's `gates`.
 Both lists default to empty. An assessment needs at least one gate across
@@ -133,7 +146,7 @@ complete examples by tool.
   matching the injected defect.
 
 Optional `scope` sets the working directory. It defaults to `.` relative
-to the repository for a root gate or the module for a target gate. Use
+to the repository for a root gate or the selected directory for a target gate. Use
 forward slashes for paths. Avoid absolute paths, links and `..`.
 
 For `adapter: pattern` only, provide `pattern`, a Go regular expression
