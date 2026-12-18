@@ -59,10 +59,10 @@ gateproof scan https://code.example/project.git \
 ## 2. Choose one Go target {#target}
 
 Use [`.gateproof.yaml`](./configuration.md) at the project root.
-Without declared targets, GateProof offers only modules with a `go.mod`,
+Without declarations the list contains modules with a `go.mod`,
 skipping `vendor` and directories starting with a dot. The root ID is
 `go:.` and a nested ID looks like `go:services/api`. With declarations,
-choose from the configured IDs only. Try the
+the list contains only the configured IDs. Try the
 [service example](./configuration.md#targets) with ID `api`.
 
 <TaskTabs section="target">
@@ -76,6 +76,9 @@ a module. Choose **Validate configuration** without a target to refresh
 the list. Select `api` at `service1`, validate again and check the vet
 gate under **Effective settings**.
 
+When validation allows extra paths, enter `service1/cmd` in **Target directory**
+and validate again. Check the directory of each gate before launching.
+
 </div>
 <div data-interface="cli">
 
@@ -84,6 +87,10 @@ service example. Keep the root as the source so the scan can read
 the parent manifest. Confirm the report lists `api` at `service1`.
 The CLI selects a sole eligible target automatically. If the ID is
 unknown or several targets are available, retry with one listed ID.
+
+Alternatively, run `gateproof scan --target-path service1`. The same
+`api` checks apply. Passing `service1` as the source would omit the parent
+manifest. For an unlisted package check the [path policy](./configuration.md#common).
 
 Use `--config FILE`
 to replace the root configuration. Validate the same file with

@@ -219,6 +219,7 @@ export interface components {
         | "ref"
         | "revision"
         | "target_id"
+        | "target_path"
         | "config"
         | "selection"
         | "gates"
@@ -347,10 +348,27 @@ export interface components {
       url: components["schemas"]["GitURL"];
       revision: components["schemas"]["Revision"];
       config: components["schemas"]["Config"];
+      /**
+       * @description Request permission and resolved execution directories.
+       * @constant
+       */
+      target_preview?: true;
+      target_path?: string;
       target_id?: string;
       selection?: components["schemas"]["Selection"];
     };
+    TargetPreview: {
+      target: components["schemas"]["Target"];
+      project_root: string;
+      manifest?: string;
+      gates: {
+        name: string;
+        directory: string;
+      }[];
+    };
     Review: {
+      allow_custom_targets?: boolean;
+      target_preview?: components["schemas"]["TargetPreview"];
       targets: components["schemas"]["Target"][];
       target_id?: string;
       selection: components["schemas"]["Selection"];
@@ -392,13 +410,7 @@ export interface components {
       | "CANCELLED";
     Launch: {
       assessment_id: components["schemas"]["Id"];
-      setup: {
-        url: components["schemas"]["GitURL"];
-        revision: components["schemas"]["Revision"];
-        config: components["schemas"]["Config"];
-        target_id: string;
-        selection?: components["schemas"]["Selection"];
-      };
+      setup: components["schemas"]["Setup"] & (unknown | unknown);
       catalog_version: string;
       /** @constant */
       native_acknowledged: true;

@@ -39,12 +39,27 @@ type selection struct {
 	Exclude filter `json:"exclude"`
 }
 type setup struct {
-	URL       string     `json:"url"`
-	Revision  string     `json:"revision"`
-	Target    string     `json:"target_id,omitempty"`
-	Config    document   `json:"config"`
-	Selection *selection `json:"selection,omitempty"`
+	URL        string     `json:"url"`
+	Revision   string     `json:"revision"`
+	Target     *string    `json:"target_id,omitempty"`
+	TargetPath *string    `json:"target_path,omitempty"`
+	Preview    *bool      `json:"target_preview,omitempty"`
+	Config     document   `json:"config"`
+	Selection  *selection `json:"selection,omitempty"`
 }
+
+func (s setup) selected() bool { return s.Target != nil || s.TargetPath != nil }
+
+func (s setup) validSelector() bool {
+	if s.Preview != nil && !*s.Preview {
+		return false
+	}
+	if s.TargetPath != nil {
+		return s.Preview != nil && s.Target == nil && *s.TargetPath != ""
+	}
+	return s.Target == nil || *s.Target != ""
+}
+
 type launch struct {
 	ID      string `json:"assessment_id"`
 	Setup   setup  `json:"setup"`
@@ -52,15 +67,15 @@ type launch struct {
 	Ack     bool   `json:"native_acknowledged"`
 }
 type Job struct {
-	Budget                     *disk.Budget `json:"-"`
-	Scope                      domain.Scope
-	Binding                    [32]byte
-	ID, Target, Name, Explicit string
-	Snapshot                   domain.Snapshot `json:"-"`
-	storage                    *launchStorage
-	Selection                  *config.Selection
-	Started, Deadline          time.Time
-	Commands                   []Command
+	Budget                                 *disk.Budget `json:"-"`
+	Scope                                  domain.Scope
+	Binding, Operation                     [32]byte
+	ID, Target, TargetPath, Name, Explicit string
+	Snapshot                               domain.Snapshot `json:"-"`
+	storage                                *launchStorage
+	Selection                              *config.Selection
+	Started, Deadline                      time.Time
+	Commands                               []Command
 	// ScenarioConcurrency is the operator limit the runner child plumbs
 	// into the engine; zero runs scenarios sequentially.
 	ScenarioConcurrency int
@@ -70,10 +85,26 @@ func limits(l config.Limits, concurrency int) object {
 	return object{"timeout_ns": l.Timeout, "output_bytes": l.OutputBytes, "scenario_concurrency": concurrency}
 }
 func digest(data any) [32]byte { b, _ := json.Marshal(data); return sha256.Sum256(b) }
+func target(t language.Target) object {
+	return object{"id": t.ID, "path": path.Clean(t.Path), "language": t.Language}
+}
+
+func preview(r engine.Resolution, defs []gates.Gate) object {
+	directories := make([]object, len(defs))
+	for i, g := range defs {
+		directories[i] = object{"name": g.Name, "directory": path.Clean(g.Scope)}
+	}
+	p := object{"target": target(r.Target), "project_root": r.Target.ProjectRoot(), "gates": directories}
+	if r.Manifest != "" {
+		p["manifest"] = r.Manifest
+	}
+	return p
+}
+
 func targets(tt []language.Target) []object {
 	out := []object{}
 	for _, t := range tt {
-		out = append(out, object{"id": t.ID, "path": path.Clean(t.Path), "language": t.Language})
+		out = append(out, target(t))
 	}
 	return out
 }
@@ -288,22 +319,39 @@ func (s *Server) review(ctx context.Context, input setup, ref string, inspect, r
 	if inspect {
 		return object{"revision": snap.Revision, "targets": targets(detected), "has_repository_config": has}, nil
 	}
-	tt, err := engine.Eligible(capture, w, s.o.Ports.Languages, &cfg, detected)
+	var resolved engine.Resolution
+	if input.selected() {
+		if input.Target != nil {
+			job.Target = *input.Target
+		} else {
+			job.TargetPath = *input.TargetPath
+		}
+		resolved, err = engine.ResolveTarget(capture, w, s.o.Ports.Languages, &cfg, detected, job.Target, job.TargetPath)
+	} else {
+		resolved.Eligible, err = engine.Eligible(capture, w, s.o.Ports.Languages, &cfg, detected)
+	}
+	var pathErr *engine.PathError
+	if errors.As(err, &pathErr) {
+		return nil, &failure{422, "AMBIGUOUS_TARGET", object{"field": "target_path", "reason": pathErr.Reason}}
+	}
+	var targetErr *engine.TargetError
+	if errors.As(err, &targetErr) {
+		return nil, &failure{422, "AMBIGUOUS_TARGET", object{"field": "target_id", "reason": "UNKNOWN"}}
+	}
 	if err != nil {
 		return nil, invalid(err)
 	}
 	filters := func(f config.Filter) object {
 		return object{"categories": append([]domain.Category{}, f.Categories...), "ids": append([]string{}, f.IDs...)}
 	}
-	result = object{"targets": targets(tt), "gate_names": []string{}, "scenario_ids": ids, "catalog_version": s.o.Ports.Catalog.Version(), "limits": limits(cfg.Limits, s.o.ScenarioConcurrency), "selection": object{"profile": cfg.Selection.Profile, "include": filters(cfg.Selection.Include), "exclude": filters(cfg.Selection.Exclude)}}
-	if input.Target == "" {
+	result = object{"targets": targets(resolved.Eligible), "gate_names": []string{}, "scenario_ids": ids, "catalog_version": s.o.Ports.Catalog.Version(), "limits": limits(cfg.Limits, s.o.ScenarioConcurrency), "selection": object{"profile": cfg.Selection.Profile, "include": filters(cfg.Selection.Include), "exclude": filters(cfg.Selection.Exclude)}}
+	if input.Preview != nil {
+		result["allow_custom_targets"] = cfg.CustomTargetsAllowed()
+	}
+	if !input.selected() {
 		return result, nil
 	}
-	index := slices.IndexFunc(tt, func(t language.Target) bool { return t.ID == input.Target })
-	if index < 0 {
-		return nil, &failure{422, "AMBIGUOUS_TARGET", object{"field": "target_id", "reason": "UNKNOWN"}}
-	}
-	defs, err := engine.BindGates(&cfg, tt[index], w, s.o.Ports.Adapters)
+	defs, err := resolved.BindGates(&cfg, w, s.o.Ports.Adapters)
 	if err != nil {
 		return nil, invalid(err)
 	}
@@ -312,13 +360,20 @@ func (s *Server) review(ctx context.Context, input setup, ref string, inspect, r
 		return nil, f
 	}
 	result["gate_names"] = names
-	result["target_id"] = input.Target
+	result["target_id"] = resolved.Target.ID
+	if input.Preview != nil {
+		result["target_preview"] = preview(resolved, defs)
+	}
 	job.Scope = cfg.Source
 	job.Binding, err = source.Binding(capture, snap, job.Scope, job.Explicit)
 	if err != nil {
 		return nil, acquisitionFailure(err, false)
 	}
-	job.Target = input.Target
+	job.ScenarioConcurrency = s.o.ScenarioConcurrency
+	job.Operation, err = job.ExecutionDigest(resolved, defs, &cfg, ids, s.o.Ports.Catalog.Version())
+	if err != nil {
+		return nil, denied
+	}
 	job.Name = strings.TrimSuffix(path.Base(input.URL), ".git")
 	job.Started = started
 	job.Deadline = started.Add(cfg.Limits.Timeout)
@@ -393,7 +448,7 @@ func (s *Server) prepare(ctx context.Context, w http.ResponseWriter, r *http.Req
 		}
 		in.Setup.URL = query.URL
 	case launching:
-		if !decode(r, &in) {
+		if !decode(r, &in) || !in.Setup.validSelector() {
 			bad.send(w)
 			return
 		}
@@ -401,12 +456,12 @@ func (s *Server) prepare(ctx context.Context, w http.ResponseWriter, r *http.Req
 			(&failure{422, "ACK_REQUIRED", nil}).send(w)
 			return
 		}
-		if in.Setup.Target == "" {
+		if !in.Setup.selected() {
 			(&failure{422, "AMBIGUOUS_TARGET", nil}).send(w)
 			return
 		}
 	default:
-		if !decode(r, &in.Setup) {
+		if !decode(r, &in.Setup) || !in.Setup.validSelector() {
 			bad.send(w)
 			return
 		}
@@ -435,7 +490,7 @@ func (s *Server) prepare(ctx context.Context, w http.ResponseWriter, r *http.Req
 		f = lost
 	case !now.Before(cutoff):
 		f = stale
-	case f == nil && !inspect && in.Setup.Target != "":
+	case f == nil && !inspect && in.Setup.selected():
 		if len(v.reviews) >= 32 {
 			for key, b := range v.reviews {
 				if b.pending == nil {
@@ -448,7 +503,7 @@ func (s *Server) prepare(ctx context.Context, w http.ResponseWriter, r *http.Req
 		if err != nil || len(v.reviews) >= 32 {
 			f = unavailable
 		} else {
-			v.reviews[id] = binding{source: job.Binding, input: digest(in.Setup), effective: digest(review), until: cutoff, budget: job.Deadline.Sub(job.Started), total: len(review["scenario_ids"].([]string))}
+			v.reviews[id] = binding{source: job.Binding, operation: job.Operation, input: digest(in.Setup), effective: digest(review), until: cutoff, budget: job.Deadline.Sub(job.Started), total: len(review["scenario_ids"].([]string))}
 			review["assessment_id"] = id
 		}
 	}

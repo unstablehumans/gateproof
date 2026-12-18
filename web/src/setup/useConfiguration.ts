@@ -5,6 +5,7 @@ import { problem, readDocument } from "./document";
 import {
   agreesWithCatalog,
   consistent,
+  previewMatches,
   type ReviewedSetup,
   reviewedSetup,
 } from "./reviewedSetup";
@@ -79,6 +80,8 @@ export function useConfiguration({
   const [draft, setDraft] = useState<Draft>();
   const [catalog, setCatalog] = useState<Wire["Catalog"]>();
   const [catalogStatus, setCatalogStatus] = useState("");
+  const [allowed, setAllowed] = useState(false);
+  const [path, setPath] = useState("");
   const [chosen, setChosen] = useState<Target>();
   const [targets, setTargets] = useState(inspection.targets);
   const [explicit, setExplicit] = useState(!inspection.has_repository_config);
@@ -110,10 +113,19 @@ export function useConfiguration({
     if (!active()) return;
     invalidate();
     setChosen(target);
+    setPath("");
+  }
+  function enterPath(value: string) {
+    if (!active() || !allowed) return;
+    invalidate();
+    setChosen(undefined);
+    setPath(value);
   }
   function change(nextSource: boolean, text = yaml, message = "") {
     if (!active()) return;
     invalidate();
+    setAllowed(false);
+    setPath("");
     setTargets(inspection.targets);
     setYaml(text);
     setExplicit(nextSource);
@@ -131,7 +143,13 @@ export function useConfiguration({
   }
   function accept(setup: Wire["Setup"], response: Wire["Review"]) {
     const { targets, target_id } = response;
-    if (target_id ? !eligible(targets, languages, target_id, chosen) : chosen) {
+    if (
+      !previewMatches(setup, response, languages) ||
+      (chosen &&
+        (!target_id || !eligible(targets, languages, target_id, chosen)))
+    ) {
+      setAllowed(false);
+      setPath("");
       setChosen(undefined);
       setStatus("configMismatch");
       return;
@@ -146,6 +164,7 @@ export function useConfiguration({
     }
     setObsolete(false);
     setReview(reviewedSetup(setup, response));
+    setAllowed(response.allow_custom_targets === true);
     setTargets(targets);
     setStatus("configOK");
   }
@@ -209,6 +228,8 @@ export function useConfiguration({
           config: explicit
             ? { source: "explicit", yaml }
             : { source: "repository" },
+          target_preview: true,
+          ...(path && { target_path: path }),
           ...(chosen && { target_id: chosen.id }),
         };
         const result = await client.validate(setup);
@@ -254,6 +275,10 @@ export function useConfiguration({
           setStatus("selectionRejected");
           return;
         }
+        if (path && error.code === "AMBIGUOUS_TARGET") {
+          setStatus("pathInvalid");
+          return;
+        }
         setStatus(
           error.code === "AMBIGUOUS_TARGET" && !chosen
             ? "configUnresolved"
@@ -268,6 +293,9 @@ export function useConfiguration({
     yaml,
     explicit,
     chosen,
+    allowed,
+    path,
+    enterPath,
     targets,
     status,
     diagnostics,

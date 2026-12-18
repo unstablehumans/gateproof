@@ -49,7 +49,7 @@ func scanSource(dir string) source.Local {
 // scanFlags holds the parsed scan invocation.
 type scanFlags struct {
 	configFile                           string
-	target                               string
+	target, targetPath                   string
 	locale                               string
 	format                               string
 	timeout                              time.Duration
@@ -71,7 +71,11 @@ func newScanCommand(translator *i18n.Translator) *cobra.Command {
 			if cmd.Flags().Changed("timeout") && flags.timeout == 0 || cmd.Flags().Changed("trust-remote") && !flags.trusted {
 				return exitError{usageError(cmd.ErrOrStderr(), translator, flags.locale)}
 			}
-			for _, name := range []string{"config", "format", "profile", "target", "ref", "min-prevention-rate"} {
+			byID, byPath := cmd.Flags().Changed("target"), cmd.Flags().Changed("target-path")
+			if byID && byPath || byID && flags.target == "" || byPath && flags.targetPath == "" {
+				return invocationError(cmd.ErrOrStderr(), translator, flags.locale, "scan.selectors")
+			}
+			for _, name := range []string{"config", "format", "profile", "ref", "min-prevention-rate"} {
 				f := cmd.Flags().Lookup(name)
 				if f.Changed && f.Value.String() == "" {
 					return exitError{usageError(cmd.ErrOrStderr(), translator, flags.locale)}
@@ -83,6 +87,7 @@ func newScanCommand(translator *i18n.Translator) *cobra.Command {
 	f := scan.Flags()
 	f.StringVar(&flags.configFile, "config", "", "explicit configuration file")
 	f.StringVar(&flags.target, "target", "", "assess the target with this identifier")
+	f.StringVar(&flags.targetPath, "target-path", "", translator.Message(i18n.DefaultLocale, "cli.flag.target_path"))
 	f.StringVar(&flags.format, "format", "", translator.Message(i18n.DefaultLocale, "cli.scan.format"))
 	f.DurationVar(&flags.timeout, "timeout", 0, "assessment time ceiling (caller limit)")
 	f.StringVar(&flags.minimum, "min-prevention-rate", "", "minimum prevention percent")
@@ -172,6 +177,8 @@ func runScan(
 	result := application.Scan(scanCtx, app.ScanOptions{
 		ConfigFile:          flags.configFile,
 		Target:              flags.target,
+		TargetPath:          flags.targetPath,
+		Preview:             func(p app.ScanPreview) error { return printScanPreview(stderr, translator, p) },
 		Locale:              flags.locale,
 		Timeout:             flags.timeout,
 		Parent:              os.TempDir(),
@@ -194,7 +201,8 @@ func runScan(
 		scanDiagnostic(stderr, translator, locale, result.Err)
 	}
 	var diagnostic *config.Diagnostic
-	if errors.As(result.Err, &diagnostic) {
+	var pathErr *engine.PathError
+	if errors.As(result.Err, &diagnostic) || errors.As(result.Err, &pathErr) {
 		return exitError{2}
 	}
 	assessmentID, err := report.NewAssessmentID()
@@ -238,10 +246,26 @@ func (f scanFlags) selection() (*config.Selection, error) {
 	return &s, nil
 }
 
+func printScanPreview(w io.Writer, t *i18n.Translator, p app.ScanPreview) error {
+	msg := func(key string) string { return t.Message(p.Locale, key) }
+	clean := i18n.SingleLine
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s %s (%s) → %s\n%s %s\n", msg("report.target"), clean(p.ID), clean(p.Language), clean(p.Directory), msg("scan.owner"), clean(p.ProjectRoot))
+	if p.Manifest != "" {
+		fmt.Fprintf(&b, "%s %s\n", msg("scan.manifest"), clean(p.Manifest))
+	}
+	for _, gate := range p.Gates {
+		fmt.Fprintf(&b, "%s %s → %s\n", msg("scan.check"), clean(gate.Name), clean(gate.Directory))
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
 func scanDiagnostic(w io.Writer, t *i18n.Translator, locale string, err error) {
 	var d *config.Diagnostic
 	var g *app.GateError
 	var target *engine.TargetError
+	var pathErr *engine.PathError
 	switch {
 	case errors.Is(err, storage.ErrLimit):
 		_, _ = fmt.Fprintln(w, t.Message(locale, "scan.capacity"))
@@ -251,6 +275,15 @@ func scanDiagnostic(w io.Writer, t *i18n.Translator, locale string, err error) {
 		_, _ = fmt.Fprintln(w, d.Message(t, locale))
 	case errors.As(err, &g):
 		_, _ = fmt.Fprintln(w, t.Message(locale, "scan.gate"), i18n.SingleLine(g.Name), i18n.SingleLine(g.Program))
+	case errors.As(err, &pathErr):
+		key := "scan.target_path"
+		switch pathErr.Reason {
+		case "FORBIDDEN":
+			key = "scan.target_restricted"
+		case "DUPLICATE":
+			key = "scan.target_ambiguous"
+		}
+		_, _ = fmt.Fprintln(w, t.Message(locale, key))
 	case errors.As(err, &target):
 		if len(target.IDs) == 0 {
 			_, _ = fmt.Fprintln(w, t.Message(locale, "scan.no_targets"))

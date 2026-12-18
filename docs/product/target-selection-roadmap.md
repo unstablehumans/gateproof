@@ -26,7 +26,7 @@ checklist in that implementation PR.
 - [x] T01. `support-go-subdirectory-targets` — allow a configured Go target
   to share an ancestor module. Deliver the original issue's named service
   and nested tool cases through the existing CLI and Web flows.
-- [ ] T02. `support-ad-hoc-assessment-targets` — after the T01 implementation
+- [x] T02. `support-ad-hoc-assessment-targets` — after the T01 implementation
   and archive merge, add common target gates, path selection and its policy
   to configuration, CLI and Web.
 

@@ -10,14 +10,15 @@ import (
 	"github.com/unstablehumans/gateproof/internal/language"
 )
 
-var errNoOwner = errors.New("golang: no eligible module owner")
+// Manifest returns the captured module file, including for package targets.
+func (Module) Manifest(t language.Target) string { return path.Join(t.ProjectRoot(), "go.mod") }
 
 // ResolveDirectory stops at the first discovered module. An absent manifest
 // proves nothing if capture would have pruned the file.
 func (Module) ResolveDirectory(ctx context.Context, w *language.Workspace, dir string, projects map[string]language.Target, covers func(string) bool) (string, error) {
 	for part := range strings.SplitSeq(dir, "/") {
 		if part == "vendor" || strings.HasPrefix(part, ".") {
-			return "", errNoOwner
+			return "", language.ErrNoOwner
 		}
 	}
 	root, err := w.OpenRoot()
@@ -36,8 +37,13 @@ func (Module) ResolveDirectory(ctx context.Context, w *language.Workspace, dir s
 		if !covers(name) {
 			return "", language.ErrUncoveredBoundary
 		}
-		if _, err := root.Lstat(name); !errors.Is(err, fs.ErrNotExist) || dir == "." {
-			return "", errNoOwner
+		if _, err := root.Lstat(name); err == nil {
+			return "", errors.New("golang: unusable module boundary")
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+		if dir == "." {
+			return "", language.ErrNoOwner
 		}
 		dir = path.Dir(dir)
 	}

@@ -100,3 +100,21 @@ func TestValidateOutputErrorLocale(t *testing.T) {
 		requireText(t, stderr.String(), test.want)
 	}
 }
+
+func TestValidateCommonGates(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("PATH", "")
+	const header = "version: 1\nallow_custom_targets: false\ntarget_gates: [" + staticGate + "]\n"
+	const named = "targets: [{id: api, language: go, path: service1, gates: [" + staticGate + "]}]"
+	writeConfig(t, config.DefaultFile, header)
+	requireText(t, runCLI(t, 0, "validate"), "Configuration is valid")
+	for _, doc := range []string{
+		header + named,
+		header + "gates: [" + staticGate + "]",
+		strings.Replace(header, "adapter: text", "adapter: unknown", 1),
+		strings.Replace(header, "exit_codes: [1]", "exit_codes: [256]", 1),
+	} {
+		writeConfig(t, config.DefaultFile, doc)
+		requireText(t, runCLI(t, 2, "validate"), "gates")
+	}
+}

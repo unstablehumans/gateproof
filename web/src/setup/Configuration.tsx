@@ -22,6 +22,9 @@ export function Configuration(props: ConfigurationProps) {
     yaml,
     explicit,
     chosen,
+    allowed,
+    path,
+    enterPath,
     targets,
     status,
     diagnostics,
@@ -58,6 +61,9 @@ export function Configuration(props: ConfigurationProps) {
         languages={languages}
         chosen={chosen}
         choose={choose}
+        allowed={allowed}
+        path={path}
+        enterPath={enterPath}
       />
       <Panel label={t("configTitle")}>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -274,7 +280,12 @@ export function Configuration(props: ConfigurationProps) {
           {catalogStatus && t(catalogStatus)}
         </div>
       </Panel>
-      {review && <Review review={review} target={chosen} />}
+      {review && (
+        <Review
+          review={review}
+          target={path ? review.settings.target_preview?.target : chosen}
+        />
+      )}
       {review?.binding && (
         <Launch busy={busy} binding={review.binding} project={props.project} />
       )}

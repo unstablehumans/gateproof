@@ -141,7 +141,7 @@ func work(dir string, parentPID int) (err error) {
 		project.ConfigFile = filepath.Join(workDir, "review.yaml")
 	}
 	opts := app.NativeOptions{Parent: workDir, GoPath: req.GoPath, GoModCache: filepath.Join(workDir, "mod"), GoBuildCache: filepath.Join(workDir, "build"), ScenarioConcurrency: j.ScenarioConcurrency, Adapters: a.Adapters(), Policy: policy}
-	result := a.RunNative(ctx, engine.Assessment{TargetID: j.Target, Project: project}, snapshot{domain.Prepared{Snapshot: capture, Accepted: j.Scope}}, opts, engine.NewPublisher(publisher(func(u backend.Update) {
+	result := a.RunNative(ctx, engine.Assessment{TargetID: j.Target, TargetPath: j.TargetPath, OnResolved: j.VerifyOperation(a.Catalog().Version()), Project: project}, snapshot{domain.Prepared{Snapshot: capture, Accepted: j.Scope}}, opts, engine.NewPublisher(publisher(func(u backend.Update) {
 		if send(u) != nil {
 			cancel()
 		}

@@ -220,3 +220,38 @@ func TestResolve(t *testing.T) {
 		}
 	}
 }
+
+func TestCustomTargetsPolicy(t *testing.T) {
+	for _, targets := range []string{"", "targets: []", "targets: [{id: api, language: go, path: api}]"} {
+		for _, choice := range []string{"", "true", "false"} {
+			doc := "version: 1\n" + targets + "\n"
+			if choice != "" {
+				doc += "allow_custom_targets: " + choice
+			}
+			c, err := parse(doc)
+			want := choice == "true" || choice == "" && targets != "targets: [{id: api, language: go, path: api}]"
+			if err != nil || c.Effective(config.Limits{}, "").CustomTargetsAllowed() != want {
+				t.Errorf("%s want %t: %v", doc, want, err)
+			}
+		}
+	}
+}
+
+func TestCommonGateValidation(t *testing.T) {
+	const common = "target_gates: [" + gate + "]\n"
+	const named = "targets: [{id: a, language: go, path: a, gates: [" + gate + "]}, {id: b, language: go, path: b, gates: [" + gate + "]}]"
+	for _, bad := range []string{"allow_custom_targets: null", "allow_custom_targets: 'true'", "allow_custom_targets: 1", "allow_custom_targets: true\nallow_custom_targets: false", "targets: [{id: a, language: go, path: ., allow_custom_targets: true}]", "target_gates: null", common + named, common + "gates: [" + gate + "]", "target_gates: [" + gate + "," + gate + "]", strings.Replace(common, "[2]", "[400]", 1)} {
+		if _, err := parse("version: 1\n" + bad); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+	c, err := parse("version: 1\n" + strings.Replace(common, "unit", "shared", 1) + named)
+	if err != nil || len(c.TargetGates) != 1 {
+		t.Fatal(err)
+	}
+	_, err = c.Validate(nil, nil, nil)
+	var d *config.Diagnostic
+	if !errors.As(err, &d) || d.Field != "target_gates[0].adapter" {
+		t.Fatal(err)
+	}
+}

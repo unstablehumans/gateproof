@@ -69,10 +69,23 @@ export function review(
   const targets = customFile
     ? source.targets.filter((t) => t.id === "api")
     : source.targets;
-  const target =
-    input.target_id ?? (targets.length === 1 ? targets[0]?.id : undefined);
-  if (target && !targets.some((t) => t.id === target))
-    return "AMBIGUOUS_TARGET";
+  const path = input.target_path;
+  const allow = !customFile;
+  const target = path
+    ? (targets.find((t) => t.path === path) ??
+      (allow && path === "services/api/internal"
+        ? { id: "custom:go:services/api/internal", language: "go", path }
+        : undefined))
+    : (targets.find((t) => t.id === input.target_id) ??
+      (!input.target_preview && !input.target_id && targets.length === 1
+        ? targets[0]
+        : undefined));
+  if ((path || input.target_id) && !target) return "AMBIGUOUS_TARGET";
+  const names =
+    (config.source === "repository" || customFile) &&
+    (target || !input.target_preview)
+      ? ["vet", "unit"]
+      : [];
   const selection = input.selection ?? { profile: "standard" };
   const include = selection.include;
   const exclude = selection.exclude;
@@ -95,11 +108,20 @@ export function review(
   if (!selected.length) return "INVALID_SELECTION";
   return {
     targets,
-    ...(target && { target_id: target }),
+    ...(input.target_preview && { allow_custom_targets: allow }),
+    ...(target && { target_id: target.id }),
+    ...(input.target_preview &&
+      target && {
+        target_preview: {
+          target,
+          project_root: ".",
+          manifest: "go.mod",
+          gates: names.map((name) => ({ name, directory: target.path })),
+        },
+      }),
     selection,
     scenario_ids: selected.map((s) => s.id),
-    gate_names:
-      config.source === "repository" || customFile ? ["vet", "unit"] : [],
+    gate_names: names,
     limits: customFile
       ? {
           timeout_ns: Math.min(10500000000, ceiling.timeout_ns),
@@ -153,7 +175,9 @@ export function reportFor(
 ): Wire["Report"] {
   const base = cancelled ? partial : full;
   const report = structuredClone(base);
-  const target = review.targets.find((t) => t.id === review.target_id);
+  const target =
+    review.target_preview?.target ??
+    review.targets.find((t) => t.id === review.target_id);
   if (!target) throw new Error("Missing fixture target");
   report.assessment_id = id;
   report.target = target;
@@ -246,7 +270,9 @@ export function reportFor(
       gates: report.baseline.map(({ name, executable }) => ({
         name,
         executable,
-        scope: ".",
+        scope:
+          review.target_preview?.gates.find((g) => g.name === name)
+            ?.directory ?? ".",
         adapter: "text",
         findings: "stdout",
         timeout: review.limits.timeout_ns,

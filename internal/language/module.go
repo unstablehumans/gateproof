@@ -165,3 +165,12 @@ func (t Target) ProjectRoot() string {
 	}
 	return path.Clean(t.Path)
 }
+
+// ErrNoOwner is an explicit negative claim. All other resolver errors
+// prevent another language from winning by default.
+var ErrNoOwner = errors.New("language: no eligible project owner")
+
+// ManifestProvider identifies the project manifest for a bound target.
+type ManifestProvider interface {
+	Manifest(Target) string
+}

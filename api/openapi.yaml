@@ -475,6 +475,7 @@ components:
             - ref
             - revision
             - target_id
+            - target_path
             - config
             - selection
             - gates
@@ -796,6 +797,10 @@ components:
         - url
         - revision
         - config
+      not:
+        required: [target_id, target_path]
+      dependentRequired:
+        target_path: [target_preview]
       properties:
         url:
           $ref: "#/components/schemas/GitURL"
@@ -803,11 +808,44 @@ components:
           $ref: "#/components/schemas/Revision"
         config:
           $ref: "#/components/schemas/Config"
+        target_preview:
+          type: boolean
+          const: true
+          description: Request permission and resolved execution directories.
+        target_path:
+          type: string
+          minLength: 1
         target_id:
           type: string
           minLength: 1
         selection:
           $ref: "#/components/schemas/Selection"
+    TargetPreview:
+      type: object
+      additionalProperties: false
+      required: [target, project_root, gates]
+      properties:
+        target:
+          $ref: "#/components/schemas/Target"
+        project_root:
+          type: string
+          minLength: 1
+        manifest:
+          type: string
+          minLength: 1
+        gates:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, directory]
+            properties:
+              name:
+                type: string
+                minLength: 1
+              directory:
+                type: string
+                minLength: 1
     Review:
       type: object
       additionalProperties: false
@@ -818,7 +856,15 @@ components:
         - gate_names
         - limits
         - catalog_version
+      if:
+        required: [allow_custom_targets, target_id]
+      then:
+        required: [target_preview]
       properties:
+        allow_custom_targets:
+          type: boolean
+        target_preview:
+          $ref: "#/components/schemas/TargetPreview"
         targets:
           type: array
           items:
@@ -846,6 +892,7 @@ components:
         assessment_id:
           $ref: "#/components/schemas/Id"
       dependentRequired:
+        target_preview: [allow_custom_targets, target_id]
         assessment_id:
           - target_id
     Terminal:
@@ -893,25 +940,11 @@ components:
         assessment_id:
           $ref: "#/components/schemas/Id"
         setup:
-          type: object
-          additionalProperties: false
-          required:
-            - url
-            - revision
-            - config
-            - target_id
-          properties:
-            url:
-              $ref: "#/components/schemas/GitURL"
-            revision:
-              $ref: "#/components/schemas/Revision"
-            config:
-              $ref: "#/components/schemas/Config"
-            target_id:
-              type: string
-              minLength: 1
-            selection:
-              $ref: "#/components/schemas/Selection"
+          allOf:
+            - $ref: "#/components/schemas/Setup"
+            - anyOf:
+                - required: [target_id]
+                - required: [target_path]
         catalog_version:
           type: string
           minLength: 1

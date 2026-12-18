@@ -330,6 +330,15 @@ const en = {
   diagnostic_url: "Repository URL",
   diagnostic_ref: "Git ref",
   diagnostic_revision: "Commit",
+  pathLabel: "Target directory",
+  pathHelp:
+    "Enter a repository-relative path instead of a list choice. Use . for the root. Validate again after edits.",
+  pathInvalid:
+    "Check the directory and configuration, or clear the path and validate again to refresh the list.",
+  diagnostic_target_path: "Target directory",
+  projectRoot: "Project root",
+  manifest: "Manifest",
+  gateDirectories: "Gate working directories",
   diagnostic_target_id: "Target",
   diagnostic_config: "Configuration",
   diagnostic_selection: "Scenario selection",
@@ -689,6 +698,15 @@ const ru: typeof en = {
   diagnostic_url: "URL репозитория",
   diagnostic_ref: "Git ref",
   diagnostic_revision: "Коммит",
+  pathLabel: "Каталог оценки",
+  pathHelp:
+    "Вместо выбора из списка введите путь относительно репозитория. Точка обозначает корень. После изменений повторите проверку.",
+  pathInvalid:
+    "Проверьте каталог и конфигурацию или очистите путь и повторите проверку для обновления списка.",
+  diagnostic_target_path: "Каталог оценки",
+  projectRoot: "Корень проекта",
+  manifest: "Манифест",
+  gateDirectories: "Рабочие каталоги проверок",
   diagnostic_target_id: "Объект оценки",
   diagnostic_config: "Конфигурация",
   diagnostic_selection: "Выбор сценариев",

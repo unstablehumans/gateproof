@@ -22,6 +22,10 @@ or a running assessment.
    line 42 of `orders/store.go`. This finding explains the detection.
    The timeout still makes the result incomplete.
 
+In your own report, check the target path before filtering. If you selected
+a package under a named service, only repository and common checks appear
+unless the package itself matched a declaration.
+
 ## Recover a missing row {#reset}
 
 Keep **Status** set to `DETECTED` and choose category `QLT`. The table

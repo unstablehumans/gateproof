@@ -81,7 +81,8 @@ func TestAuthorizeGatesCoversTargetGates(t *testing.T) {
 		t.Fatalf("New failed: %v", err)
 	}
 	cfg := config.Config{
-		Gates: []gates.Gate{{Name: "repo", Executable: tool, Arguments: []string{"repo"}}},
+		Gates:       []gates.Gate{{Name: "repo", Executable: tool, Arguments: []string{"repo"}}},
+		TargetGates: []gates.Gate{{Name: "common", Executable: tool, Arguments: []string{"common"}}},
 		Targets: []config.Target{{
 			ID: "api", Language: domain.LanguageID("go"), Path: "services/api",
 			Gates: []gates.Gate{{Name: "api-lint", Executable: tool, Arguments: []string{"api"}}},
@@ -92,8 +93,8 @@ func TestAuthorizeGatesCoversTargetGates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AuthorizeGates failed: %v", err)
 	}
-	if len(commands) != 2 {
-		t.Fatalf("commands = %+v, want repository and target gates", commands)
+	if len(commands) != 3 {
+		t.Fatalf("commands = %+v, want repository, common and named gates", commands)
 	}
 }
 

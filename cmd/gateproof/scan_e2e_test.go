@@ -682,3 +682,47 @@ targets:
 		t.Fatal(err, count)
 	}
 }
+
+func TestScanPathPreview(t *testing.T) {
+	dir := t.TempDir()
+	const doc = `version: 1
+selection: {profile: custom, include: {ids: [QLT-001]}}
+target_gates:
+  - {name: vet, executable: go, args: [vet, ./...], adapter: text, timeout: 1m, findings: stderr, success: {exit_codes: [0]}, blocking: {exit_codes: [1]}}
+`
+	writeConfig(t, filepath.Join(dir, ".gateproof.yaml"), doc)
+	writeConfig(t, filepath.Join(dir, "go.mod"), "module example.test/platform\n\ngo 1.24\n")
+	for _, child := range []string{"service1", "service2", "tool/cmd"} {
+		if err := os.MkdirAll(filepath.Join(dir, child), 0700); err != nil {
+			t.Fatal(err)
+		}
+		writeConfig(t, filepath.Join(dir, child, "lib.go"), "package service\n")
+	}
+	writeConfig(t, filepath.Join(dir, "tool/go.mod"), "module example.test/tool\n\ngo 1.24\n")
+	before, err := dirSnapshot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ child, manifest, locale, label string }{{"service1", "go.mod", "en", "Gate vet"}, {"service2", "go.mod", "ru", "Проверка vet"}, {"tool/cmd", "tool/go.mod", "en", "Gate vet"}} {
+		var out, diagnostic strings.Builder
+		err := executeScan(t, t.Context(), &out, &diagnostic, "scan", dir, "--target-path", tc.child, "--format=json", "--locale", tc.locale)
+		if exitCodeOf(t, err) != 0 {
+			t.Fatal(err, diagnostic.String())
+		}
+		var r report.Report
+		if err := json.Unmarshal([]byte(out.String()), &r); err != nil {
+			t.Fatal(err)
+		}
+		id := "custom:go:" + tc.child
+		requireText(t, diagnostic.String(), id, tc.manifest, tc.label+" → "+tc.child)
+		if strings.Contains(diagnostic.String(), dir) || r.Target.ID != id || r.Target.Path != tc.child || r.CleanupFailed || len(r.Selection.Gates) != 1 || r.Selection.Gates[0].Scope != tc.child || len(r.Scenarios) != 1 || r.Scenarios[0].Verdict != evaluator.VerdictBlocked {
+			t.Fatal(diagnostic.String(), r.Target, r.Selection.Gates, r.Scenarios)
+		}
+		t.Log(diagnostic.String())
+	}
+	after, err := dirSnapshot(dir)
+	if err != nil || !slices.Equal(before, after) {
+		t.Fatal(err, before, after)
+	}
+	requireText(t, runCLI(t, 2, "scan", filepath.Join(dir, "service1")), "configuration")
+}

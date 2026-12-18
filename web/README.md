@@ -133,6 +133,24 @@ requires a new inspection.
 и проверьте документ ещё раз. Оценка не запускается. Используйте файлы
 UTF-8 до 1 МиБ без секретов. Весь JSON-запрос тоже ограничен одним МиБ.
 
+### Try a single directory
+
+Validate the sample repository file. Under **Select one target**, enter
+`services/api/internal` in **Target directory**. Validate again. Check
+`custom:go:services/api/internal`, the root `go.mod` and both gate directories.
+Try `services/api` to see the original `api` identity. A path edit clears
+confirmation and acknowledgment. Clear the path to return to discovery.
+Loading [explicit.yaml](mock/explicit.yaml) resets the permission. Validate
+it to see the restricted list without a path field.
+
+Проверьте файл из репозитория примера. Введите `services/api/internal` в поле
+**Каталог оценки** и повторите проверку. Сверьте идентификатор
+`custom:go:services/api/internal`, корневой `go.mod` и рабочие каталоги обеих
+проверок. Для пути `services/api` сохранится идентификатор `api`. При изменении
+пути подтверждение запуска сбрасывается. Очистите поле, чтобы вернуться к
+списку. Загрузите [explicit.yaml](mock/explicit.yaml) и проверьте его.
+Останется только список без поля для пути.
+
 ## Scenario selection
 
 After inspection, choose **Load catalog**. Open **Conditions** under

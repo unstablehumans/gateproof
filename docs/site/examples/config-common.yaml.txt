@@ -1,0 +1,15 @@
+version: 1
+selection:
+  profile: custom
+  include: {ids: [QLT-001]}
+allow_custom_targets: true
+targets: [{id: api, language: go, path: service1}]
+target_gates:
+  - name: vet
+    executable: go
+    args: [vet, ./...]
+    adapter: text
+    findings: stderr
+    timeout: 5m
+    success: {exit_codes: [0]}
+    blocking: {exit_codes: [1]}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+
 	"maps"
 	"path"
 	"slices"
@@ -136,16 +137,9 @@ func Eligible(ctx context.Context, w *language.Workspace, registry *language.Reg
 	if len(c.Targets) == 0 {
 		return detected, nil
 	}
-	candidates := make(map[domain.LanguageID]map[string]language.Target)
-	for _, t := range detected {
-		if candidates[t.Language] == nil {
-			candidates[t.Language] = make(map[string]language.Target)
-		}
-		dir := path.Clean(t.Path)
-		if _, ok := candidates[t.Language][dir]; ok {
-			return nil, errors.New("engine: ambiguous detected target path")
-		}
-		candidates[t.Language][dir] = t
+	candidates, err := projectIndex(detected)
+	if err != nil {
+		return nil, err
 	}
 	dirs := make(directoryIndex)
 	covers := selector.CoversFile(c.Source)
@@ -161,36 +155,16 @@ func Eligible(ctx context.Context, w *language.Workspace, registry *language.Reg
 			}
 			return nil, invalid
 		}
-		projects := candidates[d.Language]
-		t, exact := projects[d.Path]
-		if !exact {
-			module, err := registry.Get(d.Language)
-			if err != nil {
-				return nil, invalid
-			}
-			resolver, ok := module.(language.DirectoryResolver)
-			if !ok {
-				return nil, invalid
-			}
-			owner, err := resolver.ResolveDirectory(ctx, w, d.Path, projects, covers)
+		t, err := resolveDirectory(ctx, w, registry, d.Language, d.Path, candidates[d.Language], covers)
+		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
 			if errors.Is(err, language.ErrUncoveredBoundary) {
 				return nil, &config.Diagnostic{Field: "source", Reason: "value"}
 			}
-			t, ok = projects[owner]
-			if err != nil || !ok || !domain.ValidPath(owner) || (owner != "." && !strings.HasPrefix(d.Path, owner+"/")) {
-				return nil, invalid
-			}
+			return nil, invalid
 		}
-		facts := make(map[string]string, len(t.Metadata)+1)
-		maps.Copy(facts, t.Metadata)
-		if !exact {
-			facts["project_root"] = path.Clean(t.Path)
-			t.Path = d.Path
-		}
-		t.Metadata = facts
 		t.ID = d.ID
 		result = append(result, t)
 	}
@@ -251,20 +225,22 @@ func directory(w *language.Workspace, dir string) error {
 	return nil
 }
 
-// BindGates resolves and checks the selected target's commands without executing them.
-func BindGates(c *config.Config, t language.Target, w *language.Workspace, adapters *gates.Registry) ([]gates.Gate, error) {
+// BindGates anchors shared checks and only the matched declaration's checks.
+func (r Resolution) BindGates(c *config.Config, w *language.Workspace, adapters *gates.Registry) ([]gates.Gate, error) {
+	t := r.Target
 	if err := directory(w, path.Clean(t.Path)); err != nil {
 		return nil, err
 	}
 	effective := slices.Clone(c.Gates)
-	for _, decl := range c.Targets {
-		if decl.ID == t.ID {
-			for _, g := range decl.Gates {
-				g.Scope = path.Join(decl.Path, g.Scope)
-				effective = append(effective, g)
-			}
-			break
+	appendTarget := func(group []gates.Gate) {
+		for _, g := range group {
+			g.Scope = path.Join(t.Path, g.Scope)
+			effective = append(effective, g)
 		}
+	}
+	appendTarget(c.TargetGates)
+	if r.declaration != nil {
+		appendTarget(r.declaration.Gates)
 	}
 	if len(effective) == 0 {
 		return nil, &config.Diagnostic{Field: "gates", Reason: "required"}
@@ -296,21 +272,19 @@ func (a *Assessment) prepare(ctx context.Context, p Ports, w *language.Workspace
 	if c == nil {
 		return selectTarget(a.TargetID, detected)
 	}
-	candidates, err := Eligible(ctx, w, p.Languages, c, detected)
+	resolved, err := ResolveTarget(ctx, w, p.Languages, c, detected, a.TargetID, a.TargetPath)
 	if err != nil {
 		return language.Target{}, err
 	}
-	t, err := selectTarget(a.TargetID, candidates)
-	if err != nil {
-		ids := make([]string, len(candidates))
-		for i, candidate := range candidates {
-			ids[i] = candidate.ID
-		}
-		return language.Target{}, &TargetError{IDs: ids, Err: err}
-	}
-	a.Gates, err = BindGates(c, t, w, p.Adapters)
+	t := resolved.Target
+	a.Gates, err = resolved.BindGates(c, w, p.Adapters)
 	if err != nil {
 		return t, err
+	}
+	if a.OnResolved != nil {
+		if err := a.OnResolved(resolved, a.Gates, c, a.Scenarios); err != nil {
+			return t, err
+		}
 	}
 	if p.Authorize != nil {
 		if err := p.Authorize(a.Gates); err != nil {

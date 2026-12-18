@@ -19,7 +19,7 @@ function Fact({
   return (
     <div className={wide ? "sm:col-span-2" : ""}>
       <dt className="text-xs text-secondary">{label}</dt>
-      <dd className="mt-1 wrap-anywhere">{children}</dd>
+      <dd className="mt-1 wrap-anywhere whitespace-break-spaces">{children}</dd>
     </div>
   );
 }
@@ -71,6 +71,7 @@ export function Review({
   const { settings, revision, source, binding } = review;
   const { catalog_version, selection, gate_names, scenario_ids, limits } =
     settings;
+  const preview = target && settings.target_preview;
   const seconds = secondsFromNanoseconds(limits.timeout_ns, i18n.language);
   return (
     <Panel label={t("reviewTitle")}>
@@ -109,6 +110,34 @@ export function Review({
             t("reviewNone")
           )}
         </Fact>
+        {preview && (
+          <>
+            <Fact label={t("projectRoot")}>
+              <TechnicalLabel>{preview.project_root}</TechnicalLabel>
+            </Fact>
+            {preview.manifest && (
+              <Fact label={t("manifest")}>
+                <TechnicalLabel>{preview.manifest}</TechnicalLabel>
+              </Fact>
+            )}
+            {!!preview.gates.length && (
+              <Fact label={t("gateDirectories")} wide>
+                <dl className="grid gap-1">
+                  {preview.gates.map((g) => (
+                    <div key={g.name} className="grid grid-cols-2 gap-3">
+                      <dt>
+                        <TechnicalLabel>{g.name}</TechnicalLabel>
+                      </dt>
+                      <dd>
+                        <TechnicalLabel>{g.directory}</TechnicalLabel>
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </Fact>
+            )}
+          </>
+        )}
         <Fact label={t("catalog")}>
           <TechnicalLabel>{catalog_version}</TechnicalLabel>
         </Fact>

@@ -11,10 +11,16 @@ export function Targets({
   languages,
   chosen,
   choose,
+  allowed,
+  path,
+  enterPath,
 }: {
   inspection: Wire["Inspection"];
   languages: string[];
   chosen: Wire["Target"] | undefined;
+  allowed: boolean;
+  path: string;
+  enterPath: (value: string) => void;
   choose: (target?: Wire["Target"]) => void;
 }) {
   const { t } = useTranslation();
@@ -70,7 +76,7 @@ export function Targets({
                     if (!reason) choose(target);
                   }}
                 />
-                <span className="grid min-w-0 flex-1 items-baseline gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)]">
+                <span className="grid min-w-0 flex-1 items-baseline gap-x-3 gap-y-1 whitespace-break-spaces sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)]">
                   <strong className="min-w-0">
                     <TechnicalLabel>{target.id}</TechnicalLabel>
                   </strong>
@@ -99,6 +105,25 @@ export function Targets({
             </Button>
           )}
         </fieldset>
+      )}
+      {allowed && (
+        <div className="mt-4 grid min-w-0 gap-2">
+          <label htmlFor="target-path" className="font-semibold">
+            {t("pathLabel")}
+          </label>
+          <input
+            id="target-path"
+            className="min-w-0 rounded-md border border-control bg-canvas px-3 py-2 font-mono"
+            autoComplete="off"
+            spellCheck={false}
+            aria-describedby="path-help"
+            value={path}
+            onChange={(event) => enterPath(event.target.value)}
+          />
+          <p id="path-help" className="text-sm text-secondary">
+            {t("pathHelp")}
+          </p>
+        </div>
       )}
     </Panel>
   );

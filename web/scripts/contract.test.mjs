@@ -460,3 +460,74 @@ test("shared v2 reports preserve complete and partial documents", () => {
     assert.throws(() => check(response));
   }
 });
+
+test("strict legacy reviews and opt-in path setups", () => {
+  const { request, response } = examples("setup")[6];
+  const { target_id, ...base } = request;
+  const path = { ...base, target_preview: true, target_path: "services/api" };
+  const extended = {
+    ...response,
+    allow_custom_targets: true,
+    target_preview: {
+      target: response.targets[0],
+      project_root: ".",
+      manifest: "go.mod",
+      gates: response.gate_names.map((name) => ({
+        name,
+        directory: path.target_path,
+      })),
+    },
+  };
+  const validate = (key, value) =>
+    checkValue(spec, spec.components.schemas[key], value, key);
+  // Freeze the original v1 Review envelope independently of the current definition.
+  const legacy = {
+    type: "object",
+    additionalProperties: false,
+    required: [
+      "targets",
+      "selection",
+      "scenario_ids",
+      "gate_names",
+      "limits",
+      "catalog_version",
+    ],
+    properties: {
+      targets: {
+        type: "array",
+        items: { $ref: "#/components/schemas/Target" },
+      },
+      target_id: { type: "string", minLength: 1 },
+      selection: { $ref: "#/components/schemas/Selection" },
+      scenario_ids: { type: "array", items: { type: "string", minLength: 1 } },
+      gate_names: { type: "array", items: { type: "string", minLength: 1 } },
+      limits: { $ref: "#/components/schemas/Limits" },
+      catalog_version: { type: "string", minLength: 1 },
+      assessment_id: { $ref: "#/components/schemas/Id" },
+    },
+    dependentRequired: { assessment_id: ["target_id"] },
+  };
+  checkValue(spec, legacy, response, "LegacyReview");
+  assert.throws(() => checkValue(spec, legacy, extended, "LegacyReview"));
+  validate("Review", response);
+  validate("Review", extended);
+  validate("Setup", path);
+  validate("Launch", { ...examples("runs")[0].request, setup: path });
+  for (const bad of [
+    { ...path, target_id },
+    { ...base, target_path: "." },
+    { ...path, target_preview: false },
+    { ...path, target_path: "" },
+    { ...path, allow_custom_targets: true },
+  ])
+    assert.throws(() => validate("Setup", bad));
+  assert.throws(() =>
+    validate("Review", { ...response, allow_custom_targets: true }),
+  );
+  assert.throws(() =>
+    validate("Review", {
+      ...response,
+      target_preview: extended.target_preview,
+    }),
+  );
+});

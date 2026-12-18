@@ -7,6 +7,7 @@ for (const path of ['docs/cli.md', 'i18n/ru/docusaurus-plugin-content-docs/curre
   test(`${path} covers the reviewed commands, arguments and options`, () => {
     const source = readFileSync(path, 'utf8');
     checkReference(source, path);
+    assert.match(source, /--target-path PATH/);
     assert.match(source, /\(\.\/assessment\.md\)/);
     assert.match(source, /\(\.\/index\.md\)/);
     assert.match(source, /\{#scan\}/);

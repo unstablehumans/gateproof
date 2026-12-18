@@ -88,6 +88,17 @@ and foreign IDs. Apply ownership checks before disclosing resource state.
    Unknown bindings cannot launch. Repeated cancellation retains actual state
    until the engine confirms termination.
 
+### Directory preview
+
+Set `target_preview` to true in Setup for both validation and launch. Omitting
+the flag preserves the original closed v1 response. First validate without a
+selector to get eligible targets and `allow_custom_targets`. If permitted,
+enter an additional relative path. Exact eligible paths also work under
+restricted policy. Send either `target_path` or `target_id`, then review
+`target_preview.target`, `project_root`, the applicable `manifest` and ordered
+`gates` with their directories. Launch with the exact validated Setup. A custom
+target need not appear in the list. Never substitute its resolved ID for a path.
+
 ## Errors before streaming
 
 Use the operation's `x-error-codes` allowlist on its referenced response.

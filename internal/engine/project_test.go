@@ -537,3 +537,27 @@ func TestScopedPreparationStopsBeforeAuthorization(t *testing.T) {
 		})
 	}
 }
+
+func TestThreeGateGroups(t *testing.T) {
+	group := func(name string) string {
+		return "[" + strings.Replace(definition, "repo", name+"1", 1) + "," + strings.Replace(definition, "repo", name+"2", 1) + "]"
+	}
+	doc := "version: 1\ngates: " + group("repo") + "\ntarget_gates: " + group("shared") + "\ntargets: [{id: api, language: testlang, path: project, gates: " + group("named") + "}]"
+	p, _, _ := projectPorts(t, doc)
+	p.Detector = fakeDetector{targets: []language.Target{{ID: "demo", Language: "testlang", Path: "project", Metadata: map[string]string{"name": "demo"}}}}
+	got := engine.Run(t.Context(), engine.Assessment{TargetPath: "project", Project: &engine.Project{}}, p)
+	want := []string{"repo1", "repo2", "shared1", "shared2", "named1", "named2"}
+	if got.State != domain.StateCompleted || len(got.Baseline) != len(want) || len(got.Scenarios) != 1 || len(got.Scenarios[0].GateRuns) != len(want) {
+		t.Fatal(got.State, got.Err, got.Scenarios)
+	}
+	for i, name := range want {
+		b, s := got.Baseline[i].Gate, got.Scenarios[0].GateRuns[i].Gate
+		scope := "."
+		if i >= 2 {
+			scope = "project"
+		}
+		if b.Name != name || s.Name != name || b.Scope != scope || s.Scope != scope {
+			t.Fatal(i, b, s)
+		}
+	}
+}

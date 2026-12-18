@@ -62,15 +62,32 @@ const catalog: Wire["Catalog"] = {
     { ...entry, languages: ["future"], cwe: "CWE-7" },
   ],
 };
+function context(names: string[]) {
+  return {
+    target,
+    project_root: ".",
+    manifest: "go.mod",
+    gates: names.map((name) => ({ name, directory: target.path })),
+  };
+}
 const review: Wire["Review"] = {
+  allow_custom_targets: true,
   targets: [target],
   target_id: "api",
   limits,
   gate_names: ["vet", "unit"],
+  target_preview: context(["vet", "unit"]),
   scenario_ids: ["REL-001"],
   catalog_version: "catalog-7",
   selection: { profile: "standard" },
   assessment_id: "deca0001-4123-4fdb-8f6e-0123456789ab",
+};
+const discovery = {
+  ...review,
+  target_id: undefined,
+  target_preview: undefined,
+  assessment_id: undefined,
+  gate_names: [],
 };
 const load = "Load catalog";
 const validate = "Validate configuration";
@@ -168,8 +185,9 @@ test("service and transport failures leave the editor and inherited validation u
   expect(document.body.textContent).not.toContain("private-marker");
   expect(screen.getByText(/Could not load the catalog/)).toBeTruthy();
   expect(yaml.value).toBe("version: 1");
-  await send(validate, review);
+  await send(validate, discovery);
   expect(await calls.at(-1)?.json()).toEqual({
+    target_preview: true,
     url,
     revision,
     config: { source: "explicit", yaml: "version: 1" },
@@ -208,6 +226,7 @@ test("profile changes retain the override while reset returns to inherited valid
   };
   await send(validate, { ...review, selection, scenario_ids: ["OPT-001"] });
   expect(await calls[4]?.json()).toEqual({
+    target_preview: true,
     url,
     revision,
     config: { source: "repository" },
@@ -246,7 +265,7 @@ test("custom requires an inclusion and allows correction after service rejection
   }
   toggle(exclude);
   await send(validate, {
-    ...review,
+    ...discovery,
     selection: { profile: "custom", include: { categories: ["REL"] } },
   });
   expect(screen.getByText("Configuration validated.")).toBeTruthy();
@@ -261,6 +280,7 @@ test("inherited review preserves service settings, order and units without expos
   await send(validate, {
     ...review,
     gate_names: ["<img src='/probe'>", "unit"],
+    target_preview: context(["<img src='/probe'>", "unit"]),
     selection: {
       profile: "extended",
       include: { categories: ["REL"] },
@@ -302,6 +322,8 @@ test("inherited review preserves service settings, order and units without expos
 test("discovery cannot confirm a target even with a prospective id", async () => {
   const { send } = await open();
   await send(validate, review);
+  expect(summary()).toBeNull();
+  await send(validate, discovery);
   expect(summary()?.textContent).toContain("Choose a target");
   chooseTarget();
   expect(summary()).toBeNull();
@@ -310,7 +332,7 @@ test("discovery cannot confirm a target even with a prospective id", async () =>
   expect(screen.getByText(/Target mismatch/)).toBeTruthy();
 });
 test.each([
-  { gate_names: [] },
+  { gate_names: [], target_preview: context([]) },
   { scenario_ids: [] },
   { assessment_id: undefined },
 ])("incomplete setup %j retains effective settings", async (fields) => {
@@ -321,7 +343,7 @@ test.each([
   expect(summary()?.textContent).toContain("4096 bytes");
 });
 test.each([
-  { gate_names: ["same", "same"] },
+  { gate_names: ["same", "same"], target_preview: context(["same", "same"]) },
   { scenario_ids: ["REL-001", "REL-001"] },
   { selection: { profile: "extended" } },
   { selection: { profile: "standard", exclude: { categories: ["REL"] } } },
@@ -347,7 +369,7 @@ test("equivalent filter sets can be reordered without recomputing the effective 
   toggle(include);
   toggle("Include scenario REL-001");
   await send(validate, {
-    ...review,
+    ...discovery,
     selection: {
       profile: "custom",
       include: { ids: ["OPT-001", "REL-001"], categories: [] },
@@ -369,13 +391,13 @@ for (const first of ["catalog", "review"])
     const { send } = await open();
     const limited = { ...catalog, profiles: ["standard"] };
     if (first === "catalog") await send(load, limited);
-    await send(validate, { ...review, ...fields });
+    await send(validate, { ...discovery, ...fields });
     if (first === "review") await send(load, limited);
     expect(summary()).toBeNull();
     expect(screen.getByText(/Catalog mismatch/)).toBeTruthy();
     await send(reload, catalog);
     expect(summary()).toBeNull();
-    await send(validate, review);
+    await send(validate, discovery);
     expect(summary()).toBeTruthy();
   });
 test.each(["reload", "reset"])(
@@ -384,13 +406,13 @@ test.each(["reload", "reset"])(
     const { calls, send } = await open();
     await send(load, catalog);
     select("standard");
-    await send(validate, { ...review, catalog_version: "later" });
+    await send(validate, { ...discovery, catalog_version: "later" });
     await send(/Reload catalog and clear/, service());
     click(validate);
     expect(calls).toHaveLength(6);
     if (action === "reload") await send(reload, catalog);
     else click("Use configuration");
-    await send(validate, review);
+    await send(validate, discovery);
     expect(await calls.at(-1)?.json()).not.toHaveProperty("selection");
     expect(summary()).toBeTruthy();
   },
@@ -455,7 +477,7 @@ test("editing filters cancels pending template replacement and invalidates the e
   const yaml = screen.getByLabelText<HTMLTextAreaElement>("YAML document");
   fireEvent.change(yaml, { target: { value: "version: 1" } });
   select("standard");
-  await send(validate, review);
+  await send(validate, discovery);
   expect(summary()).toBeTruthy();
   const held = deferred();
   vi.spyOn(window, "confirm").mockReturnValueOnce(true);
@@ -469,7 +491,7 @@ test("editing filters cancels pending template replacement and invalidates the e
 test("only a confirmed, complete review binds the original setup, version and private id", async () => {
   const replies: unknown[] = [
     review,
-    { ...review, gate_names: [] },
+    { ...review, gate_names: [], target_preview: context([]) },
     catalog,
     review,
   ];
@@ -504,6 +526,7 @@ test("only a confirmed, complete review binds the original setup, version and pr
   await validateNow();
   expect(result.current.review?.binding).toEqual({
     setup: {
+      target_preview: true,
       url,
       revision,
       config: { source: "explicit", yaml: "version: 1\r\n" },
@@ -519,7 +542,7 @@ test("only a confirmed, complete review binds the original setup, version and pr
 test("the largest v1 limit retains every digit in seconds", async () => {
   const { send } = await open();
   await send(validate, {
-    ...review,
+    ...discovery,
     limits: { ...limits, timeout_ns: Number.MAX_SAFE_INTEGER },
   });
   expect(summary()?.textContent).toContain("9,007,199.254740991 s");
@@ -528,11 +551,11 @@ test("a keyboard reset after conflict restores focus and clears obsolete feedbac
   const { send } = await open();
   await send(load, catalog);
   select("standard");
-  await send(validate, { ...review, catalog_version: "later" });
+  await send(validate, { ...discovery, catalog_version: "later" });
   button("Use configuration").focus();
   click("Use configuration");
   expect(document.activeElement).toBe(button(validate));
-  await send(validate, review);
+  await send(validate, discovery);
   expect(summary()).toBeTruthy();
   expect(screen.queryByText(/Catalog mismatch/)).toBeNull();
 });
@@ -577,6 +600,7 @@ test("a comma in a gate, scenario or filter value never introduces an extra item
   await send(validate, {
     ...review,
     gate_names: ["vet, unit", "  spaced  name "],
+    target_preview: context(["vet, unit", "  spaced  name "]),
     scenario_ids: ["A, B"],
     selection: {
       profile: "custom",
@@ -592,7 +616,11 @@ test("a comma in a gate, scenario or filter value never introduces an extra item
     "vet, unit",
     "  spaced  name ",
   ]);
-  await send(validate, { ...review, gate_names: ["vet", "unit"] });
+  await send(validate, {
+    ...review,
+    gate_names: ["vet", "unit"],
+    target_preview: context(["vet", "unit"]),
+  });
   expect(values()).toEqual(["REL-001", "vet", "unit"]);
 });
 
@@ -603,7 +631,11 @@ test("native execution requires fresh consent for the exact review and idle setu
   await send(validate, review);
   expect(screen.queryByLabelText(consent)).toBeNull();
   chooseTarget();
-  await send(validate, { ...review, gate_names: [] });
+  await send(validate, {
+    ...review,
+    gate_names: [],
+    target_preview: context([]),
+  });
   expect(screen.queryByLabelText(consent)).toBeNull();
   await send(validate, review);
   expect(screen.getByText(/without container isolation/).textContent).toMatch(
@@ -691,6 +723,7 @@ test.each([true, false])(
       catalog_version: "catalog-7",
       native_acknowledged: true,
       setup: {
+        target_preview: true,
         url,
         revision,
         target_id: "api",
@@ -825,4 +858,84 @@ test("a stale catalog invalidates an earlier ready review", async () => {
   await send(load, denied(409, "STALE_SETUP"));
   expect(summary()).toBeNull();
   expect(screen.getByText(/out of date/)).toBeTruthy();
+});
+test.each([
+  { target_preview: undefined },
+  { target_preview: { ...context(["vet", "unit"]), manifest: undefined } },
+  { target_preview: { ...context(["vet", "unit"]), manifest: "package.json" } },
+  { target_preview: context(["unit", "vet"]) },
+  {
+    target_preview: { ...context(["vet", "unit"]), project_root: "../escape" },
+  },
+  { target_preview: { ...context(["vet", "unit"]), manifest: "/host/go.mod" } },
+  {
+    target_preview: {
+      ...context(["vet", "unit"]),
+      target: { ...target, id: "different" },
+    },
+  },
+])("preview disagreement %j prevents confirmation", async (fields) => {
+  const { send } = await open();
+  chooseTarget();
+  await send(validate, { ...review, ...fields });
+  expect(summary()).toBeNull();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+});
+
+test("discovery cannot grant manual permission from an unsolicited preview", async () => {
+  const { send } = await open();
+  await send(validate, review);
+  expect(
+    screen.queryByRole("textbox", { name: "Target directory" }),
+  ).toBeNull();
+  expect(screen.getByText(/Target mismatch/)).toBeTruthy();
+  expect(screen.queryByLabelText(consent)).toBeNull();
+});
+
+test("a custom directory requires its canonical identity and preserves filters", async () => {
+  const { send, calls } = await open();
+  await send(load, catalog);
+  select("custom");
+  toggle("Include category REL");
+  const selection = { profile: "custom", include: { categories: ["REL"] } };
+  const resolved = { ...review, selection };
+  const directory = "services/api/auth";
+  for (const id of ["unrelated", "custom:go:services/api/auth"]) {
+    await send(validate, {
+      ...resolved,
+      target_id: undefined,
+      target_preview: undefined,
+      assessment_id: undefined,
+      gate_names: [],
+    });
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Target directory" }),
+      { target: { value: directory } },
+    );
+    const context = {
+      ...review.target_preview,
+      target: { id, path: directory, language: "go" },
+      gates: review.gate_names.map((name) => ({ name, directory })),
+      manifest: "go.mod",
+      project_root: ".",
+    };
+    await send(validate, {
+      ...resolved,
+      target_id: id,
+      target_preview: context,
+    });
+    expect(await calls.at(-1)?.json()).toMatchObject({
+      selection,
+      target_path: directory,
+    });
+    if (id === "unrelated") expect(screen.queryByLabelText(consent)).toBeNull();
+  }
+  expect(check(consent).checked).toBe(false);
+  toggle(consent);
+  select("standard");
+  expect(screen.queryByLabelText(consent)).toBeNull();
+  expect(
+    screen.getByRole<HTMLInputElement>("textbox", { name: "Target directory" })
+      .value,
+  ).toBe(directory);
 });

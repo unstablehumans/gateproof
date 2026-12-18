@@ -18,7 +18,7 @@ const adapters = {
 };
 const guides = {
   'gates.md': Object.keys(adapters),
-  'configuration.md': ['config-module', 'config-scoped'],
+  'configuration.md': ['config-module', 'config-scoped', 'config-common'],
   'quick-start.md': ['quick-vet'],
 };
 
@@ -47,7 +47,9 @@ export function checkConfig(name, source) {
     const module = config.targets?.[0];
     assert(module?.id && module.language === 'go' && module.path, `${name}: expected a Go target`);
   }
-  const gates = target ? config.targets[0].gates : config.gates;
+  const shared = name === 'config-common';
+  if (shared) assert(config.allow_custom_targets === true, `${name}: expected custom paths`);
+  const gates = shared ? config.target_gates : target ? config.targets[0].gates : config.gates;
   assert(Array.isArray(gates) && gates.length === 1, `${name}: expected one gate`);
   const [gate] = gates;
   assert(gate?.adapter === (adapters[name] ?? 'text'), `${name}: wrong adapter`);

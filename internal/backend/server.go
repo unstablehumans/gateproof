@@ -67,11 +67,11 @@ type session struct {
 	runs    map[string]*run
 }
 type binding struct {
-	input, effective, source [32]byte
-	until                    time.Time
-	pending                  *reservation
-	budget                   time.Duration
-	total                    int
+	input, effective, source, operation [32]byte
+	until                               time.Time
+	pending                             *reservation
+	budget                              time.Duration
+	total                               int
 }
 
 type reservation struct {

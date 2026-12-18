@@ -12,11 +12,11 @@ reports the outcome.
 
 `scan [source]` SHALL assess the current directory by default, a specified
 directory or a permitted public HTTPS Git URL without prompts. Existing
-source restrictions and single-target rules with optional `--target` SHALL
+source restrictions and single-target rules with either selector SHALL
 apply. Scan SHALL use only the explicit `--config` file if given, otherwise
 the captured root configuration. Explicit `--format terminal|json` SHALL
 override the configured format. `--parallel N` SHALL set the maximum
-number of scenarios executing at once, defaulting to 1.
+number of concurrent scenarios, defaulting to 1.
 
 #### Scenario: Default directory
 - **WHEN** scan runs without a positional argument in a valid project
@@ -367,3 +367,20 @@ Local and remote scans SHALL apply trusted storage limits before acquisition, ac
 #### Scenario: Warm host caches
 - **WHEN** a scan reuses external module and build caches
 - **THEN** their contents are excluded from job-owned charges and cleanup while their effect on available filesystem space remains effective
+
+### Requirement: Scan by directory and preview execution
+
+`scan --target-path PATH` SHALL select a directory inside the captured local or Git project. It SHALL be mutually exclusive with `--target ID`. Help, errors and human preview SHALL support EN/RU. Before native execution every resolved scan SHALL show ID, language, target path, owning directory, applicable manifest and each effective gate name and working directory on stderr using safe relative paths.
+
+#### Scenario: Explicit directory
+- **WHEN** a trusted Git or local scan selects service1 inside a root module with JSON format
+- **THEN** stderr shows service1, its root owner and go.mod plus ordered repository and target gate directories before toolchain work
+- **AND** stdout contains only the normal machine report
+
+#### Scenario: Invalid request
+- **WHEN** both selectors are present, an explicit selector is empty or the supplied path is invalid, ambiguous or restricted
+- **THEN** scan exits 2 without a prompt or native execution and gives a safe corrective diagnostic
+
+#### Scenario: Existing invocation
+- **WHEN** no path flag is given
+- **THEN** source position, trust requirements, ID selection and implicit single-candidate behavior are unchanged
