@@ -92,6 +92,10 @@ If the server reports insufficient temporary storage, follow the
 For an accepted run, check its status in the same browser session.
 Save any available partial report before starting a new assessment.
 
+In this example, `REL-001` and `REL-002` are both running `vet`.
+Read the [execution log](./assessment.md#run) to distinguish the
+command outcome from the scenario verdict.
+
 ![Assessment progress shows RUNNING, a count of zero out of two and Cancel assessment.](./images/en-progress.png)
 
 *The count tracks finished scenarios.* If updates pause, choose **Check

@@ -118,17 +118,17 @@ export function createApi(
         "launch",
         () =>
           client.POST("/api/v1/assessments", {
-            params: { header },
+            params: { header, query: { activity: "1" } },
             body: checked("Launch", body),
           }),
         body.assessment_id,
       ),
-    status: (id: string) =>
+    status: (id: string, query: { activity?: "1" } = {}) =>
       call(
         "status",
         () =>
           client.GET("/api/v1/assessments/{id}", {
-            params: { path: path(id) },
+            params: { path: path(id), query },
           }),
         id,
       ),
@@ -137,7 +137,7 @@ export function createApi(
         "cancel",
         () =>
           client.POST("/api/v1/assessments/{id}/cancel", {
-            params: { path: path(id), header },
+            params: { path: path(id), header, query: { activity: "1" } },
           }),
         id,
       ),

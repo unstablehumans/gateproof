@@ -12,6 +12,7 @@ const locales = {
     target: ['Use my YAML', 'Clear target', 'Validate configuration'],
     selection: ['Use configuration', 'Effective settings'],
     launch: 'Launch assessment',
+    logs: ["Pause scrolling","Follow latest","UTC","100","exit code","verdict"],
     recovery: ['Check status', 'Cancel assessment', 'Open report'],
   },
   ru: {
@@ -22,6 +23,7 @@ const locales = {
     target: ['Свой YAML', 'Снять выбор', 'Проверить конфигурацию'],
     selection: ['Из конфигурации', 'Итоговые настройки'],
     launch: 'Запустить оценку',
+    logs: ["Приостановить прокрутку","К новым записям","UTC","100","код выхода","вердикт"],
     recovery: ['Проверить состояние', 'Отменить оценку', 'Открыть отчёт'],
   },
 };
@@ -62,6 +64,7 @@ for (const [lang, labels] of Object.entries(locales)) {
     includesAll(selection, ['standard', 'extended', 'custom', '--profile', 'QLT-001', 'QLT-002',
       '--include-category QLT', '--exclude-id QLT-003', ...labels.selection]);
     includesAll(run, ['--parallel', '1–32', '1–8', 'stderr', 'stdout', 'BASELINE_FAILED', labels.launch]);
+    includesAll(run, labels.logs);
     includesAll(stop, ['Ctrl+C', '130', 'CANCELLED', 'COMPLETED', ...labels.recovery]);
   });
 }

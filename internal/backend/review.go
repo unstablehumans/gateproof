@@ -475,7 +475,7 @@ func (s *Server) prepare(ctx context.Context, w http.ResponseWriter, r *http.Req
 		if f != nil {
 			f.send(w)
 		} else {
-			respond(w, code, data)
+			respond(w, code, project(r, data))
 		}
 		return
 	}

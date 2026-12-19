@@ -68,7 +68,7 @@ func (r Runner) RunGate(ctx context.Context, gate Gate, workspace *language.Work
 	}
 
 	outcome := r.Executor.Run(ctx, execution.Request{
-		Program: gate.Executable, Arguments: append([]string(nil), gate.Arguments...),
+		Observe: gate.Observe, Program: gate.Executable, Arguments: append([]string(nil), gate.Arguments...),
 		Scope: gate.Scope, Workspace: workspace, Timeout: gate.Timeout,
 		OutputBytes: gate.OutputBytes, ToolPath: slices.Clone(r.ToolPath),
 	})

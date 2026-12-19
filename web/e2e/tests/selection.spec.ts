@@ -354,7 +354,8 @@ for (const path of ["services/api", "services/api/internal"])
     expect(setup.target_id).toBeUndefined();
     await project.consent.check();
     const posted = page.waitForRequest(
-      (r) => r.method() === "POST" && r.url().endsWith("/assessments"),
+      (r) =>
+        r.method() === "POST" && r.url().endsWith("/assessments?activity=1"),
     );
     await project.launch.click();
     const request = await posted;

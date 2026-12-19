@@ -341,6 +341,7 @@ test("every operation has a checked success case and reconnect resumes after the
   const reconnect = op["x-reconnect-example"];
   assert.ok(reconnect);
   for (const param of op.parameters.map((p) => resolve(spec, p))) {
+    if (!param.required && !(param.name in reconnect)) continue;
     checkValue(spec, param.schema, reconnect[param.name], param.name);
   }
   const frames = readFileSync("../api/events.sse", "utf8");
@@ -529,5 +530,57 @@ test("strict legacy reviews and opt-in path setups", () => {
       ...response,
       target_preview: extended.target_preview,
     }),
+  );
+});
+test("timed logs are closed, single line, scoped and opt-in", () => {
+  const sample = examples("replay")[0];
+  const entry = {
+    level: "info",
+    message: "Gate completed",
+    sequence: 1,
+    recorded_at: "2026-12-19T13:22:05Z",
+    code: "gate_completed",
+    gate_name: "vet",
+    successful: false,
+    duration_ms: 50,
+    exit_code: 1,
+  };
+  const response = { ...sample.response, active_gates: [], logs: [entry] };
+  delete response.current_gate;
+  checkExchange(spec, { ...sample, response });
+  for (const patch of [
+    { duration_ms: -1 },
+    { message: "a\nb" },
+    { recorded_at: "no" },
+    { recorded_at: "2026-12-19T13:22:05+03:00" },
+    { code: "warning" },
+    { gate_name: "" },
+    { verdict: "ERROR" },
+  ])
+    assert.throws(() =>
+      checkExchange(spec, {
+        ...sample,
+        response: { ...response, logs: [{ ...entry, ...patch }] },
+      }),
+    );
+  delete response.active_gates;
+  assert.throws(() => checkExchange(spec, { ...sample, response }));
+});
+test("native safety notices have a dedicated code and no process details", () => {
+  const warning = {
+    level: "warning",
+    message: "Native execution warning",
+    sequence: 1,
+    recorded_at: "2026-12-19T13:22:05Z",
+    code: "native_warning",
+  };
+  checkValue(spec, spec.components.schemas.TimedLog, warning, "TimedLog");
+  assert.throws(() =>
+    checkValue(
+      spec,
+      spec.components.schemas.TimedLog,
+      { ...warning, command: "synthetic" },
+      "TimedLog",
+    ),
   );
 });

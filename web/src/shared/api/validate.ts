@@ -17,5 +17,43 @@ export function matches<K extends keyof Wire>(
     );
     validators.set(schema, validator);
   }
-  return validator.validate(value).valid;
+  if (!validator.validate(value).valid) return false;
+  if (schema === "Event") {
+    const event = value as Wire["Event"];
+    return (
+      event.kind !== "log" ||
+      !("sequence" in event.payload) ||
+      event.payload.sequence === event.sequence
+    );
+  }
+  if (
+    schema === "Snapshot" ||
+    schema === "TerminalSnapshot" ||
+    schema === "ActiveSnapshot"
+  )
+    return consistent(value as Wire["Snapshot"]);
+  return true;
+}
+
+// JSON Schema cannot express membership or order across separate arrays.
+function consistent(snapshot: Wire["Snapshot"]) {
+  if (!snapshot.active_gates) return true;
+  const active = snapshot.active_scenarios ?? [];
+  let previous = -1;
+  for (const gate of snapshot.active_gates) {
+    const position = active.indexOf(gate.scenario_id);
+    if (position <= previous) return false;
+    previous = position;
+  }
+  let last = 0;
+  for (const log of snapshot.logs) {
+    if (
+      !("sequence" in log) ||
+      log.sequence <= last ||
+      log.sequence > snapshot.sequence
+    )
+      return false;
+    last = log.sequence;
+  }
+  return true;
 }

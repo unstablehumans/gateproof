@@ -255,7 +255,7 @@ export function execution(
           ? await client.launch(payload)
           : operation === "cancel"
             ? await client.cancel(id)
-            : await client.status(id);
+            : await client.status(id, { activity: "1" });
       if (!current()) return;
       accept(result, minimum, operation, recovering);
     } catch (error) {

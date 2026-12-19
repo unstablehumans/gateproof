@@ -222,6 +222,7 @@ paths:
       description: Revalidate and enqueue once per reviewed ID. Identical replay returns existing
         status. Changed inputs or limits require review. Policy denial takes precedence.
       parameters:
+        - $ref: "#/components/parameters/Activity"
         - $ref: "#/components/parameters/Origin"
         - $ref: "#/components/parameters/RequestHeader"
       requestBody:
@@ -271,6 +272,7 @@ paths:
       description: Authoritative assessment state including bounded log tail. Report availability is
         final at termination.
       parameters:
+        - $ref: "#/components/parameters/Activity"
         - $ref: "#/components/parameters/AssessmentId"
       responses:
         "200":
@@ -295,6 +297,7 @@ paths:
       operationId: cancel
       description: Cancellation preserves actual state until confirmed.
       parameters:
+        - $ref: "#/components/parameters/Activity"
         - $ref: "#/components/parameters/AssessmentId"
         - $ref: "#/components/parameters/Origin"
         - $ref: "#/components/parameters/RequestHeader"
@@ -360,6 +363,7 @@ paths:
       description: Replay strictly after Last-Event-ID or, if absent, after the query cursor.
         Continue live. A reset without an ID requires fresh status.
       parameters:
+        - $ref: "#/components/parameters/Activity"
         - $ref: "#/components/parameters/AssessmentId"
         - in: query
           name: after
@@ -997,25 +1001,159 @@ components:
           $ref: "#/components/schemas/Verdict"
           description: Optional for legacy reports.
     Log:
+      oneOf:
+        - $ref: "#/components/schemas/PlainLog"
+        - $ref: "#/components/schemas/TimedLog"
+    PlainLog:
       type: object
       additionalProperties: false
       required:
         - message
         - level
       properties:
-        message:
+        message: &summary
           type: string
           minLength: 1
           maxLength: 512
           description: Masked single-line summary only.
-          pattern: ^[^\r\n]+$
-        level:
+          pattern: '^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]+$'
+        level: &level
           type: string
           enum:
             - info
             - warning
             - error
+    ActivityName:
+      type: string
+      minLength: 1
+      maxLength: 512
+      pattern: '^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]+$'
+    ActiveGate:
+      type: object
+      additionalProperties: false
+      required: [scenario_id, gate_name]
+      properties:
+        scenario_id: &activityName { $ref: "#/components/schemas/ActivityName" }
+        gate_name: *activityName
+    TimedLog:
+      description: Stored in ascending sequence order, with the same sequence and
+        UTC receipt time as the corresponding SSE log payload.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [level, message, sequence, recorded_at, code, state]
+          properties:
+            level: *level
+            message: *summary
+            sequence: { type: integer, minimum: 1, maximum: 9007199254740991 }
+            recorded_at: { $ref: "#/components/schemas/Timestamp" }
+            code: { type: string, enum: [state] }
+            state: { $ref: "#/components/schemas/State" }
+        - type: object
+          additionalProperties: false
+          required: [level, message, sequence, recorded_at, code, outcome]
+          properties:
+            level: *level
+            message: *summary
+            sequence: { type: integer, minimum: 1, maximum: 9007199254740991 }
+            recorded_at: { $ref: "#/components/schemas/Timestamp" }
+            code: { type: string, enum: [baseline_finished] }
+            outcome: { type: string, enum: [passed, failed, interrupted] }
+        - type: object
+          additionalProperties: false
+          required: [level, message, sequence, recorded_at, code, scenario_id]
+          properties:
+            level: *level
+            message: *summary
+            sequence: { type: integer, minimum: 1, maximum: 9007199254740991 }
+            recorded_at: { $ref: "#/components/schemas/Timestamp" }
+            code: { type: string, enum: [scenario_started, mutation_applied] }
+            scenario_id: *activityName
+        - type: object
+          additionalProperties: false
+          required: [level, message, sequence, recorded_at, code, gate_name]
+          properties:
+            level: *level
+            message: *summary
+            sequence: { type: integer, minimum: 1, maximum: 9007199254740991 }
+            recorded_at: { $ref: "#/components/schemas/Timestamp" }
+            code: { type: string, enum: [gate_started, gate_ended] }
+            gate_name: *activityName
+            scenario_id: *activityName
+        - type: object
+          additionalProperties: false
+          required: [level, message, sequence, recorded_at, code, gate_name, successful]
+          properties:
+            level: *level
+            message: *summary
+            sequence: { type: integer, minimum: 1, maximum: 9007199254740991 }
+            recorded_at: { $ref: "#/components/schemas/Timestamp" }
+            code: { type: string, enum: [gate_completed] }
+            gate_name: *activityName
+            scenario_id: *activityName
+            successful: { type: boolean }
+            duration_ms: { type: integer, minimum: 0, maximum: 9007199254740991 }
+            exit_code: { type: integer }
+            timed_out: { type: boolean }
+            failure: { type: string, enum: [error, timeout, cancelled, cleanup, launch] }
+        - type: object
+          additionalProperties: false
+          required: [level, message, sequence, recorded_at, code, scenario_id, verdict]
+          properties:
+            level: *level
+            message: *summary
+            sequence: { type: integer, minimum: 1, maximum: 9007199254740991 }
+            recorded_at: { $ref: "#/components/schemas/Timestamp" }
+            code: { type: string, enum: [scenario_completed] }
+            scenario_id: *activityName
+            verdict: { $ref: "#/components/schemas/Verdict" }
+        - type: object
+          additionalProperties: false
+          required: [level, message, sequence, recorded_at, code, successful]
+          properties:
+            level: *level
+            message: *summary
+            sequence: { type: integer, minimum: 1, maximum: 9007199254740991 }
+            recorded_at: { $ref: "#/components/schemas/Timestamp" }
+            code: { type: string, enum: [cleanup_finished] }
+            successful: { type: boolean }
+        - type: object
+          additionalProperties: false
+          required: [level, message, sequence, recorded_at, code]
+          properties:
+            level: *level
+            message: *summary
+            sequence: { type: integer, minimum: 1, maximum: 9007199254740991 }
+            recorded_at: { $ref: "#/components/schemas/Timestamp" }
+            code: { type: string, enum: [cleanup_started, report_available, report_unavailable, warning, native_warning] }
     Snapshot:
+      allOf:
+        - if:
+            required: [active_gates]
+          then:
+            properties:
+              logs:
+                items: { $ref: "#/components/schemas/TimedLog" }
+              current_gate: *activityName
+              active_scenarios:
+                items: *activityName
+            allOf:
+              - if:
+                  required: [current_gate]
+                then:
+                  properties:
+                    state: { const: BASELINE }
+              - if:
+                  properties:
+                    state: { const: RUNNING }
+                else:
+                  not: { required: [active_scenarios] }
+                  properties:
+                    active_gates: { maxItems: 0 }
+          else:
+            properties:
+              logs:
+                items: { $ref: "#/components/schemas/PlainLog" }
       type: object
       additionalProperties: false
       required:
@@ -1053,6 +1191,12 @@ components:
           items:
             type: string
             minLength: 1
+        active_gates:
+          description: Present with activity=1. Unique owners in active_scenarios order.
+            Empty outside RUNNING. Only baseline uses current_gate in this projection.
+          type: array
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/ActiveGate" }
         current_gate:
           type: string
           minLength: 1
@@ -2115,6 +2259,13 @@ components:
       schema:
         type: string
         const: "1"
+    Activity:
+      name: activity
+      in: query
+      description: Opt into active_gates and timed logs for this response or stream.
+        Omit for legacy snapshots and plain log payloads. Both projections share
+        the same sequence and launch identity.
+      schema: { type: string, const: "1" }
     AssessmentId:
       name: id
       in: path

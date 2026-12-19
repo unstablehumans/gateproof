@@ -1,0 +1,41 @@
+[
+  {
+    "operation": "status",
+    "status": 200,
+    "response": {
+      "assessment_id": "deca0002-4123-4fdb-8f6e-0123456789ab",
+      "state": "RUNNING",
+      "active_scenarios": ["REL-001", "REL-002", "REL-003"],
+      "active_gates": [
+        {"scenario_id": "REL-001", "gate_name": "vet"},
+        {"scenario_id": "REL-002", "gate_name": "vet"}
+      ],
+      "baseline": [],
+      "completed": 0,
+      "total": 3,
+      "logs": [
+        {
+          "level": "info",
+          "message": "Gate started",
+          "code": "gate_started",
+          "sequence": 140,
+          "recorded_at": "2026-12-19T13:22:05.088Z",
+          "scenario_id": "REL-001",
+          "gate_name": "vet"
+        },
+        {
+          "level": "info",
+          "message": "Gate started",
+          "code": "gate_started",
+          "sequence": 141,
+          "recorded_at": "2026-12-19T13:22:05.088Z",
+          "scenario_id": "REL-002",
+          "gate_name": "vet"
+        }
+      ],
+      "truncated": true,
+      "report": "pending",
+      "sequence": 141
+    }
+  }
+]

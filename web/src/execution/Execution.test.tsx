@@ -145,7 +145,9 @@ test.each(["QUEUED", "PREPARING", "BASELINE", "RUNNING", "FINALIZING"])(
       ["GET", "/api/v1/session"],
       ["GET", `/api/v1/assessments/${id}`],
     ]);
-    expect(stream().url).toBe(`/api/v1/assessments/${id}/events?after=8`);
+    expect(stream().url).toBe(
+      `/api/v1/assessments/${id}/events?activity=1&after=8`,
+    );
     for (const value of [
       id,
 
@@ -335,7 +337,7 @@ test("pending cancellation wins over a late read, only terminal status confirms"
     click(cancel);
   });
   expect(requests).toHaveLength(4);
-  expect(requests[3]?.url).toMatch(/\/cancel$/);
+  expect(requests[3]?.url).toMatch(/\/cancel[?]activity=1$/);
   expect(requests[3]?.method).toBe("POST");
   await act(async () =>
     response.resolve(
@@ -524,4 +526,102 @@ test("cancellation access loss with an unreadable body clears data at headers", 
   expect(stream().closed).toBe(true);
   expect(requests).toHaveLength(3);
   expect(document.body.textContent).not.toContain(marker);
+});
+
+const concurrent = {
+  ...active,
+  completed: 0,
+  total: 3,
+  current_gate: undefined,
+  active_scenarios: ["REL-001", "REL-002", "REL-003"],
+  active_gates: ["REL-001", "REL-002"].map((scenario_id) => ({
+    scenario_id,
+    gate_name: "vet",
+  })),
+  logs: [
+    {
+      sequence: 7,
+      recorded_at: "2026-01-02T03:04:05Z",
+      level: "info",
+      message: marker,
+      code: "gate_completed",
+      scenario_id: "REL-001",
+      gate_name: "check",
+      successful: false,
+      exit_code: 1,
+      duration_ms: 123,
+    },
+  ],
+};
+test("reload and reconnect replace scoped gates, preserve one localized outcome and clear on access loss", async () => {
+  const { step, stream, requests } = await open(concurrent);
+  expect(screen.getAllByText("vet")).toHaveLength(2);
+  expect(screen.getByText("REL-003").closest("li")?.textContent).toBe(
+    "REL-003",
+  );
+  expect(screen.getByText(/03:04:05/)).toBeTruthy();
+  expect(document.body.textContent).toContain("Exit code 1");
+  expect(document.body.textContent).toContain("123 ms");
+  expect(document.body.textContent).not.toMatch(/DETECTED|ERROR|probe/);
+  click("RU · Russian");
+  expect(document.body.textContent).toContain("Код выхода 1");
+  expect(requests).toHaveLength(2);
+  await step(
+    {
+      ...concurrent,
+      sequence: 9,
+      active_gates: concurrent.active_gates.slice(1),
+    },
+    () => stream().onerror?.(),
+  );
+  expect(screen.getAllByText("vet")).toHaveLength(1);
+  expect(screen.getAllByText(/03:04:05/)).toHaveLength(1);
+  await step(new Response(null, { status: 401 }), () => stream().onerror?.());
+  expect(document.body.textContent).not.toMatch(/vet|REL-|03:04/);
+});
+test("baseline activity ends on terminal recovery", async () => {
+  const { step, stream } = await open({
+    ...concurrent,
+    state: "BASELINE",
+    active_scenarios: undefined,
+    active_gates: [],
+    current_gate: "slow",
+  });
+  expect(screen.getByText("slow")).toBeTruthy();
+  await step(
+    { ...terminal, total: 3, completed: 3, active_gates: [], logs: [] },
+    () => stream().onerror?.(),
+  );
+  expect(screen.getByText("COMPLETED")).toBeTruthy();
+  expect(screen.queryByText("slow")).toBeNull();
+});
+test("failed launch has no exit or duration and the native warning stays readable", async () => {
+  const entry = {
+    level: "warning",
+    recorded_at: "2026-01-02T03:04:05Z",
+    message: marker,
+  };
+  await open({
+    ...terminal,
+    state: "BASELINE_FAILED",
+    report: "unavailable",
+    completed: 0,
+    active_gates: [],
+    baseline: [{ ...active.baseline[0], successful: false, exit_code: -1 }],
+    logs: [
+      { ...entry, code: "native_warning", sequence: 1 },
+      {
+        ...entry,
+        code: "gate_completed",
+        sequence: 2,
+        gate_name: "unit",
+        successful: false,
+        failure: "launch",
+      },
+    ],
+  });
+  expect(document.body.textContent).toContain("Command failed to start");
+  expect(document.body.textContent).not.toMatch(/Exit code| ms|-1|probe/);
+  expect(document.body.textContent).toContain("without container isolation");
+  expect(document.body.textContent).toContain("public Go module proxy");
 });

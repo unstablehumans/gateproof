@@ -384,3 +384,29 @@ func TestCommandOverrunStopsBeforeDisposal(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCommandActivity(t *testing.T) {
+	e, r := captureFixture(t, "sleep")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var calls []bool
+	r.Observe = func(active bool) {
+		calls = append(calls, active)
+		if active {
+			cancel()
+		}
+	}
+	out := e.Run(ctx, r)
+	if !errors.Is(out.Err, context.Canceled) || len(calls) != 2 || !calls[0] || calls[1] {
+		t.Fatal(out, calls)
+	}
+	e.Policy.Trusted = false
+	if o := e.Run(t.Context(), r); !errors.Is(o.Err, execution.ErrDenied) || len(calls) != 2 {
+		t.Fatal(o, calls)
+	}
+	e.Policy.Trusted = true
+	e.Policy.Commands[0].Path = filepath.Join(t.TempDir(), "missing")
+	if o := e.Run(t.Context(), r); !errors.Is(o.Err, execution.ErrStart) || len(calls) != 2 {
+		t.Fatal(o, calls)
+	}
+}

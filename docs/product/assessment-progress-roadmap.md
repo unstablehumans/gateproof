@@ -10,12 +10,12 @@ Preserve [product requirements](gateproof-mvp-requirements.md) §§8–9,
 
 ## Delivery order
 
-- [ ] O01. `improve-assessment-execution-progress` — show active work and
+- [x] O01. `improve-assessment-execution-progress` — show active work and
   a detailed, recoverable Web execution log.
 - [ ] O02. `add-assessment-resource-usage` — show live assessment totals
   in Web and retain peak memory and disk usage in the shared report.
 
-Start with O01 planning. Keep one change active from planning through
+Keep one change active from planning through
 archive. Begin O02 planning only after the O01 implementation PR merges.
 For each milestone, review the current code and specifications, then submit
 the OpenSpec proposal, design, spec deltas and tasks in a planning PR.

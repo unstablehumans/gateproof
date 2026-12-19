@@ -191,9 +191,9 @@ func (e *Executor) Run(ctx context.Context, r execution.Request) (out execution.
 	budget := &capture{remaining: r.OutputBytes, cancel: cancel}
 	stdout, stderr := &stream{capture: budget}, &stream{capture: budget}
 	if e.Policy.Lease != nil {
-		out.ExitCode, out.Err = guarded(ctx, e.Policy.Lease, cmd, stdout, stderr)
+		out.ExitCode, out.Err = guarded(ctx, e.Policy.Lease, cmd, stdout, stderr, r.Observe)
 	} else {
-		out.ExitCode, out.Err = supervise(ctx, cmd, stdout, stderr)
+		out.ExitCode, out.Err = supervise(ctx, cmd, stdout, stderr, r.Observe)
 	}
 	close(finished)
 	<-joined

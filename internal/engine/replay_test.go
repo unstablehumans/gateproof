@@ -76,6 +76,7 @@ func TestOneCopyPerOperation(t *testing.T) {
 }
 
 type faultyReplay struct {
+	at int
 	*fakeWorkspaceManager
 	cancel context.CancelCauseFunc
 	cause  error
@@ -83,8 +84,8 @@ type faultyReplay struct {
 
 func (m faultyReplay) Allocate(ctx context.Context, snap domain.Snapshot) (*language.Workspace, error) {
 	w, err := m.fakeWorkspaceManager.Allocate(ctx, snap)
-	// Preparation, two baseline gates and validation precede the first replay.
-	if err == nil && len(m.created) == 5 {
+	// With two gates, validation uses allocation four and replay starts at five.
+	if err == nil && len(m.created) == m.at {
 		if m.cancel != nil {
 			m.cancel(m.cause)
 		} else {
@@ -101,7 +102,9 @@ func twoGates() engine.Assessment {
 func TestReplayFailureIsLocal(t *testing.T) {
 	for _, detect := range []bool{false, true} {
 		p, rec, runner, planner, m := testPorts(t)
-		p.Workspaces = faultyReplay{fakeWorkspaceManager: m}
+		p.Workspaces = faultyReplay{fakeWorkspaceManager: m, at: 5}
+		log := &recordingSubscriber{}
+		p.Progress = engine.NewPublisher(log)
 		want := evaluator.VerdictInconclusive
 		if detect {
 			runner.results["vet"] = gates.NewResult("vet", 1, "", "", 0, []gates.Finding{{File: "project/crypto/weak_hash.go", Line: 2}})
@@ -114,6 +117,11 @@ func TestReplayFailureIsLocal(t *testing.T) {
 		row := r.Scenarios[0]
 		if len(row.GateRuns) != 2 || row.GateRuns[0].Verdict != evaluator.VerdictError || row.Verdict != want || !report.Build(r, "test", 0).Incomplete {
 			t.Fatalf("row=%+v", row)
+		}
+		for _, e := range log.find(engine.ProgressGateStarted) {
+			if e.ScenarioID == "S-1" && e.Gate == "lint" {
+				t.Fatal("failed replay reported a start")
+			}
 		}
 		events := strings.Join(rec.events, " ")
 		if strings.Count(events, "gate:lint@") != 1 || strings.Count(events, "gate:vet@") != 2 || strings.Count(events, "validate:") != 1 {
@@ -138,7 +146,7 @@ func TestReplayInterruption(t *testing.T) {
 	for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
 		p, _, _, _, m := testPorts(t)
 		ctx, cancel := context.WithCancelCause(t.Context())
-		p.Workspaces = faultyReplay{fakeWorkspaceManager: m, cancel: cancel, cause: cause}
+		p.Workspaces = faultyReplay{fakeWorkspaceManager: m, at: 5, cancel: cancel, cause: cause}
 		r := engine.Run(ctx, twoGates(), p)
 		if !errors.Is(r.Err, cause) || len(m.released) != 5 || len(r.Scenarios[0].GateRuns) != 0 {
 			t.Fatal(r)
@@ -274,5 +282,25 @@ func TestProtectedValidationHandoff(t *testing.T) {
 				t.Fatal(row)
 			}
 		})
+	}
+}
+
+func TestConfirmedMutation(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		p, _, _, _, m := testPorts(t)
+		if fail {
+			p.Workspaces = faultyReplay{fakeWorkspaceManager: m, at: 4}
+		}
+		log := &recordingSubscriber{}
+		p.Progress = engine.NewPublisher(log)
+		result := engine.Run(t.Context(), twoGates(), p)
+		applied := log.find(engine.ProgressMutationApplied)
+		if fail {
+			if len(applied) != 0 || result.Scenarios[0].Verdict != evaluator.VerdictError {
+				t.Fatal(applied, result.Scenarios)
+			}
+		} else if len(applied) != 1 || applied[0].ScenarioID != "S-1" || len(result.Scenarios[0].GateRuns) != 2 {
+			t.Fatal(log.events)
+		}
 	}
 }

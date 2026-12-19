@@ -45,11 +45,16 @@ test("setup, execution and report use the exact same-origin protocol", async () 
   const review = await api.validate(setup[6].request);
   expect(review.assessment_id).toBe(id);
   expect((await api.launch(runs[0].request)).state).toBe("QUEUED");
-  expect((await api.status(id)).state).toBe("RUNNING");
+  expect((await api.status(id, { activity: "1" })).state).toBe("RUNNING");
   expect((await api.cancel(id)).state).toBe("RUNNING");
   expect(await api.report(id)).toEqual(reports[0].response);
   await api.endSession();
   const requests = transport.mock.calls.map(([r]) => r);
+  expect(requests.slice(7, 10).map((r) => new URL(r.url).search)).toEqual([
+    "?activity=1",
+    "?activity=1",
+    "?activity=1",
+  ]);
   expect(requests.map((r) => `${r.method} ${new URL(r.url).pathname}`)).toEqual(
     [
       "POST /api/v1/session",

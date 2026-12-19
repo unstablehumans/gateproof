@@ -350,11 +350,13 @@ Ordinary development, production builds and `pnpm preview` have no mock API.
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `success` (default)    | Completed report. REL-001 has confirmed detection with incomplete coverage and a gate timeout. REL-002 is missed.    |
 | `baseline`             | Separate baseline failure, no scenarios.                                                                             |
+| `slow`                 | Hold the first baseline command for eight extra seconds. Cancel while it runs to inspect interrupted history.        |
+| `launch-failure`       | A baseline command fails to start. No gate start, exit code or duration appears in the log.                          |
 | `failure`, `timeout`   | Failure after baseline or timeout after one scenario. These and failed baseline have unavailable reports.            |
 | `queue`, `unavailable` | Launch fails with 429 or 503 before acceptance.                                                                      |
 | `stale`                | Launch lowers the timeout cap to 60 seconds. Review again after a 409. The explicit 10.5-second setup remains valid. |
 | `lost`                 | Launch disconnects after acceptance. The UI automatically finds the same run by ID without another launch.           |
-| `logs`                 | 110 additional masked logs. After 100 entries the UI marks truncation and shows the latest 100 summaries.            |
+| `logs`                 | 130 additional masked logs. After 100 entries the UI marks truncation and shows the latest 100 summaries.            |
 | `expiry`               | Setup and each result expire independently after two seconds. Active work continues.                                 |
 | `v2`                   | Full schema 2 results or a partial report if cancelled during the first scenario. Both JSON and HTML are available.  |
 

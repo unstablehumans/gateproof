@@ -192,13 +192,24 @@ func TestNative(t *testing.T) {
 }
 func TestNativeCancel(t *testing.T) {
 	run, j, dir := nativeFixture(t, "/bin/sleep 120")
-	ctx, cancel := context.WithCancel(t.Context())
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
+	var started, ended string
 	r, err := run(ctx, j, func(u backend.Update) {
-		if u.State == domain.StateBaseline {
+		if u.GateStarted != "" {
+			if started != "" || u.Scenario != "" {
+				t.Error("unexpected gate start", u)
+			}
+			started = u.GateStarted
 			cancel()
 		}
+		if u.GateEnded != "" {
+			ended = u.GateEnded
+		}
 	})
+	if started == "" || ended != started {
+		t.Error("expected baseline command lifecycle", started, ended)
+	}
 	if err != nil || r == nil || r.State != domain.StateCancelled {
 		t.Fatal(r, err)
 	}
@@ -215,16 +226,30 @@ func TestNativeScenarioConcurrency(t *testing.T) {
 	j.ScenarioConcurrency = 2
 	j.Explicit = strings.Replace(j.Explicit, "[CRYPTO-001]", "[CRYPTO-001, CRYPTO-002]", 1)
 	var order []string
+	activity := map[string]string{}
 	r, err := run(t.Context(), j, func(u backend.Update) {
+		switch {
+		case u.MutationApplied:
+			activity[u.Scenario] += "apply "
+		case u.GateStarted != "":
+			activity[u.Scenario] += "start "
+		case u.GateEnded != "":
+			activity[u.Scenario] += "end "
+		case u.Gate != nil:
+			activity[u.Scenario] += "complete "
+		}
 		switch {
 		case u.Verdict != "":
 			order = append(order, "completed:"+u.Scenario)
-		case u.Gate == nil && u.Scenario != "":
+		case u.Gate == nil && u.Scenario != "" && !u.MutationApplied && u.GateStarted == "" && u.GateEnded == "":
 			order = append(order, "start:"+u.Scenario)
 		}
 	})
 	if err != nil || r == nil || r.State != domain.StateCompleted {
 		t.Fatalf("%v %+v", err, r)
+	}
+	if !reflect.DeepEqual(activity, map[string]string{"": "start end complete ", "CRYPTO-001": "apply start end complete ", "CRYPTO-002": "apply start end complete "}) {
+		t.Error(activity)
 	}
 	if len(r.Scenarios) != 2 {
 		t.Fatalf("scenarios = %d, want 2", len(r.Scenarios))
@@ -455,10 +480,18 @@ func TestPrivateHandles(t *testing.T) {
 
 func TestNativeDeadline(t *testing.T) {
 	run, j, _ := nativeFixture(t, "/bin/sleep 120")
-	j.Deadline = time.Now().Add(2 * time.Second)
+	j.Deadline = time.Now().Add(6 * time.Second)
 	ctx, cancel := context.WithDeadline(t.Context(), j.Deadline)
 	defer cancel()
-	r, err := run(ctx, j, func(backend.Update) {})
+	var timedOut bool
+	r, err := run(ctx, j, func(u backend.Update) {
+		if u.Gate != nil {
+			timedOut = u.Gate.TimedOut
+		}
+	})
+	if !timedOut {
+		t.Error("missing gate timeout")
+	}
 	if err != nil || r == nil || r.State != domain.StateTimeout || r.Err != "timeout" {
 		t.Fatalf("timeout lost: %v %.250v", err, r)
 	}

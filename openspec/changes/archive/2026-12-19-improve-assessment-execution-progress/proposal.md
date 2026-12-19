@@ -6,9 +6,9 @@ associate concurrent checks with their scenarios after a reload.
 
 ## What Changes
 
-- Track O01 of the [assessment progress roadmap](../../../docs/product/assessment-progress-roadmap.md)
+- Track O01 of the [assessment progress roadmap](../../../../docs/product/assessment-progress-roadmap.md)
   follows archived W08, 10, 11 and 12 and builds on the parallel scheduler
-  and S04 workspace lifecycle. See [requirements](../../../docs/product/gateproof-mvp-requirements.md)
+  and S04 workspace lifecycle. See [requirements](../../../../docs/product/gateproof-mvp-requirements.md)
   §§8–9, 11, 16–18 and 21–23.
 - Show confirmed baseline and per-scenario gate activity, including
   parallel runs, in the existing Web execution view.

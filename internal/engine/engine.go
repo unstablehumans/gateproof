@@ -499,7 +499,7 @@ func runScenario(
 		return run
 	}
 	input := gateInput{binding: binding, plan: plan, halt: halt}
-	validation, err := input.validate(ctx, ports)
+	validation, err := input.validate(ctx, ports, progress)
 	if err != nil {
 		run.Verdict = evaluator.VerdictError
 		run.Err = fmt.Errorf("engine: validate scenario %q: %w", scenario.ID, err)
@@ -583,7 +583,15 @@ func runGates(
 			input.haltOnFailure(inputErr)
 			result.Err = fmt.Errorf("engine: prepare workspace for gate %q: %w", gate.Name, inputErr)
 		} else {
-			gateResult, runErr := ports.Gates.RunGate(ctx, gate, gateWorkspace)
+			invocation := gate
+			invocation.Observe = func(active bool) {
+				kind := ProgressGateEnded
+				if active {
+					kind = ProgressGateStarted
+				}
+				progress.Emit(ProgressEvent{Kind: kind, ScenarioID: scenarioID, Gate: gate.Name})
+			}
+			gateResult, runErr := ports.Gates.RunGate(ctx, invocation, gateWorkspace)
 			result = gateResult
 			result.Gate = gate.Name
 			if runErr != nil {
@@ -601,8 +609,20 @@ func runGates(
 		}
 		runs = append(runs, gateRun)
 		progress.Emit(ProgressEvent{
-			Kind:       ProgressGateCompleted,
-			Outcome:    &GateOutcome{Executable: gate.Executable, Version: result.Version, Successful: gate.IsSuccessful(result), Blocking: gate.IsBlocking(result), ExitCode: result.ExitCode, Findings: len(result.Findings), Duration: result.Duration, TimedOut: result.TimedOut, Termination: result.TerminationReason, Failed: result.Err != nil},
+			Kind: ProgressGateCompleted,
+			Outcome: &GateOutcome{
+				Executable:   gate.Executable,
+				Version:      result.Version,
+				Successful:   gate.IsSuccessful(result),
+				Blocking:     gate.IsBlocking(result),
+				ExitCode:     result.ExitCode,
+				Findings:     len(result.Findings),
+				Duration:     result.Duration,
+				TimedOut:     result.TimedOut || errors.Is(result.Err, context.DeadlineExceeded),
+				Termination:  result.TerminationReason,
+				Failed:       result.Err != nil,
+				LaunchFailed: errors.Is(result.Err, execution.ErrStart) || errors.Is(result.Err, execution.ErrDenied),
+			},
 			ScenarioID: scenarioID,
 			Gate:       gate.Name,
 		})
@@ -651,11 +671,12 @@ func (in gateInput) create(ctx context.Context, ports Ports) (*language.Workspac
 	return w, nil
 }
 
-func (in gateInput) validate(ctx context.Context, ports Ports) (result language.ValidationResult, err error) {
+func (in gateInput) validate(ctx context.Context, ports Ports, progress *progressEmitter) (result language.ValidationResult, err error) {
 	w, err := in.create(ctx, ports)
 	if err != nil {
 		return result, err
 	}
+	progress.Emit(ProgressEvent{Kind: ProgressMutationApplied, ScenarioID: in.binding.ScenarioID})
 	defer func() { err = errors.Join(err, releaseWorkspace(ctx, ports, w, in.halt)) }()
 	if err := ctx.Err(); err != nil {
 		return result, err

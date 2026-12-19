@@ -457,3 +457,19 @@ An allowed unlisted directory SHALL receive a deterministic ID based on language
 - **WHEN** only service1 is declared, custom selection is enabled and tools/tool2 is discovered as go:tools/tool2
 - **THEN** selecting tools/tool2 by path succeeds as custom:go:tools/tool2 with its own module facts and only shared groups
 - **AND** the discovered ID stays outside ID selection and does not collide with the custom ID
+
+### Requirement: Confirm execution activity
+The engine SHALL publish serialized progress for the first successful mutation application per scenario and each confirmed gate command start. Each gate event SHALL identify the gate and its scenario or baseline scope. Existing completion events and evaluation semantics SHALL be preserved.
+
+#### Scenario: Mutation replay
+- **WHEN** a mutation is applied for validation and replayed for two gates
+- **THEN** one application event precedes the two distinct gate starts and each start precedes its completion
+
+#### Scenario: Failed preparation or launch
+- **WHEN** mutation application fails or a gate command cannot start
+- **THEN** no success signal is published for the failed operation
+- **AND** a recorded gate failure remains visible without a fictitious start
+
+#### Scenario: Slow baseline
+- **WHEN** a baseline command starts and remains running
+- **THEN** subscribers receive its start before it exits without a scenario ID

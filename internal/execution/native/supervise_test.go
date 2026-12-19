@@ -77,7 +77,7 @@ func TestSuperviseGroup(t *testing.T) {
 				}()
 			}
 			start := time.Now()
-			code, err := supervise(ctx, cmd, io.Discard, io.Discard)
+			code, err := supervise(ctx, cmd, io.Discard, io.Discard, nil)
 			if time.Since(start) > 8*time.Second {
 				t.Fatal("unbounded cleanup")
 			}

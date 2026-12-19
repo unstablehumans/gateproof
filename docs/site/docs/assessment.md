@@ -155,6 +155,22 @@ Save a copy of any edits. Launching clears the draft even
 if refused. Review the warning, confirm trust and choose **Launch
 assessment**. Follow the stage, completed count and masked logs.
 
+During `BASELINE`, **Current gate** identifies the command running on the
+unchanged project. During `RUNNING`, read each gate beside its scenario
+ID. Two scenarios can run the same gate. An ID alone means there is no
+confirmed running command for that scenario, for example during preparation.
+
+Read **Masked logs** from top to bottom. Times are in UTC. Look for
+the mutation, command start and end, then the gate result with its
+duration and exit code when available. Exit code `1` alone does not
+prove detection. Wait for the scenario verdict. If a command failed
+to start, check the gate configuration with the operator.
+
+Scroll up or choose **Pause scrolling** to inspect earlier entries.
+The run continues. Tab to **Follow latest** and press Enter to return
+to the end. Only the latest 100 summaries are kept. A notice appears
+when older entries are omitted. Changing language keeps the run open.
+
 </div>
 <div data-interface="cli">
 
