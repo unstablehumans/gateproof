@@ -26,7 +26,7 @@ func (s *Server) operation(w http.ResponseWriter, r *http.Request, v *session) {
 	case "GET ":
 		snapshot := j.snapshot()
 		s.mu.Unlock()
-		respond(w, 200, snapshot)
+		respond(w, 200, project(r, snapshot))
 	case "POST cancel":
 		code := 200
 		snapshot := j.snapshot()
@@ -35,7 +35,7 @@ func (s *Server) operation(w http.ResponseWriter, r *http.Request, v *session) {
 			s.cancel(j)
 		}
 		s.mu.Unlock()
-		respond(w, code, snapshot)
+		respond(w, code, project(r, snapshot))
 	case "GET report":
 		doc, terminal := j.doc, j.state.IsTerminal()
 		s.mu.Unlock()
@@ -58,6 +58,7 @@ func (s *Server) operation(w http.ResponseWriter, r *http.Request, v *session) {
 	}
 }
 func (s *Server) events(w http.ResponseWriter, r *http.Request, v *session, j *run) {
+	activity := extended(r)
 	values := r.URL.Query()["after"]
 	if last := r.Header.Values("Last-Event-ID"); len(last) > 0 {
 		values = last
@@ -100,6 +101,9 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request, v *session, j *r
 			s.mu.Unlock()
 			if !live {
 				return
+			}
+			if !activity {
+				e.data = e.legacy
 			}
 			if _, err := fmt.Fprintf(w, "id: %d\ndata: %s\n\n", e.seq, e.data); err != nil {
 				return

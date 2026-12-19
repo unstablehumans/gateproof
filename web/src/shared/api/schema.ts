@@ -430,12 +430,122 @@ export interface components {
       /** @description Optional for legacy reports. */
       verdict?: components["schemas"]["Verdict"];
     };
-    Log: {
+    Log: components["schemas"]["PlainLog"] | components["schemas"]["TimedLog"];
+    PlainLog: {
       /** @description Masked single-line summary only. */
       message: string;
       /** @enum {string} */
       level: "info" | "warning" | "error";
     };
+    ActivityName: string;
+    ActiveGate: {
+      scenario_id: components["schemas"]["ActivityName"];
+      gate_name: components["schemas"]["ActivityName"];
+    };
+    /** @description Stored in ascending sequence order, with the same sequence and UTC receipt time as the corresponding SSE log payload. */
+    TimedLog:
+      | {
+          /** @enum {string} */
+          level: "info" | "warning" | "error";
+          /** @description Masked single-line summary only. */
+          message: string;
+          sequence: number;
+          recorded_at: components["schemas"]["Timestamp"];
+          /** @enum {string} */
+          code: "state";
+          state: components["schemas"]["State"];
+        }
+      | {
+          /** @enum {string} */
+          level: "info" | "warning" | "error";
+          /** @description Masked single-line summary only. */
+          message: string;
+          sequence: number;
+          recorded_at: components["schemas"]["Timestamp"];
+          /** @enum {string} */
+          code: "baseline_finished";
+          /** @enum {string} */
+          outcome: "passed" | "failed" | "interrupted";
+        }
+      | {
+          /** @enum {string} */
+          level: "info" | "warning" | "error";
+          /** @description Masked single-line summary only. */
+          message: string;
+          sequence: number;
+          recorded_at: components["schemas"]["Timestamp"];
+          /** @enum {string} */
+          code: "scenario_started" | "mutation_applied";
+          scenario_id: components["schemas"]["ActivityName"];
+        }
+      | {
+          /** @enum {string} */
+          level: "info" | "warning" | "error";
+          /** @description Masked single-line summary only. */
+          message: string;
+          sequence: number;
+          recorded_at: components["schemas"]["Timestamp"];
+          /** @enum {string} */
+          code: "gate_started" | "gate_ended";
+          gate_name: components["schemas"]["ActivityName"];
+          scenario_id?: components["schemas"]["ActivityName"];
+        }
+      | {
+          /** @enum {string} */
+          level: "info" | "warning" | "error";
+          /** @description Masked single-line summary only. */
+          message: string;
+          sequence: number;
+          recorded_at: components["schemas"]["Timestamp"];
+          /** @enum {string} */
+          code: "gate_completed";
+          gate_name: components["schemas"]["ActivityName"];
+          scenario_id?: components["schemas"]["ActivityName"];
+          successful: boolean;
+          duration_ms?: number;
+          exit_code?: number;
+          timed_out?: boolean;
+          /** @enum {string} */
+          failure?: "error" | "timeout" | "cancelled" | "cleanup" | "launch";
+        }
+      | {
+          /** @enum {string} */
+          level: "info" | "warning" | "error";
+          /** @description Masked single-line summary only. */
+          message: string;
+          sequence: number;
+          recorded_at: components["schemas"]["Timestamp"];
+          /** @enum {string} */
+          code: "scenario_completed";
+          scenario_id: components["schemas"]["ActivityName"];
+          verdict: components["schemas"]["Verdict"];
+        }
+      | {
+          /** @enum {string} */
+          level: "info" | "warning" | "error";
+          /** @description Masked single-line summary only. */
+          message: string;
+          sequence: number;
+          recorded_at: components["schemas"]["Timestamp"];
+          /** @enum {string} */
+          code: "cleanup_finished";
+          successful: boolean;
+        }
+      | {
+          /** @enum {string} */
+          level: "info" | "warning" | "error";
+          /** @description Masked single-line summary only. */
+          message: string;
+          sequence: number;
+          recorded_at: components["schemas"]["Timestamp"];
+          /** @enum {string} */
+          code:
+            | "cleanup_started"
+            | "report_available"
+            | "report_unavailable"
+            | "warning"
+            | "native_warning";
+        };
     Snapshot: {
       assessment_id: components["schemas"]["Id"];
       state: components["schemas"]["State"];
@@ -444,6 +554,8 @@ export interface components {
       total: number;
       /** @description Scenario IDs currently in flight, in selection order. */
       active_scenarios?: string[];
+      /** @description Present with activity=1. Unique owners in active_scenarios order. Empty outside RUNNING. Only baseline uses current_gate in this projection. */
+      active_gates?: components["schemas"]["ActiveGate"][];
       current_gate?: string;
       logs: components["schemas"]["Log"][];
       truncated: boolean;
@@ -451,7 +563,7 @@ export interface components {
       /** @enum {string} */
       report: "pending" | "available" | "unavailable";
       sequence: number;
-    };
+    } & unknown;
     Finding: {
       file: string;
       line: number;
@@ -862,6 +974,8 @@ export interface components {
     /** @description Browser-supplied. Require exact match to the trusted origin. */
     Origin: string;
     RequestHeader: "1";
+    /** @description Opt into active_gates and timed logs for this response or stream. Omit for legacy snapshots and plain log payloads. Both projections share the same sequence and launch identity. */
+    Activity: "1";
     AssessmentId: components["schemas"]["Id"];
   };
   requestBodies: never;
@@ -1106,7 +1220,10 @@ export interface operations {
   };
   launch: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Opt into active_gates and timed logs for this response or stream. Omit for legacy snapshots and plain log payloads. Both projections share the same sequence and launch identity. */
+        activity?: components["parameters"]["Activity"];
+      };
       header: {
         /** @description Browser-supplied. Require exact match to the trusted origin. */
         Origin: components["parameters"]["Origin"];
@@ -1153,7 +1270,10 @@ export interface operations {
   };
   status: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Opt into active_gates and timed logs for this response or stream. Omit for legacy snapshots and plain log payloads. Both projections share the same sequence and launch identity. */
+        activity?: components["parameters"]["Activity"];
+      };
       header?: never;
       path: {
         id: components["parameters"]["AssessmentId"];
@@ -1180,7 +1300,10 @@ export interface operations {
   };
   cancel: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Opt into active_gates and timed logs for this response or stream. Omit for legacy snapshots and plain log payloads. Both projections share the same sequence and launch identity. */
+        activity?: components["parameters"]["Activity"];
+      };
       header: {
         /** @description Browser-supplied. Require exact match to the trusted origin. */
         Origin: components["parameters"]["Origin"];
@@ -1251,6 +1374,8 @@ export interface operations {
   events: {
     parameters: {
       query: {
+        /** @description Opt into active_gates and timed logs for this response or stream. Omit for legacy snapshots and plain log payloads. Both projections share the same sequence and launch identity. */
+        activity?: components["parameters"]["Activity"];
         after: number;
       };
       header?: {

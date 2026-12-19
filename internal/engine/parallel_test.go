@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -116,6 +117,8 @@ func (r *blockingRunner) RunGate(
 	gate gates.Gate,
 	w *language.Workspace,
 ) (gates.Result, error) {
+	gate.Observe(true)
+	defer gate.Observe(false)
 	r.mu.Lock()
 	r.calls++
 	call := r.calls
@@ -267,6 +270,15 @@ func TestRunInterruptionWithSeveralScenariosInFlight(t *testing.T) {
 					t.Fatalf("recorded runs = %d, want %d", len(result.Scenarios), len(ids))
 				}
 				for i, run := range result.Scenarios {
+					var order []engine.ProgressKind
+					for _, e := range events.snapshot() {
+						if e.ScenarioID == ids[i] {
+							order = append(order, e.Kind)
+						}
+					}
+					if !slices.Equal(order, []engine.ProgressKind{engine.ProgressScenarioStarted, engine.ProgressMutationApplied, engine.ProgressGateStarted, engine.ProgressGateEnded, engine.ProgressGateCompleted, engine.ProgressScenarioCompleted}) {
+						t.Errorf("%s: %v", ids[i], order)
+					}
 					if run.Scenario.ID != ids[i] {
 						t.Errorf("run %d = %s, want %s (runs must follow selection order)", i, run.Scenario.ID, ids[i])
 					}

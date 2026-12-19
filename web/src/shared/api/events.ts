@@ -3,7 +3,7 @@ import { matches, type Wire } from "./validate";
 export function streamUrl(id: string, after: number) {
   if (!matches("Id", id) || !Number.isSafeInteger(after) || after < 0)
     throw new RangeError("INVALID_CURSOR");
-  return `/api/v1/assessments/${id}/events?after=${after}`;
+  return `/api/v1/assessments/${id}/events?activity=1&after=${after}`;
 }
 
 type Update =

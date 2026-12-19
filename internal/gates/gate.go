@@ -19,6 +19,9 @@ type FindingsSource struct{ Stream, File string }
 // implicit shell is introduced and arguments are never combined into a
 // shell command string.
 type Gate struct {
+	// Observe is scoped to one invocation. It receives true after process
+	// start and false at shutdown. Setup failures produce neither signal.
+	Observe func(active bool) `json:"-" yaml:"-"`
 	// Name is the unique gate name.
 	Name string
 	// Executable is the program to run.

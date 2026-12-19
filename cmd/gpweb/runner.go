@@ -28,6 +28,7 @@ import (
 )
 
 const maxInput = 16 << 20
+const maxRunnerOutput = 72 << 20
 
 type request struct {
 	Storage disk.Handoff
@@ -58,7 +59,17 @@ func (p publisher) OnProgress(e engine.ProgressEvent) {
 	case engine.ProgressScenarioCompleted:
 		u.Scenario = e.ScenarioID
 		u.Verdict = e.Verdict.String()
+	case engine.ProgressMutationApplied:
+		u.Scenario = e.ScenarioID
+		u.MutationApplied = true
+	case engine.ProgressGateStarted:
+		u.Scenario = e.ScenarioID
+		u.GateStarted = e.Gate
+	case engine.ProgressGateEnded:
+		u.Scenario = e.ScenarioID
+		u.GateEnded = e.Gate
 	case engine.ProgressGateCompleted:
+		u.LaunchFailed = e.Outcome.LaunchFailed
 		g := e.Outcome
 		u.Scenario = e.ScenarioID
 		u.Gate = &report.GateRun{Name: e.Gate, Executable: report.BaseName(g.Executable), Version: g.Version, Successful: g.Successful, Blocking: g.Blocking, ExitCode: g.ExitCode, Findings: g.Findings, Duration: g.Duration, TimedOut: g.TimedOut, Termination: g.Termination}
@@ -264,7 +275,7 @@ func runLeased(ctx context.Context, j backend.Job, dir, goPath string, lease *os
 		_ = w.Close()
 		done <- err
 	}()
-	output := &io.LimitedReader{R: r, N: (72 << 20) + 1}
+	output := &io.LimitedReader{R: r, N: maxRunnerOutput + 1}
 	dec := json.NewDecoder(output)
 	dec.DisallowUnknownFields()
 	var failure error

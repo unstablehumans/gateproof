@@ -45,7 +45,7 @@ test("inspect the GitHub page and recover from denied repository gates", async (
   page.on("request", (request) => {
     if (
       request.method() === "POST" &&
-      request.url() === `${baseURL}/api/v1/assessments`
+      request.url() === `${baseURL}/api/v1/assessments?activity=1`
     )
       launches++;
   });

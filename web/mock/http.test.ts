@@ -208,7 +208,9 @@ test("review binds only supported launch-ready configurations", async () => {
     code: "INVALID_CONFIG",
   });
   expect((await api.validate(setup)).assessment_id).not.toBe(id);
-  await expect(api.status(id)).rejects.toMatchObject({ code: "NOT_FOUND" });
+  await expect(api.status(id, { activity: "1" })).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
 });
 test("stale or forbidden inputs, acknowledgment and exactly-once launch", async () => {
   const { api } = await start();
@@ -237,13 +239,15 @@ test("stale or forbidden inputs, acknowledgment and exactly-once launch", async 
       setup: { ...launch.setup, url: "https://denied.invalid/other" },
     }),
   ).rejects.toMatchObject({ status: 403 });
-  await expect(api.status(id)).rejects.toMatchObject({ status: 404 });
+  await expect(api.status(id, { activity: "1" })).rejects.toMatchObject({
+    status: 404,
+  });
   const results = await Promise.all([
     api.raw("assessments", launch),
     api.raw("assessments", launch),
   ]);
   expect(results.map((r) => r.status).sort()).toEqual([200, 202]);
-  expect((await api.status(id)).state).toBe("QUEUED");
+  expect((await api.status(id, { activity: "1" })).state).toBe("QUEUED");
 });
 test.each([
   ["queue", 429],
@@ -253,7 +257,9 @@ test.each([
   const { api } = await start(name);
   await api.validate(setup);
   await expect(api.launch(launch)).rejects.toMatchObject({ status });
-  await expect(api.status(id)).rejects.toMatchObject({ status: 404 });
+  await expect(api.status(id, { activity: "1" })).rejects.toMatchObject({
+    status: 404,
+  });
 });
 test("lost response retains the accepted run", async () => {
   const { api } = await start("lost");
@@ -261,7 +267,9 @@ test("lost response retains the accepted run", async () => {
   await expect(api.launch(launch)).rejects.toMatchObject({
     code: "TRANSPORT_ERROR",
   });
-  expect(await api.launch(launch)).toEqual(await api.status(id));
+  expect(await api.launch(launch)).toEqual(
+    await api.status(id, { activity: "1" }),
+  );
   expect((await api.cancel(id)).state).toBe("QUEUED");
 });
 async function run(name = "success") {
@@ -285,7 +293,7 @@ test.each([true, false])(
       await api.cancel(id);
     }
     clock.advance(30000);
-    const status = await api.status(id);
+    const status = await api.status(id, { activity: "1" });
     const report = await api.report(id);
     expect(report.schema_version).toBe(2);
     for (const row of report.scenarios)
@@ -344,12 +352,12 @@ test("time drives progress even without subscriptions and reports stay consisten
     "RUNNING",
   ]) {
     a.clock.advance(500);
-    expect((await a.api.status(id)).state).toBe(state);
+    expect((await a.api.status(id, { activity: "1" })).state).toBe(state);
   }
-  expect((await b.api.status(id)).state).toBe("QUEUED");
+  expect((await b.api.status(id, { activity: "1" })).state).toBe("QUEUED");
   for (const ctx of [a, b]) ctx.clock.advance(30000);
-  const status = await a.api.status(id);
-  expect(status).toEqual(await b.api.status(id));
+  const status = await a.api.status(id, { activity: "1" });
+  expect(status).toEqual(await b.api.status(id, { activity: "1" }));
   expect(status).toMatchObject({
     state: "COMPLETED",
     completed: 2,
@@ -383,7 +391,7 @@ test("time drives progress even without subscriptions and reports stay consisten
   expect(report.high_critical?.scenario_ids).toContain("REL-002");
   expect(await a.api.cancel(id)).toEqual(status);
   a.dispose();
-  expect(await b.api.status(id)).toEqual(status);
+  expect(await b.api.status(id, { activity: "1" })).toEqual(status);
 });
 test.each([
   ["baseline", "BASELINE_FAILED"],
@@ -392,7 +400,7 @@ test.each([
 ])("%s prevents any late success", async (name, state) => {
   const { api, clock } = await run(name);
   clock.advance(30000);
-  const status = await api.status(id);
+  const status = await api.status(id, { activity: "1" });
   expect(status.state).toBe(state);
   if (state === "BASELINE_FAILED") {
     expect(status.baseline.some((g) => !g.successful)).toBe(true);
@@ -418,7 +426,7 @@ test("active cancellation is confirmed later with partial results", async () => 
     expect((await response.json()).state).toBe("RUNNING");
   }
   clock.advance(30000);
-  const snapshot = await api.status(id);
+  const snapshot = await api.status(id, { activity: "1" });
   expect(snapshot.state).toBe("CANCELLED");
   const report = await api.report(id);
   checkReport(review, snapshot, report);
@@ -432,7 +440,7 @@ test("completion wins when already finalizing", async () => {
   const { api, clock } = await run();
   for (let n = 0; n < 25; n++) {
     clock.advance(500);
-    if ((await api.status(id)).state === "FINALIZING") break;
+    if ((await api.status(id, { activity: "1" })).state === "FINALIZING") break;
   }
   expect((await api.cancel(id)).state).toBe("FINALIZING");
   clock.advance(500);
@@ -452,7 +460,11 @@ test("explicit YAML resolves the implicit target, pins a precise timeout and rep
   expect(review.scenario_ids).toEqual(["REL-001"]);
   await api.launch({ ...launch, setup: { ...input, target_id: "api" } });
   clock.advance(20000);
-  checkReport(review, await api.status(id), await api.report(id));
+  checkReport(
+    review,
+    await api.status(id, { activity: "1" }),
+    await api.report(id),
+  );
 });
 test("an invalid setup body is rejected without ending the session", async () => {
   const { api } = await start();
@@ -483,26 +495,32 @@ function frames(source: string, after: number) {
 test("read-subscribe race, replay into live SSE and terminal report", async () => {
   const { api, clock } = await run();
   clock.advance(4000);
-  expect((await api.status(id)).sequence).toBe(8);
+  const cursor = (await api.status(id, { activity: "1" })).sequence;
   clock.advance(500);
-  const response = await api.raw(events(8));
+  const response = await api.raw(events(cursor));
   expect(response.status).toBe(200);
   clock.advance(10000);
   const source = await response.text();
-  const updates = frames(source, 8);
-  expect(() => frames(source.replace("id: 9", "id: 8"), 8)).toThrow();
-  expect(updates[0]?.sequence).toBe(9);
+  const updates = frames(source, cursor);
+  expect(() =>
+    frames(source.replace(`id: ${cursor + 1}`, `id: ${cursor}`), cursor),
+  ).toThrow();
+  expect(updates[0]?.sequence).toBe(cursor + 1);
   const terminal = updates.at(-1);
   expect(terminal).toMatchObject({
     kind: "state_changed",
     payload: { state: "COMPLETED" },
   });
-  expect((await api.status(id)).sequence).toBe(terminal?.sequence);
+  expect((await api.status(id, { activity: "1" })).sequence).toBe(
+    terminal?.sequence,
+  );
   expect((await api.report(id)).state).toBe("COMPLETED");
-  const resumed = await api.raw(events(8), undefined, {
-    "Last-Event-ID": "11",
+  const resumed = await api.raw(events(cursor), undefined, {
+    "Last-Event-ID": String(cursor + 3),
   });
-  expect(frames(await resumed.text(), 11)[0]?.sequence).toBe(12);
+  expect(frames(await resumed.text(), cursor + 3)[0]?.sequence).toBe(
+    cursor + 4,
+  );
   const all = frames(await (await api.raw(events())).text(), 0);
   expect(new Set(all.map((e) => e.kind))).toEqual(
     new Set([
@@ -540,11 +558,11 @@ test("logs truncate independently of replay, recovery continues after disconnect
   const { api, clock } = await run("logs");
   const initial = await api.raw(events());
   await initial.body?.cancel();
-  clock.advance(58000);
-  const status = await api.status(id);
+  clock.advance(68000);
+  const status = await api.status(id, { activity: "1" });
   expect(status.truncated).toBe(true);
   expect(status.logs).toHaveLength(100);
-  expect(status.logs[99]?.message).toContain("[masked] 110");
+  expect(status.logs[99]?.message).toContain("[masked] 130");
   expect(await (await api.raw(events())).text()).toBe(
     'data: {"kind":"reset"}\n\n',
   );
@@ -557,23 +575,25 @@ test("logs truncate independently of replay, recovery continues after disconnect
 test("work and results survive setup expiry until their own cutoff", async () => {
   const { api, clock } = await run("expiry");
   clock.advance(2000);
-  expect((await api.status(id)).expires_at).toBeUndefined();
+  expect((await api.status(id, { activity: "1" })).expires_at).toBeUndefined();
   await expect(api.capabilities()).rejects.toMatchObject({
     code: "STALE_SETUP",
   });
   for (
     let step = 0;
-    step < 30 && (await api.status(id)).report === "pending";
+    step < 30 && (await api.status(id, { activity: "1" })).report === "pending";
     step++
   )
     clock.advance(500);
-  const result = await api.status(id);
+  const result = await api.status(id, { activity: "1" });
   expect(Date.parse(result.expires_at ?? "")).toBe(clock.now() + 2000);
   await api.bootstrap();
   clock.advance(1999);
-  expect(await api.status(id)).toEqual(result);
+  expect(await api.status(id, { activity: "1" })).toEqual(result);
   clock.advance(1);
-  await expect(api.status(id)).rejects.toMatchObject({ status: 401 });
+  await expect(api.status(id, { activity: "1" })).rejects.toMatchObject({
+    status: 401,
+  });
 });
 test.each(["end", "restart"])(
   "session %s cuts off streams and invalidates every owned resource",
@@ -625,7 +645,7 @@ test("selection of only REL-002 preserves precomputed misses and removes unrelat
   await api.launch(body);
   clock.advance(20000);
   const report = await api.report(id);
-  checkReport(review, await api.status(id), report);
+  checkReport(review, await api.status(id, { activity: "1" }), report);
   expect(report.scenarios).toMatchObject([
     { id: "REL-002", verdict: "MISSED", evidence: [] },
   ]);
@@ -715,7 +735,7 @@ test("unexpected request bodies cannot cancel an active run", async () => {
   });
   expect(response.status).toBe(400);
   clock.advance(30000);
-  expect((await api.status(id)).state).toBe("COMPLETED");
+  expect((await api.status(id, { activity: "1" })).state).toBe("COMPLETED");
 });
 test("changed server ceiling leaves a reviewed setup below both limits launchable", async () => {
   const { api } = await start("stale");
@@ -756,16 +776,22 @@ test("the first outcome expires while a second remains readable", async () => {
   const second = (await api.validate(setup)).assessment_id;
   if (!second) throw Error("No second review");
   await api.launch({ ...launch, assessment_id: second });
-  for (let i = 0; i < 30 && (await api.status(id)).report === "pending"; i++)
+  for (
+    let i = 0;
+    i < 30 && (await api.status(id, { activity: "1" })).report === "pending";
+    i++
+  )
     clock.advance(500);
-  const first = await api.status(id);
+  const first = await api.status(id, { activity: "1" });
   clock.advance(1000);
   const last = await api.status(second);
   expect(
     Date.parse(last.expires_at ?? "") - Date.parse(first.expires_at ?? ""),
   ).toBe(1000);
   clock.advance(1000);
-  await expect(api.status(id)).rejects.toMatchObject({ status: 404 });
+  await expect(api.status(id, { activity: "1" })).rejects.toMatchObject({
+    status: 404,
+  });
   await expect(api.launch(launch)).rejects.toMatchObject({ status: 404 });
   expect(await api.status(second)).toEqual(last);
   clock.advance(1000);
@@ -808,4 +834,75 @@ test("path opt-in binds the original selector and replacement policy", async () 
     }),
   ).rejects.toMatchObject({ code: "STALE_SETUP" });
   await api.launch({ ...launch, setup: path });
+});
+
+test("projection changes preserve identity, concurrent gates and replay", async () => {
+  const { api, clock } = await run();
+  clock.advance(2500);
+  const after = (await api.status(id, { activity: "1" })).sequence;
+  clock.advance(1500);
+  const status = await api.status(id, { activity: "1" });
+  expect(status.active_gates).toEqual(
+    ["REL-001", "REL-002"].map((scenario_id) => ({
+      scenario_id,
+      gate_name: "vet",
+    })),
+  );
+  const resumed = await api.raw(events(after));
+  expect(await api.launch(launch)).toEqual(status);
+  const legacy = await (await api.raw("assessments", launch)).json();
+  expect(legacy).not.toHaveProperty("active_gates");
+  expect(legacy.sequence).toBe(status.sequence);
+  expect(legacy.logs).toEqual(
+    status.logs.map(({ message, level }) => ({ message, level })),
+  );
+  clock.advance(30000);
+  const plain = frames(
+    await (await api.raw(`assessments/${id}/events?after=0`)).text(),
+    0,
+  );
+  const timed = frames(await (await api.raw(events())).text(), 0);
+  expect(frames(await resumed.text(), after)).toEqual(
+    timed.filter((e) => e.sequence > after),
+  );
+  expect(timed.map((e) => e.sequence)).toEqual(plain.map((e) => e.sequence));
+  const history = timed
+    .filter((e) => e.kind === "log" && e.sequence <= status.sequence)
+    .map((e) => e.payload);
+  expect(history).toEqual(status.logs);
+  expect(
+    plain
+      .filter((e) => e.kind === "log" && e.sequence <= status.sequence)
+      .map((e) => e.payload),
+  ).toEqual(legacy.logs);
+});
+test("slow baseline remains visible until cancellation and never claims success", async () => {
+  const { api, clock } = await run("slow");
+  clock.advance(3000);
+  expect((await api.cancel(id)).current_gate).toBe("vet");
+  clock.advance(500);
+  const status = await api.status(id, { activity: "1" });
+  expect(status.state).toBe("CANCELLED");
+  expect(status.current_gate).toBeUndefined();
+  expect(status.logs).toContainEqual(
+    expect.objectContaining({
+      code: "baseline_finished",
+      outcome: "interrupted",
+    }),
+  );
+});
+test("failed launch has no start, exit or duration", async () => {
+  const { api, clock } = await run("launch-failure");
+  clock.advance(30000);
+  const status = await api.status(id, { activity: "1" });
+  expect(status.state).toBe("BASELINE_FAILED");
+  expect(status.logs).not.toContainEqual(
+    expect.objectContaining({ code: "gate_started" }),
+  );
+  const failed = status.logs.find(
+    (log) => "code" in log && log.code === "gate_completed",
+  );
+  expect(failed).toMatchObject({ failure: "launch", successful: false });
+  expect(failed).not.toHaveProperty("duration_ms");
+  expect(failed).not.toHaveProperty("exit_code");
 });

@@ -10,7 +10,7 @@ import {
   review,
   template,
 } from "./fixtures.ts";
-import { Run } from "./run.ts";
+import { plainLog, Run } from "./run.ts";
 
 export type Clock = {
   now: () => number;
@@ -86,6 +86,8 @@ function stream(req: IncomingMessage, res: ServerResponse, url: URL, run: Run) {
       res.end();
       return;
     }
+    if (event.kind === "log" && url.searchParams.get("activity") !== "1")
+      event = { ...event, payload: plainLog(event.payload) };
     res.write(`id: ${event.sequence}\ndata: ${JSON.stringify(event)}\n\n`);
   });
   if (!unsubscribe) {
@@ -148,6 +150,7 @@ export function createMock(
     const url = new URL(req.url ?? "/", origin);
     if (!url.pathname.startsWith("/api/v1/"))
       return reject(res, 404, "NOT_FOUND");
+    const activity = url.searchParams.get("activity") === "1";
     const path = url.pathname.slice("/api/v1".length);
     const route = `${req.method} ${path}`;
     const token =
@@ -286,7 +289,7 @@ export function createMock(
         }) !== binding.digest
       )
         return reject(res, 409, "STALE_SETUP");
-      if (binding.run) return send(res, 200, binding.run.snapshot);
+      if (binding.run) return send(res, 200, binding.run.project(activity));
       // This case lowers policy once, between review and first acceptance.
       if (name === "stale")
         session.limits = { ...session.limits, timeout_ns: 60000000000 };
@@ -315,7 +318,7 @@ export function createMock(
         res.destroy();
         return;
       }
-      return send(res, 202, binding.run.snapshot);
+      return send(res, 202, binding.run.project(activity));
     }
     const match = /^\/assessments\/([^/]+)(?:\/(cancel|events|report))?$/.exec(
       path,
@@ -325,13 +328,13 @@ export function createMock(
       if (!matches("Id", id)) return reject(res, 400, "BAD_REQUEST");
       const run = session.bindings.get(id)?.run;
       if (!run) return reject(res, 404, "NOT_FOUND");
-      if (!action && !mutation) return send(res, 200, run.snapshot);
+      if (!action && !mutation) return send(res, 200, run.project(activity));
       if (action === "cancel" && req.method === "POST") {
         if (run.snapshot.report === "pending") {
           run.cancel();
-          return send(res, 202, run.snapshot);
+          return send(res, 202, run.project(activity));
         }
-        return send(res, 200, run.snapshot);
+        return send(res, 200, run.project(activity));
       }
       if (action === "events" && !mutation) return stream(req, res, url, run);
       if (action === "report" && !mutation) {

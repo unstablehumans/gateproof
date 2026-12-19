@@ -59,7 +59,8 @@ for (const [kind, url, ref] of [
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("request", (r) => {
-      if (r.method() === "POST" && r.url().endsWith("/assessments")) launches++;
+      if (r.method() === "POST" && r.url().endsWith("/assessments?activity=1"))
+        launches++;
       if (r.url().includes("/events?")) streams++;
     });
     await setup.open(origin);

@@ -17,6 +17,9 @@ const (
 	ProgressScenarioStarted
 	ProgressScenarioCompleted
 	ProgressGateCompleted
+	ProgressMutationApplied
+	ProgressGateStarted
+	ProgressGateEnded
 )
 
 // String returns the canonical name of the event kind.
@@ -28,6 +31,12 @@ func (k ProgressKind) String() string {
 		return "SCENARIO_STARTED"
 	case ProgressScenarioCompleted:
 		return "SCENARIO_COMPLETED"
+	case ProgressMutationApplied:
+		return "MUTATION_APPLIED"
+	case ProgressGateStarted:
+		return "GATE_STARTED"
+	case ProgressGateEnded:
+		return "GATE_ENDED"
 	case ProgressGateCompleted:
 		return "GATE_COMPLETED"
 	default:
@@ -49,7 +58,7 @@ type ProgressEvent struct {
 	ScenarioID string
 	// Verdict is the scenario outcome for scenario-completion events.
 	Verdict evaluator.Verdict
-	// Gate is the gate name for gate-completion events.
+	// Gate is the gate name for gate activity and completion events.
 	Gate string
 	// Outcome is set only for a completed gate. It carries no streams or arguments.
 	Outcome *GateOutcome
@@ -88,5 +97,5 @@ type GateOutcome struct {
 	Duration             time.Duration
 	TimedOut             bool
 	Termination          string
-	Failed               bool
+	Failed, LaunchFailed bool
 }

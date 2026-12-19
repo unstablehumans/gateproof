@@ -13,7 +13,7 @@ import (
 
 // supervise owns both pipes. Waiting for the leader must never depend on
 // descendants closing their inherited writers.
-func supervise(ctx context.Context, cmd *exec.Cmd, stdout, stderr io.Writer) (int, error) {
+func supervise(ctx context.Context, cmd *exec.Cmd, stdout, stderr io.Writer, observe func(bool)) (int, error) {
 	if err := context.Cause(ctx); err != nil {
 		return -1, err
 	}
@@ -53,6 +53,12 @@ func supervise(ctx context.Context, cmd *exec.Cmd, stdout, stderr io.Writer) (in
 	go drain(stderr, er)
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
+	if observe != nil {
+		// Never delay cancellation or pipe draining on progress delivery.
+		started := make(chan struct{})
+		go func() { observe(true); close(started) }()
+		defer func() { <-started; observe(false) }()
+	}
 	var waitErr, cause error
 	select {
 	case waitErr = <-exited:

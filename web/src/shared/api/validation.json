@@ -623,6 +623,9 @@
       }
     },
     "Log": {
+      "oneOf": [{ "$ref": "#/$defs/PlainLog" }, { "$ref": "#/$defs/TimedLog" }]
+    },
+    "PlainLog": {
       "type": "object",
       "additionalProperties": false,
       "required": ["message", "level"],
@@ -632,12 +635,331 @@
           "minLength": 1,
           "maxLength": 512,
           "description": "Masked single-line summary only.",
-          "pattern": "^[^\\r\\n]+$"
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
         },
         "level": { "type": "string", "enum": ["info", "warning", "error"] }
       }
     },
+    "ActivityName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+    },
+    "ActiveGate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scenario_id", "gate_name"],
+      "properties": {
+        "scenario_id": { "$ref": "#/$defs/ActivityName" },
+        "gate_name": { "$ref": "#/$defs/ActivityName" }
+      }
+    },
+    "TimedLog": {
+      "description": "Stored in ascending sequence order, with the same sequence and UTC receipt time as the corresponding SSE log payload.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "level",
+            "message",
+            "sequence",
+            "recorded_at",
+            "code",
+            "state"
+          ],
+          "properties": {
+            "level": { "type": "string", "enum": ["info", "warning", "error"] },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Masked single-line summary only.",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "recorded_at": { "$ref": "#/$defs/Timestamp" },
+            "code": { "type": "string", "enum": ["state"] },
+            "state": { "$ref": "#/$defs/State" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "level",
+            "message",
+            "sequence",
+            "recorded_at",
+            "code",
+            "outcome"
+          ],
+          "properties": {
+            "level": { "type": "string", "enum": ["info", "warning", "error"] },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Masked single-line summary only.",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "recorded_at": { "$ref": "#/$defs/Timestamp" },
+            "code": { "type": "string", "enum": ["baseline_finished"] },
+            "outcome": {
+              "type": "string",
+              "enum": ["passed", "failed", "interrupted"]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "level",
+            "message",
+            "sequence",
+            "recorded_at",
+            "code",
+            "scenario_id"
+          ],
+          "properties": {
+            "level": { "type": "string", "enum": ["info", "warning", "error"] },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Masked single-line summary only.",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "recorded_at": { "$ref": "#/$defs/Timestamp" },
+            "code": {
+              "type": "string",
+              "enum": ["scenario_started", "mutation_applied"]
+            },
+            "scenario_id": { "$ref": "#/$defs/ActivityName" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "level",
+            "message",
+            "sequence",
+            "recorded_at",
+            "code",
+            "gate_name"
+          ],
+          "properties": {
+            "level": { "type": "string", "enum": ["info", "warning", "error"] },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Masked single-line summary only.",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "recorded_at": { "$ref": "#/$defs/Timestamp" },
+            "code": {
+              "type": "string",
+              "enum": ["gate_started", "gate_ended"]
+            },
+            "gate_name": { "$ref": "#/$defs/ActivityName" },
+            "scenario_id": { "$ref": "#/$defs/ActivityName" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "level",
+            "message",
+            "sequence",
+            "recorded_at",
+            "code",
+            "gate_name",
+            "successful"
+          ],
+          "properties": {
+            "level": { "type": "string", "enum": ["info", "warning", "error"] },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Masked single-line summary only.",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "recorded_at": { "$ref": "#/$defs/Timestamp" },
+            "code": { "type": "string", "enum": ["gate_completed"] },
+            "gate_name": { "$ref": "#/$defs/ActivityName" },
+            "scenario_id": { "$ref": "#/$defs/ActivityName" },
+            "successful": { "type": "boolean" },
+            "duration_ms": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "exit_code": { "type": "integer" },
+            "timed_out": { "type": "boolean" },
+            "failure": {
+              "type": "string",
+              "enum": ["error", "timeout", "cancelled", "cleanup", "launch"]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "level",
+            "message",
+            "sequence",
+            "recorded_at",
+            "code",
+            "scenario_id",
+            "verdict"
+          ],
+          "properties": {
+            "level": { "type": "string", "enum": ["info", "warning", "error"] },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Masked single-line summary only.",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "recorded_at": { "$ref": "#/$defs/Timestamp" },
+            "code": { "type": "string", "enum": ["scenario_completed"] },
+            "scenario_id": { "$ref": "#/$defs/ActivityName" },
+            "verdict": { "$ref": "#/$defs/Verdict" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "level",
+            "message",
+            "sequence",
+            "recorded_at",
+            "code",
+            "successful"
+          ],
+          "properties": {
+            "level": { "type": "string", "enum": ["info", "warning", "error"] },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Masked single-line summary only.",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "recorded_at": { "$ref": "#/$defs/Timestamp" },
+            "code": { "type": "string", "enum": ["cleanup_finished"] },
+            "successful": { "type": "boolean" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["level", "message", "sequence", "recorded_at", "code"],
+          "properties": {
+            "level": { "type": "string", "enum": ["info", "warning", "error"] },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Masked single-line summary only.",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "recorded_at": { "$ref": "#/$defs/Timestamp" },
+            "code": {
+              "type": "string",
+              "enum": [
+                "cleanup_started",
+                "report_available",
+                "report_unavailable",
+                "warning",
+                "native_warning"
+              ]
+            }
+          }
+        }
+      ]
+    },
     "Snapshot": {
+      "allOf": [
+        {
+          "if": { "required": ["active_gates"] },
+          "then": {
+            "properties": {
+              "logs": { "items": { "$ref": "#/$defs/TimedLog" } },
+              "current_gate": { "$ref": "#/$defs/ActivityName" },
+              "active_scenarios": {
+                "items": { "$ref": "#/$defs/ActivityName" }
+              }
+            },
+            "allOf": [
+              {
+                "if": { "required": ["current_gate"] },
+                "then": { "properties": { "state": { "const": "BASELINE" } } }
+              },
+              {
+                "if": { "properties": { "state": { "const": "RUNNING" } } },
+                "else": {
+                  "not": { "required": ["active_scenarios"] },
+                  "properties": { "active_gates": { "maxItems": 0 } }
+                }
+              }
+            ]
+          },
+          "else": {
+            "properties": {
+              "logs": { "items": { "$ref": "#/$defs/PlainLog" } }
+            }
+          }
+        }
+      ],
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -671,6 +993,12 @@
           "uniqueItems": true,
           "description": "Scenario IDs currently in flight, in selection order.",
           "items": { "type": "string", "minLength": 1 }
+        },
+        "active_gates": {
+          "description": "Present with activity=1. Unique owners in active_scenarios order. Empty outside RUNNING. Only baseline uses current_gate in this projection.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/ActiveGate" }
         },
         "current_gate": { "type": "string", "minLength": 1 },
         "logs": {

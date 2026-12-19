@@ -717,7 +717,9 @@ test.each([true, false])(
     expect(location.hash).toBe(
       `#/assessment/${review.assessment_id}/execution`,
     );
-    expect(calls.filter((r) => r.url.endsWith("/assessments"))).toHaveLength(1);
+    expect(
+      calls.filter((r) => r.url.endsWith("/assessments?activity=1")),
+    ).toHaveLength(1);
     expect(await calls.at(-1)?.json()).toEqual({
       assessment_id: review.assessment_id,
       catalog_version: "catalog-7",
@@ -796,7 +798,7 @@ test.each([404, 503])(
     await send(start);
     expect(calls[5]?.method).toBe("GET");
     expect(calls[5]?.url).toMatch(
-      new RegExp(`/assessments/${review.assessment_id}$`),
+      new RegExp(`/assessments/${review.assessment_id}[?]activity=1$`),
     );
     expect(screen.getByText(/may still start/)).toBeTruthy();
     expect(document.body.innerHTML).not.toContain("private-marker");

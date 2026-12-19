@@ -10,7 +10,8 @@ import {
   validationURL as validation,
 } from "../fixtures/test";
 
-const launches = `${mockOrigin}/api/v1/assessments`;
+const runs = `${mockOrigin}/api/v1/assessments`;
+const launches = `${runs}?activity=1`;
 const file = "mock/explicit.yaml";
 const yaml = readFileSync(file, "utf8");
 
@@ -29,8 +30,8 @@ test("an interrupted cancellation checks status before following completion", as
 }, info) => {
   await project.target(/^api/).check();
   const { assessment_id: id } = await validate(project);
-  const status = `${launches}/${id}`;
-  const cancel = `${status}/cancel`;
+  const status = `${runs}/${id}?activity=1`;
+  const cancel = `${runs}/${id}/cancel?activity=1`;
   const calls: string[] = [];
   page.on("request", (req) => {
     if (req.url() === cancel || req.url() === status)
@@ -52,7 +53,7 @@ test("an interrupted cancellation checks status before following completion", as
     fullPage: true,
   });
   await expect(run.state("COMPLETED")).toBeVisible({ timeout: 15000 });
-  expect(calls.filter((c) => c.endsWith("/cancel"))).toEqual([
+  expect(calls.filter((c) => c.endsWith("/cancel?activity=1"))).toEqual([
     `POST ${cancel}`,
   ]);
   await expect(run.cancel).toHaveCount(0);
@@ -218,7 +219,7 @@ test("queue refusal retries the exact reviewed upload and override only on Enter
   await expect(run.state("RUNNING")).toBeVisible();
   await expect(run.retry).toHaveCount(0);
   expect(streams).toEqual([
-    `${launches}/${assessment_id}/events?after=${snapshot.sequence}`,
+    `${runs}/${assessment_id}/events?activity=1&after=${snapshot.sequence}`,
   ]);
   expect(posts).toEqual([expected, expected]);
 });
@@ -230,7 +231,7 @@ test("reload after uncertain delivery reads the original ID and discards the ret
 }) => {
   await project.target(/^api/).check();
   const { assessment_id: id } = await validate(project);
-  const status = `${launches}/${id}`;
+  const status = `${runs}/${id}?activity=1`;
   const calls: string[] = [];
   page.on("request", (r) => {
     if (r.url() === launches || r.url() === status)

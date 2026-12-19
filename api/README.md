@@ -124,6 +124,21 @@ of at most 512 characters each. Mark truncation explicitly. Publish retained
 partial results before terminal status. A failed baseline preserves separate
 gate outcomes and stops before mutation.
 
+Pass `activity=1` on launch, status, cancellation and event requests to
+receive [extended activity](examples/activity.json). Omitting it preserves
+the plain log shape. This option changes neither launch identity nor cursor
+ordering. Reconnect with `?after=141&activity=1` for the example snapshot.
+
+- Read `current_gate` only during baseline. During scenario execution,
+  join `active_gates` to `active_scenarios` by ID. A scenario can be
+  active without a running gate. Recover these fields from status even
+  if earlier log entries have been evicted.
+- A log event carries the same payload as its snapshot entry. Its sequence
+  matches the SSE ID. Order entries by sequence, since UTC receipt times
+  can tie. Use the fixed code and associated fields for translation.
+- A command end precedes gate evaluation. Gate duration uses milliseconds
+  in timed summaries. A gate exit code does not establish a scenario verdict.
+
 [Stream samples](events.sse) illustrate default SSE messages after sequence
 8 for the [two-scenario run](examples/replay.json) and a separate reset
 control example. Each decimal event ID equals its

@@ -16,13 +16,17 @@ import (
 
 type Result = report.Report
 type Update struct {
+	MutationApplied            bool                   `json:",omitempty"`
+	GateStarted                string                 `json:",omitempty"`
+	GateEnded                  string                 `json:",omitempty"`
+	LaunchFailed               bool                   `json:",omitempty"`
 	State                      domain.AssessmentState `json:"state,omitempty"`
 	Scenario, Verdict, Warning string
 	Gate                       *report.GateRun
 }
 type event struct {
-	seq  uint64
-	data []byte
+	seq          uint64
+	data, legacy []byte
 }
 type run struct {
 	id          string
@@ -36,14 +40,17 @@ type run struct {
 	total, done int
 	// selection is the reviewed scenario ID order; active holds the
 	// scenarios currently in flight by their start event.
-	selection []string
-	active    []string
-	logs      []object
-	truncated bool
-	doc       json.RawMessage
-	events    []event
-	sequence  uint64
-	changed   chan struct{}
+	selection, gates []string
+	running, started map[string]string
+	baselineClosed   bool
+	nativeWarning    string
+	active           []string
+	logs             []object
+	truncated        bool
+	doc              json.RawMessage
+	events           []event
+	sequence         uint64
+	changed          chan struct{}
 }
 
 // All run state is protected by Server.mu. Snapshots must not alias mutable slices.
@@ -59,9 +66,20 @@ func (j *run) snapshot() object {
 	if j.state.IsTerminal() {
 		data["expires_at"] = j.expires
 	}
-	if len(j.active) > 0 {
-		data["active_scenarios"] = j.orderedActive()
+	pairs := []object{}
+	if name := j.running[""]; name != "" && j.state == domain.StateBaseline {
+		data["current_gate"] = name
 	}
+	if len(j.active) > 0 {
+		active := j.orderedActive()
+		data["active_scenarios"] = active
+		for _, id := range active {
+			if name := j.running[id]; name != "" {
+				pairs = append(pairs, object{"scenario_id": id, "gate_name": name})
+			}
+		}
+	}
+	data["active_gates"] = pairs
 	return data
 }
 
@@ -88,58 +106,35 @@ func (j *run) orderedActive() []string {
 }
 func (j *run) emit(kind string, payload object) {
 	j.sequence++
-	b, _ := json.Marshal(object{"assessment_id": j.id, "sequence": j.sequence, "kind": kind, "payload": payload})
-	j.events = append(j.events, event{j.sequence, b})
+	encode := func(payload object) []byte {
+		b, _ := json.Marshal(object{"assessment_id": j.id, "sequence": j.sequence, "kind": kind, "payload": payload})
+		return b
+	}
+	b := encode(payload)
+	legacy := b
+	if kind == "log" {
+		legacy = encode(legacyLog(payload))
+	}
+	j.events = append(j.events, event{j.sequence, b, legacy})
 	if len(j.events) > 128 {
 		j.events = j.events[1:]
 	}
 	close(j.changed)
 	j.changed = make(chan struct{})
 }
-func (j *run) log(level, message string) {
-	l := object{"level": level, "message": message}
-	j.logs = append(j.logs, l)
-	if len(j.logs) > 100 {
-		j.truncated = true
-		j.logs = j.logs[1:]
-	}
-	j.emit("log", l)
-}
 func (j *run) transition(state domain.AssessmentState) {
 	if state == j.state {
 		return
 	}
+	j.closeBaseline(state)
 	j.state = state
-	if state.IsTerminal() {
+	if state.IsTerminal() || state == domain.StateFinalizing {
+		clear(j.running)
+		clear(j.started)
 		j.active = nil
 	}
-	j.log("info", state.String())
+	j.summary("state", "info", state.String(), object{"state": state})
 	j.emit("state_changed", object{"state": state})
-}
-func (j *run) progress(u Update) {
-	switch {
-	case u.Warning != "":
-		j.log("warning", u.Warning)
-	case u.State != domain.StateUnknown:
-		if !u.State.IsTerminal() && u.State != domain.StateQueued {
-			j.transition(u.State)
-		}
-	case u.Gate != nil:
-		payload := object{"gate_name": u.Gate.Name, "successful": u.Gate.Successful}
-		if u.Scenario == "" {
-			j.baseline = append(j.baseline, *u.Gate)
-		} else {
-			payload["scenario_id"] = u.Scenario
-		}
-		j.emit("gate_completed", payload)
-	case u.Verdict != "":
-		j.done++
-		j.active = slices.DeleteFunc(j.active, func(id string) bool { return id == u.Scenario })
-		j.emit("scenario_completed", object{"scenario_id": u.Scenario, "verdict": u.Verdict})
-	case u.Scenario != "":
-		j.active = append(j.active, u.Scenario)
-		j.emit("scenario_started", object{"scenario_id": u.Scenario})
-	}
 }
 func (s *Server) admit(v *session, in launch, job *Job, review object) (int, object, *failure) {
 	key := digest(in)
@@ -183,9 +178,13 @@ func (s *Server) admit(v *session, in launch, job *Job, review object) (int, obj
 	delete(v.reviews, in.ID)
 	ctx, stop := context.WithDeadline(v.ctx, job.Deadline)
 	ids, _ := review["scenario_ids"].([]string)
+	names, _ := review["gate_names"].([]string)
 	queued := *job
 	job.storage, job.Snapshot = nil, domain.Snapshot{}
-	j := &run{id: in.ID, request: key, job: &queued, ctx: ctx, stop: stop, total: len(ids), selection: ids, changed: make(chan struct{})}
+	j := &run{id: in.ID, request: key, job: &queued, ctx: ctx, stop: stop, total: len(ids), selection: ids, gates: names, changed: make(chan struct{})}
+	if s.o.Translator != nil {
+		j.nativeWarning = s.o.Translator.Message("en", "execution.warning")
+	}
 	v.runs[in.ID] = j
 	j.transition(domain.StateQueued)
 	snapshot := j.snapshot()
@@ -209,6 +208,7 @@ func (s *Server) cancel(j *run) {
 		job := j.job
 		j.job = nil
 		state := interrupted(j.ctx)
+		j.startCleanup(state)
 		s.draining++
 		s.wg.Go(func() {
 			err := job.storage.close()
@@ -216,8 +216,8 @@ func (s *Server) cancel(j *run) {
 			defer s.mu.Unlock()
 			if err != nil {
 				slog.Error("assessment storage cleanup failed")
-				j.log("error", "cleanup_failed")
 			}
+			j.finishCleanup(err != nil)
 			s.finish(j, state)
 			s.draining--
 		})
@@ -253,6 +253,13 @@ func (s *Server) execute(j *run, job Job) {
 		defer s.mu.Unlock()
 		j.progress(u)
 	})
+	s.mu.Lock()
+	next := interrupted(j.ctx)
+	if result != nil && result.AssessmentID == j.id && err == nil {
+		next = result.State
+	}
+	j.startCleanup(next)
+	s.mu.Unlock()
 	resourceErr, cleanupErr := job.storage.finish(job.Budget)
 	err = errors.Join(err, resourceErr)
 	cleanupFailed := cleanupErr != nil || errors.Is(err, execution.ErrCleanup) || result != nil && result.CleanupFailed
@@ -297,9 +304,7 @@ func (s *Server) execute(j *run, job Job) {
 		j.baseline = result.Baseline
 		j.done = len(result.Scenarios)
 	}
-	if cleanupFailed {
-		j.log("error", "cleanup_failed")
-	}
+	j.finishCleanup(cleanupFailed)
 	s.finish(j, state)
 	s.active--
 	s.dispatch()
@@ -307,6 +312,11 @@ func (s *Server) execute(j *run, job Job) {
 
 // finish publishes the retention cutoff and terminal state under the same lock.
 func (s *Server) finish(j *run, state domain.AssessmentState) {
+	if j.doc != nil {
+		j.summary("report_available", "info", "Report available", nil)
+	} else {
+		j.summary("report_unavailable", "warning", "Report unavailable", nil)
+	}
 	j.expires = time.Now().UTC().Add(s.o.ReportRetention)
 	j.transition(state)
 }

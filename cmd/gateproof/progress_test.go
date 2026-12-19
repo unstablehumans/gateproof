@@ -24,6 +24,9 @@ func TestProgressPrinterWritesLocalizedLines(t *testing.T) {
 	printer.OnProgress(engine.ProgressEvent{Kind: engine.ProgressScenarioCompleted, ScenarioID: "CRYPTO-001", Verdict: evaluator.VerdictBlocked})
 	printer.OnProgress(engine.ProgressEvent{Kind: engine.ProgressGateCompleted, Gate: "lint"})
 	printer.OnProgress(engine.ProgressEvent{Kind: engine.ProgressUnknown})
+	for _, kind := range []engine.ProgressKind{engine.ProgressMutationApplied, engine.ProgressGateStarted, engine.ProgressGateEnded} {
+		printer.OnProgress(engine.ProgressEvent{Kind: kind})
+	}
 
 	out := buf.String()
 	for _, want := range []string{

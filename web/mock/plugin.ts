@@ -8,6 +8,8 @@ export function mockPlugin(): Plugin {
       "success",
       "v2",
       "baseline",
+      "launch-failure",
+      "slow",
       "failure",
       "timeout",
       "queue",

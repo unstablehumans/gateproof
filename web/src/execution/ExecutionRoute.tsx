@@ -1,4 +1,4 @@
-import { ArrowRight, CircleStop, ListChecks, ScrollText } from "lucide-react";
+import { ArrowRight, CircleStop, ListChecks } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { generatePath, Link, Navigate, useParams } from "react-router";
@@ -8,6 +8,7 @@ import { Button } from "../shared/ui/Button";
 import { HelpLink } from "../shared/ui/HelpLink";
 import { Panel } from "../shared/ui/Panel";
 import { Status, TechnicalLabel } from "../shared/ui/Status";
+import { ExecutionLog } from "./ExecutionLog";
 import type { ExecutionView } from "./execution";
 
 type Snapshot = Wire["Snapshot"];
@@ -45,10 +46,30 @@ function Progress({ run }: { run: Snapshot }) {
           {run.active_scenarios?.length ? (
             <div className="min-w-0">
               <dt className="text-secondary">{t("activeScenarios")}</dt>
-              <dd className="flex flex-wrap gap-2">
-                {run.active_scenarios.map((scenario) => (
-                  <TechnicalLabel key={scenario}>{scenario}</TechnicalLabel>
-                ))}
+              <dd>
+                <ul className="mt-1 grid gap-2">
+                  {run.active_scenarios.map((scenario) => {
+                    const gate = run.active_gates?.find(
+                      (pair) => pair.scenario_id === scenario,
+                    );
+                    return (
+                      <li
+                        key={scenario}
+                        className="flex flex-wrap items-center gap-2"
+                      >
+                        <TechnicalLabel>{scenario}</TechnicalLabel>
+                        {gate && (
+                          <>
+                            <span className="text-xs text-secondary">
+                              {t("currentGate")}
+                            </span>
+                            <TechnicalLabel>{gate.gate_name}</TechnicalLabel>
+                          </>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
               </dd>
             </div>
           ) : null}
@@ -72,7 +93,7 @@ function Progress({ run }: { run: Snapshot }) {
 function Details({ run }: { run: Snapshot }) {
   const { t } = useTranslation();
   return (
-    <div className="grid min-w-0 items-start gap-4 md:grid-cols-2">
+    <div className="grid min-w-0 items-start gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <Panel label={t("baseline")}>
         <h2 className="mb-3 flex items-center gap-2">
           <ListChecks aria-hidden size={18} />
@@ -93,10 +114,12 @@ function Details({ run }: { run: Snapshot }) {
                 </span>
               </div>
               <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-secondary">
-                <div className="flex gap-1">
-                  <dt>{t("exitCode")}</dt>
-                  <dd>{gate.exit_code}</dd>
-                </div>
+                {gate.exit_code >= 0 && (
+                  <div className="flex gap-1">
+                    <dt>{t("exitCode")}</dt>
+                    <dd>{gate.exit_code}</dd>
+                  </div>
+                )}
                 <div className="flex gap-1">
                   <dt>{t("blocking")}</dt>
                   <dd>{t(gate.blocking ? "yes" : "no")}</dd>
@@ -112,37 +135,7 @@ function Details({ run }: { run: Snapshot }) {
           ))}
         </ul>
       </Panel>
-      <Panel label={t("runLogs")}>
-        <h2 className="mb-3 flex items-center gap-2">
-          <ScrollText aria-hidden size={18} />
-          {t("runLogs")}
-        </h2>
-        {run.truncated && (
-          <p className="mb-2 text-attention">{t("logsTruncated")}</p>
-        )}
-        {!run.logs.length ? (
-          <p className="text-secondary">{t("logsEmpty")}</p>
-        ) : (
-          <ol className="grid max-h-80 gap-2 overflow-auto rounded bg-canvas p-3 font-mono text-xs">
-            {Array.from(run.logs.entries(), ([index, log]) => (
-              <li key={index} className="flex flex-wrap gap-x-3">
-                <span
-                  className={
-                    log.level === "error"
-                      ? "text-missed"
-                      : log.level === "warning"
-                        ? "text-attention"
-                        : "text-accent"
-                  }
-                >
-                  {log.level}
-                </span>
-                <span className="whitespace-pre-wrap">{log.message}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-      </Panel>
+      <ExecutionLog key={run.assessment_id} run={run} />
     </div>
   );
 }
@@ -167,7 +160,7 @@ export function ExecutionRoute({ view, check, retry, cancel }: Props) {
   }, [message, run?.state]);
   if (!matches("Id", id)) return <Navigate to="/" replace />;
   return (
-    <div className="execution mx-auto grid max-w-4xl gap-4 wrap-anywhere">
+    <div className="execution mx-auto grid max-w-5xl gap-4 wrap-anywhere">
       <h1 className="mb-0">{t("execution")}</h1>
       <Panel>
         <div className="flex flex-wrap items-center justify-between gap-3">

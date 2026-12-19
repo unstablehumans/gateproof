@@ -13,7 +13,9 @@ const messages = readFileSync("../api/events.sse", "utf8")
 const first = messages[0];
 if (!first) throw new Error("Missing stream examples");
 test("builds a local credential-free URL and rejects invalid cursors or IDs", () => {
-  expect(streamUrl(id, 8)).toBe(`/api/v1/assessments/${id}/events?after=8`);
+  expect(streamUrl(id, 8)).toBe(
+    `/api/v1/assessments/${id}/events?activity=1&after=8`,
+  );
   for (const n of [-1, 0.5, Infinity, Number.MAX_SAFE_INTEGER + 1])
     expect(() => streamUrl(id, n)).toThrow();
   expect(() => streamUrl("//elsewhere.invalid/path", 0)).toThrow();

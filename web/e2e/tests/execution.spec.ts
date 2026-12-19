@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { matches, type Wire } from "../../src/shared/api/validate";
-import { checkContrast } from "../assertions/accessibility";
+import { checkAccessibility, checkContrast } from "../assertions/accessibility";
 import { checkLayout } from "../assertions/layout";
 import { displays, header } from "../components/Header";
 import { mockOrigin as mock, sample } from "../fixtures/mock-session";
@@ -30,11 +30,11 @@ test("lost launch response recovers the same live run through reload, report and
   let posts = 0;
   const cursors: string[] = [];
   page.on("request", (r) => {
-    if (r.url().endsWith("/assessments")) posts++;
+    if (r.url().endsWith("/assessments?activity=1")) posts++;
     if (r.url().includes("/events?")) cursors.push(r.url());
   });
   await review(project);
-  await page.route("**/api/v1/assessments", async (route) => {
+  await page.route("**/api/v1/assessments?activity=1", async (route) => {
     expect((await route.fetch()).status()).toBe(202);
     await route.abort();
   });
@@ -86,7 +86,7 @@ test("refresh during launch only reads the accepted run, cancellation uses nativ
   const wait = new Promise<void>((resolve) => {
     accepted = resolve;
   });
-  await pause.route("**/api/v1/assessments", async (route) => {
+  await pause.route("**/api/v1/assessments?activity=1", async (route) => {
     count++;
     expect((await route.fetch()).status()).toBe(202);
     accepted();
@@ -140,7 +140,7 @@ test("production build recovers failed baseline with long labels and no retained
   await page.route("**/api/v1/session", (route) =>
     reply(route, "Session", { setup_expires_at: expires_at }),
   );
-  await page.route(`**/assessments/${id}`, (route) =>
+  await page.route(`**/assessments/${id}?activity=1`, (route) =>
     route.fulfill({ json: snapshot }),
   );
   await page.goto(`/#/assessment/${id}/execution`);
@@ -183,7 +183,7 @@ for (const { width, locale, theme } of displays)
       .screenshot({ path: info.outputPath("warning.png") });
     // Hold the stream at a checked snapshot so layout checks do not race the clock.
     let snapshot: Wire["Snapshot"];
-    await page.route("**/api/v1/assessments", async (route) => {
+    await page.route("**/api/v1/assessments?activity=1", async (route) => {
       const body = route.request().postDataJSON();
       snapshot = {
         assessment_id: body.assessment_id,
@@ -192,7 +192,10 @@ for (const { width, locale, theme } of displays)
         state: "RUNNING",
         completed: 0,
         total: 2,
-        current_gate: "vet",
+        active_gates: ["REL-001", "REL-002"].map((scenario_id) => ({
+          scenario_id,
+          gate_name: "vet",
+        })),
         active_scenarios: ["REL-001", "REL-002"],
         report: "pending",
         baseline: [
@@ -206,8 +209,26 @@ for (const { width, locale, theme } of displays)
           },
         ],
         logs: [
-          { level: "info", message: "Target [masked] prepared" },
-          { level: "info", message: "Checking [masked]" },
+          ...["REL-001", "REL-002"].flatMap(
+            (scenario_id, i): Wire["TimedLog"][] => {
+              const start = {
+                level: "info" as const,
+                scenario_id,
+                recorded_at: "2026-12-19T13:22:05.088Z",
+                message: "[masked]",
+              };
+              return [
+                { ...start, sequence: 4 + 3 * i, code: "scenario_started" },
+                { ...start, sequence: 5 + 3 * i, code: "mutation_applied" },
+                {
+                  ...start,
+                  sequence: 6 + 3 * i,
+                  code: "gate_started",
+                  gate_name: "vet",
+                },
+              ];
+            },
+          ),
         ],
         truncated: false,
       };
@@ -227,8 +248,8 @@ for (const { width, locale, theme } of displays)
     );
     await expect(cancel).toBeVisible();
     // Every supplied active scenario is presented during RUNNING.
-    await expect(page.getByText("REL-001")).toBeVisible();
-    await expect(page.getByText("REL-002")).toBeVisible();
+    await expect(page.getByText("REL-001", { exact: true })).toBeVisible();
+    await expect(page.getByText("REL-002", { exact: true })).toBeVisible();
     await expect(page.getByRole("main")).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(cancel).toBeFocused();
@@ -245,6 +266,7 @@ for (const { width, locale, theme } of displays)
     );
     await checkLayout(page);
     await checkContrast(page);
+    await checkAccessibility(page);
     await page.screenshot({
       path: info.outputPath("progress.png"),
       fullPage: true,
@@ -277,7 +299,7 @@ for (const { width, locale, theme } of displays)
           report: "unavailable",
         };
         delete terminal.active_scenarios;
-        delete terminal.current_gate;
+        terminal.active_gates = [];
         await reply(route, "Snapshot", terminal);
       } else
         await route.fulfill({
@@ -317,3 +339,97 @@ for (const { width, locale, theme } of displays)
       fullPage: true,
     });
   });
+
+test("keyboard reader retains an entry across rollover and resumes following", async ({
+  page,
+  pause,
+}) => {
+  const logs: Wire["TimedLog"][] = Array.from({ length: 101 }, (_, index) => ({
+    sequence: index + 1,
+    recorded_at: "2026-12-19T13:22:05.088Z",
+    level: "info",
+    code: "scenario_started",
+    scenario_id: `REL-extended-label-${index}`,
+    message: "Masked",
+  }));
+  const snapshot: Wire["Snapshot"] = {
+    assessment_id: id,
+    sequence: 100,
+    total: 200,
+    completed: 0,
+    state: "RUNNING",
+    report: "pending",
+    active_gates: [],
+    baseline: [],
+    logs: logs.slice(0, 100),
+    truncated: false,
+  };
+  await page.route("**/api/v1/session", (route) =>
+    reply(route, "Session", { setup_expires_at: "2090-01-02T03:04:05Z" }),
+  );
+  let reads = 0;
+  await page.route(`**/assessments/${id}?activity=1`, (route) =>
+    reply(
+      route,
+      "Snapshot",
+      reads++
+        ? { ...snapshot, sequence: 101, truncated: true, logs: logs.slice(1) }
+        : snapshot,
+    ),
+  );
+  await pause.route("**/events?*", async (route) => {
+    await pause.pending;
+    await route.abort();
+  });
+  await page.goto(`/#/assessment/${id}/execution`);
+  const history = page.getByRole("list", { name: "Execution history" });
+  const toggle = page.getByRole("button", {
+    name: /Pause scrolling|Follow latest/,
+  });
+  const distance = () =>
+    history.evaluate(
+      (node) => node.scrollHeight - node.clientHeight - node.scrollTop,
+    );
+  await expect.poll(distance).toBeLessThan(2);
+  await toggle.press("Enter");
+  await expect(toggle).toHaveText("Follow latest");
+  await toggle.press("Enter");
+  await expect(toggle).toHaveText("Pause scrolling");
+  await page.keyboard.press("Tab");
+  await expect(history).toBeFocused();
+  await history.evaluate((node) => node.setAttribute("data-scrolling", "true"));
+  await history.evaluate((node) =>
+    node.addEventListener(
+      "scrollend",
+      () => node.removeAttribute("data-scrolling"),
+      { once: true },
+    ),
+  );
+  await history.press("PageUp");
+  await expect(history).not.toHaveAttribute("data-scrolling", "true");
+  await expect(toggle).toHaveText("Follow latest");
+  await expect.poll(distance).toBeGreaterThan(240);
+  const anchor = history.getByText("REL-extended-label-92 · Scenario started", {
+    exact: true,
+  });
+  const relative = () =>
+    anchor.evaluate(
+      (node) =>
+        node.getBoundingClientRect().top -
+        (node.closest("ol")?.getBoundingClientRect().top ?? 0),
+    );
+  const before = await relative();
+  pause.release();
+  await expect(page.getByText(/Earlier log/)).toBeVisible();
+  await expect.poll(relative).toBeCloseTo(before);
+  await expect(history).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(toggle).toBeFocused();
+  await toggle.press("Enter");
+  await expect.poll(distance).toBeLessThan(2);
+  await page.setViewportSize({ width: 320, height: 900 });
+  await history.scrollIntoViewIfNeeded();
+  await expect(history.getByRole("listitem").last()).toBeInViewport();
+  await expect.poll(distance).toBeLessThan(2);
+  await expect(toggle).toBeFocused();
+});

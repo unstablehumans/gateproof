@@ -203,7 +203,7 @@ func TestCleanupFailureBeforeTerminalReport(t *testing.T) {
 			<-view.started
 			s.mu.Lock()
 			j := v.runs[in.ID]
-			pending := !j.state.IsTerminal() && j.doc == nil && j.expires.IsZero()
+			pending := j.logs[len(j.logs)-1]["code"] == "cleanup_started" && !j.state.IsTerminal() && j.doc == nil && j.expires.IsZero()
 			s.mu.Unlock()
 			close(view.release)
 			synctest.Wait()
@@ -213,6 +213,10 @@ func TestCleanupFailureBeforeTerminalReport(t *testing.T) {
 			want, wantCause := domain.StateFailed, "cleanup"
 			if interrupted {
 				want, wantCause = domain.StateCancelled, "cancelled"
+			}
+			last := j.logs[len(j.logs)-3:]
+			if last[0]["code"] != "cleanup_finished" || last[0]["successful"] != false || last[1]["code"] != "report_available" || last[2]["code"] != "state" {
+				t.Fatal(last)
 			}
 			var r Result
 			if err := json.Unmarshal(j.doc, &r); err != nil || j.state != want || r.State != want || r.Err != wantCause || !r.CleanupFailed || !r.Incomplete {

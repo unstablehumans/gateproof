@@ -101,6 +101,8 @@ func (r *fakeGateRunner) RunGate(
 	gate gates.Gate,
 	workspace *language.Workspace,
 ) (gates.Result, error) {
+	gate.Observe(true)
+	defer gate.Observe(false)
 	r.recorder.add("gate:" + gate.Name + "@" + workspace.Root())
 
 	results := r.results

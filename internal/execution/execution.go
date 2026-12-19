@@ -29,6 +29,9 @@ type Executor interface {
 // Only trusted module code can request an internal operation with fixed
 // environment settings. Its limits come from the assessment.
 type Request struct {
+	// Observe is scoped to one invocation. It receives true after process
+	// start and false at shutdown. Setup failures produce neither signal.
+	Observe     func(active bool) `json:"-" yaml:"-"`
 	Program     string
 	Arguments   []string
 	Scope       string

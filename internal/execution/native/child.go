@@ -78,6 +78,7 @@ func ParentContext() (context.Context, *os.File) {
 }
 
 type outcome struct {
+	Started                 bool
 	Exit                    int
 	Signal, Failed, Cleanup bool
 }
@@ -95,21 +96,48 @@ func Guard() error {
 		return execution.ErrDenied
 	}
 	cmd := exec.CommandContext(ctx, os.Args[2], os.Args[3:]...) //nolint:gosec // G204: runner supplied an already authorized absolute command
-	exit, err := supervise(ctx, cmd, os.Stdout, os.Stderr)
-	return json.NewEncoder(result).Encode(outcome{exit, errors.Is(err, execution.ErrSignal), err != nil, errors.Is(err, execution.ErrCleanup)})
+	enc := json.NewEncoder(result)
+	// Only the guard knows whether the actual tool started. Use its private
+	// result pipe, never a marker in tool output.
+	var startErr error
+	exit, err := supervise(ctx, cmd, os.Stdout, os.Stderr, func(active bool) {
+		if active {
+			startErr = enc.Encode(outcome{Started: true})
+		}
+	})
+	if startErr != nil {
+		return startErr
+	}
+	return enc.Encode(outcome{false, exit, errors.Is(err, execution.ErrSignal), err != nil, errors.Is(err, execution.ErrCleanup)})
 }
 
-func guarded(ctx context.Context, lease *os.File, cmd *exec.Cmd, stdout, stderr io.Writer) (int, error) {
+func guarded(ctx context.Context, lease *os.File, cmd *exec.Cmd, stdout, stderr io.Writer, observe func(bool)) (int, error) {
 	r, w, err := os.Pipe()
 	if err != nil {
 		return -1, execution.ErrStart
 	}
 	defer func() { _ = r.Close() }()
 	cmd.Stderr = stderr
-	err = runChild(ctx, lease, nil, stdout, cmd, w, "guard")
-	_ = w.Close()
+	done := make(chan error, 1)
+	go func() {
+		err := runChild(ctx, lease, nil, stdout, cmd, w, "guard")
+		_ = w.Close()
+		done <- err
+	}()
 	var o outcome
-	if err != nil || json.NewDecoder(r).Decode(&o) != nil || o.Cleanup {
+	dec := json.NewDecoder(r)
+	err = dec.Decode(&o)
+	if err == nil && o.Started {
+		if observe != nil {
+			observe(true)
+		}
+		o = outcome{}
+		err = dec.Decode(&o)
+		if observe != nil {
+			observe(false)
+		}
+	}
+	if <-done != nil || err != nil || o.Cleanup || o.Started {
 		return -1, errors.Join(context.Cause(ctx), execution.ErrCleanup)
 	}
 	if ctx.Err() != nil {
