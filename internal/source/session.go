@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/unstablehumans/gateproof/internal/domain"
+	"github.com/unstablehumans/gateproof/internal/usage"
 )
 
 type session struct {
@@ -84,6 +85,7 @@ func (s *session) Capture(ctx context.Context, scope domain.Scope) (domain.Snaps
 	if err = errors.Join(err, ctx.Err(), s.ctx.Err()); err != nil {
 		return domain.Snapshot{}, err
 	}
+	usage.From(s.ctx).Boundary()
 	s.stage = nil
 	return snap, nil
 }

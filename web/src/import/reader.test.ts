@@ -204,3 +204,21 @@ test("extra fields inside localized report text cannot hide unapproved data", as
   );
   expect(await read(data)).toEqual({ error: "importInvalid" });
 });
+test("validates optional peaks independently from legacy report data", async () => {
+  const memory = { coverage: "partial", peak_bytes: 0 };
+  const disk = { coverage: "sampled", peak_bytes: Number.MAX_SAFE_INTEGER };
+  const r = { ...JSON.parse(current), resource_usage: { memory, disk } };
+  expect(await read(JSON.stringify(r))).toMatchObject({ report: r });
+  for (const value of [
+    { ...memory, extra: 1 },
+    { ...memory, current_bytes: 0 },
+    { ...memory, peak_bytes: 2 ** 53 },
+    { coverage: "unavailable", peak_bytes: 5 },
+    { coverage: "sampled" },
+  ]) {
+    r.resource_usage.memory = value;
+    expect(await read(JSON.stringify(r))).toMatchObject({
+      error: "importInvalid",
+    });
+  }
+});

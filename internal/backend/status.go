@@ -25,6 +25,9 @@ func (s *Server) operation(w http.ResponseWriter, r *http.Request, v *session) {
 	switch r.Method + " " + action {
 	case "GET ":
 		snapshot := j.snapshot()
+		if extended(r) && r.URL.Query().Get("resources") == "1" {
+			snapshot["resource_usage"] = j.observer.Snapshot()
+		}
 		s.mu.Unlock()
 		respond(w, 200, project(r, snapshot))
 	case "POST cancel":

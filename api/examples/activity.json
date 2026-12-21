@@ -3,6 +3,11 @@
     "operation": "status",
     "status": 200,
     "response": {
+      "resource_usage": {
+        "revision": 4,
+        "memory": {"coverage": "partial", "peak_bytes": 200, "current_bytes": 100},
+        "disk": {"coverage": "unavailable"}
+      },
       "assessment_id": "deca0002-4123-4fdb-8f6e-0123456789ab",
       "state": "RUNNING",
       "active_scenarios": ["REL-001", "REL-002", "REL-003"],

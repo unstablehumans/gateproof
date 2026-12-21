@@ -296,6 +296,14 @@ test.each([true, false])(
     const status = await api.status(id, { activity: "1" });
     const report = await api.report(id);
     expect(report.schema_version).toBe(2);
+    const final = await api.status(id, { activity: "1", resources: "1" });
+    expect(final.resource_usage?.memory.current_bytes).toBeUndefined();
+    expect(report).toMatchObject({
+      resource_usage: {
+        memory: final.resource_usage?.memory,
+        disk: final.resource_usage?.disk,
+      },
+    });
     for (const row of report.scenarios)
       for (const finding of row.evidence) {
         const gate = row.gates.find((g) => g.name === finding.gate_name);
@@ -905,4 +913,23 @@ test("failed launch has no start, exit or duration", async () => {
   expect(failed).toMatchObject({ failure: "launch", successful: false });
   expect(failed).not.toHaveProperty("duration_ms");
   expect(failed).not.toHaveProperty("exit_code");
+});
+test("clock retains quiet peaks without advancing logs or changing old projections", async () => {
+  const { api, clock } = await run("slow");
+  const status = () => api.status(id, { activity: "1", resources: "1" });
+  clock.advance(1000);
+  const first = await status();
+  clock.advance(2000);
+  const recovered = await status();
+  expect(recovered.sequence).toBe(first.sequence);
+  expect(recovered.resource_usage?.memory).toMatchObject({
+    peak_bytes: 134217728,
+    current_bytes: 67108864,
+  });
+  expect(
+    (await api.status(id, { activity: "1" })).resource_usage,
+  ).toBeUndefined();
+  expect(
+    (await api.status(id, { resources: "1" })).resource_usage,
+  ).toBeUndefined();
 });

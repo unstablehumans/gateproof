@@ -30,7 +30,7 @@ test("an interrupted cancellation checks status before following completion", as
 }, info) => {
   await project.target(/^api/).check();
   const { assessment_id: id } = await validate(project);
-  const status = `${runs}/${id}?activity=1`;
+  const status = `${runs}/${id}?activity=1&resources=1`;
   const cancel = `${runs}/${id}/cancel?activity=1`;
   const calls: string[] = [];
   page.on("request", (req) => {
@@ -231,7 +231,7 @@ test("reload after uncertain delivery reads the original ID and discards the ret
 }) => {
   await project.target(/^api/).check();
   const { assessment_id: id } = await validate(project);
-  const status = `${runs}/${id}?activity=1`;
+  const status = `${runs}/${id}?activity=1&resources=1`;
   const calls: string[] = [];
   page.on("request", (r) => {
     if (r.url() === launches || r.url() === status)

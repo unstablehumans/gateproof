@@ -37,6 +37,17 @@ export function matches<K extends keyof Wire>(
 
 // JSON Schema cannot express membership or order across separate arrays.
 function consistent(snapshot: Wire["Snapshot"]) {
+  const usage = snapshot.resource_usage;
+  if (usage)
+    for (const metric of [usage.memory, usage.disk]) {
+      if (
+        metric.current_bytes !== undefined &&
+        (snapshot.report !== "pending" ||
+          metric.peak_bytes === undefined ||
+          metric.current_bytes > metric.peak_bytes)
+      )
+        return false;
+    }
   if (!snapshot.active_gates) return true;
   const active = snapshot.active_scenarios ?? [];
   let previous = -1;

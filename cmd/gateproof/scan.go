@@ -25,6 +25,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/report"
 	"github.com/unstablehumans/gateproof/internal/source"
 	"github.com/unstablehumans/gateproof/internal/storage"
+	"github.com/unstablehumans/gateproof/internal/usage"
 	"github.com/unstablehumans/gateproof/internal/workspace"
 )
 
@@ -174,6 +175,8 @@ func runScan(
 		return err
 	}
 	started := time.Now()
+	scanCtx, scope := usage.Begin(scanCtx, true)
+	defer scope.Stop()
 	result := application.Scan(scanCtx, app.ScanOptions{
 		ConfigFile:          flags.configFile,
 		Target:              flags.target,
@@ -190,6 +193,7 @@ func runScan(
 		Warn:                warnOnce(stderr),
 	}, progress)
 
+	scope.Stop()
 	format := flags.format
 	if result.Settings != nil {
 		locale = result.Settings.Locale
@@ -210,6 +214,7 @@ func runScan(
 		return err
 	}
 	built := report.Build(result, assessmentID, time.Since(started))
+	built.ResourceUsage = scope.Peaks()
 	if result.Settings == nil {
 		// Capture can fail before the project configuration is available.
 		built.Selection.Locale = flags.locale

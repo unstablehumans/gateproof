@@ -129,16 +129,39 @@ func (field savedField) restore(node any) bool {
 
 // WriteJSON checks the entire encoded size before committing any output.
 func WriteJSON(w io.Writer, r Report) error {
+	data, err := MarshalJSONDocument(r)
+	return writeDocument(w, data, err)
+}
+
+// MarshalJSONDocument builds the bounded JSON shared by CLI, HTML and Web.
+// Preserve the assessment if only the resource extension exceeds the limit.
+func MarshalJSONDocument(r Report) ([]byte, error) {
+	return marshalDocument(r, maxReportBytes)
+}
+
+func marshalDocument(r Report, limit int) ([]byte, error) {
+	if r.ResourceUsage != nil && (r.SchemaVersion != SchemaVersion || !r.ResourceUsage.Valid()) {
+		return nil, errors.New("report: invalid resource usage")
+	}
 	data, err := json.Marshal(r)
 	if err == nil && r.SchemaVersion == 1 {
 		data, err = legacyJSON(data)
 	}
-	return writeDocument(w, data, err)
+	if err == nil && len(data) > limit && r.ResourceUsage != nil {
+		r.ResourceUsage = nil
+		data, err = json.Marshal(r)
+	}
+	if err != nil || len(data) > limit {
+		return nil, errEncode
+	}
+	return data, nil
 }
+
+var errEncode = errors.New("report: cannot encode report within size limit")
 
 func writeDocument(w io.Writer, data []byte, err error) error {
 	if err != nil || len(data) > maxReportBytes {
-		return errors.New("report: cannot encode report within size limit")
+		return errEncode
 	}
 	n, err := w.Write(data)
 	if err == nil && n != len(data) {
@@ -157,6 +180,9 @@ const gateFields = "name executable exit_code duration successful blocking findi
 const gateOptions = "version timed_out termination error"
 
 var objects = map[string]fields{
+	"resource_usage":  {required: "memory disk"},
+	"memory":          {required: "coverage", optional: "peak_bytes"},
+	"disk":            {required: "coverage", optional: "peak_bytes"},
 	"report":          {"schema_version assessment_id engine_version catalog_version state duration project target selection baseline scenarios metrics", "error", "environment limitations categories high_critical incomplete"},
 	"environment":     {required: "mode os arch"},
 	"project":         {required: "revision", added: "kind name"},
@@ -228,7 +254,7 @@ func (d *shapeDecoder) validShape(name string, optional bool) bool {
 			_, ok := token.(json.Number)
 			return ok
 		}
-		if optional {
+		if optional && name != "peak_bytes" {
 			switch token {
 			case false:
 				d.retain(false)
@@ -253,7 +279,7 @@ func (d *shapeDecoder) validObject(name string) bool {
 		spec.required += " " + spec.added
 		switch name {
 		case "report":
-			spec.optional += " cleanup_failed threshold"
+			spec.optional += " cleanup_failed threshold resource_usage"
 		case "metrics":
 			spec.optional += " partial"
 		}
@@ -434,7 +460,7 @@ func validReport(r Report) bool {
 	}
 	var defs map[string]string
 	if r.SchemaVersion == SchemaVersion {
-		if !validSelection(r) || !maps.Equal(publicFacts(r.Target.Metadata), r.Target.Metadata) {
+		if r.ResourceUsage != nil && !r.ResourceUsage.Valid() || !validSelection(r) || !maps.Equal(publicFacts(r.Target.Metadata), r.Target.Metadata) {
 			return false
 		}
 		defs = map[string]string{}

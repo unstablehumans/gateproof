@@ -37,11 +37,14 @@ for (const [lang, home] of Object.entries(homes)) {
         await follow(page, articleLink(reports + '#saved'), reports + '#saved');
         await checkHeading(page, 'saved');
 
-        for (const id of ['example', 'verdicts', 'investigate', 'metrics']) {
+        for (const id of ['example', 'verdicts', 'investigate', 'resources', 'metrics']) {
           if (width === 320) await page.locator('.theme-doc-toc-mobile summary').press('Enter');
           const link = page.locator(`.table-of-contents a[href="#${id}"]:visible`);
           await follow(page, link, reports + '#' + id);
           await checkHeading(page, id);
+          if (id === 'resources') {
+            await page.screenshot({ path: info.outputPath(`resources-${lang}-${theme}-${width}.png`) });
+          }
           if (width === 320) await expect(page.locator('article #' + id)).toBeFocused();
         }
 

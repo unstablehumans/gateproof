@@ -798,7 +798,9 @@ test.each([404, 503])(
     await send(start);
     expect(calls[5]?.method).toBe("GET");
     expect(calls[5]?.url).toMatch(
-      new RegExp(`/assessments/${review.assessment_id}[?]activity=1$`),
+      new RegExp(
+        `/assessments/${review.assessment_id}[?]activity=1&resources=1$`,
+      ),
     );
     expect(screen.getByText(/may still start/)).toBeTruthy();
     expect(document.body.innerHTML).not.toContain("private-marker");

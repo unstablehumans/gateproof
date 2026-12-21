@@ -49,6 +49,9 @@ function sample() {
 }
 
 async function inspect(page: Page) {
+  const usage = page.getByRole("region", { name: "Observed peaks" });
+  await expect(usage.getByText("200 B")).toBeVisible();
+  await expect(usage.getByText("Partial coverage")).toBeVisible();
   await expect(page.getByText(hostile)).toBeVisible();
   await reportPage(page).select({
     Status: "BLOCKED",

@@ -129,6 +129,13 @@ receive [extended activity](examples/activity.json). Omitting it preserves
 the plain log shape. This option changes neither launch identity nor cursor
 ordering. Reconnect with `?after=141&activity=1` for the example snapshot.
 
+On status GET add `resources=1` alongside `activity=1` to receive
+`resource_usage` as in the example. Poll once per second while active.
+Its revision advances independently of SSE sequence. On disconnect or
+after two seconds without a newer revision, clear current values until
+a fresh sample arrives. Preserve observed peaks across gaps. A current
+value cannot exceed its peak or appear after termination.
+
 - Read `current_gate` only during baseline. During scenario execution,
   join `active_gates` to `active_scenarios` by ID. A scenario can be
   active without a running gate. Recover these fields from status even
@@ -162,6 +169,12 @@ inventory, effective gate definitions without arguments, attributed
 evidence and category summaries. Never infer verdicts or recompute rates.
 Respect unavailable rates even when their numeric value is zero. Root
 report paths may be empty. Discovery presents the root as a dot.
+
+Optional schema 2 `resource_usage` stores observed memory (summed RSS)
+and disk (allocated blocks) peaks in bytes. Coverage is `sampled` or
+`partial` with a peak, or `unavailable` without one. A measured zero
+is valid. Treat a missing extension as unavailable. Upgrade strict readers
+before importing extended reports. Schema 1 stays unchanged.
 
 The [schema 2 example](examples/report-v2.json) and the shared Go
 [fixtures](../internal/report/testdata/saved) exercise the live shape.

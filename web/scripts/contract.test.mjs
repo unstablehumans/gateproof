@@ -584,3 +584,19 @@ test("native safety notices have a dedicated code and no process details", () =>
     ),
   );
 });
+test("resource snapshots require activity and exclude terminal current values", () => {
+  const sample = examples("activity")[0];
+  const response = { ...sample.response, logs: [] };
+  delete response.active_gates;
+  assert.throws(() => checkExchange(spec, { ...sample, response }));
+  delete response.active_scenarios;
+  Object.assign(response, {
+    active_gates: [],
+    state: "FAILED",
+    report: "unavailable",
+    expires_at: "2026-12-19T13:22:05Z",
+  });
+  assert.throws(() => checkExchange(spec, { ...sample, response }));
+  delete response.resource_usage.memory.current_bytes;
+  checkExchange(spec, { ...sample, response });
+});

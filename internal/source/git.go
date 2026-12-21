@@ -19,6 +19,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/format/pktline"
 
 	"github.com/unstablehumans/gateproof/internal/domain"
+	"github.com/unstablehumans/gateproof/internal/usage"
 )
 
 // Git is a public, read-only smart HTTPS source. A nonempty AllowedHosts
@@ -137,7 +138,9 @@ func (g Git) open(ctx context.Context, access Repository) (domain.Session, error
 		return nil, errors.Join(err, c.stage.Close())
 	}
 	stage := c.stage
+	finishScratch := func() {}
 	release := sync.OnceValue(func() error {
+		finishScratch()
 		opened, statErr := scratch.Stat()
 		current, lookupErr := stage.root.Lstat("objects")
 		err := cleanup(scratch.Close())
@@ -157,6 +160,7 @@ func (g Git) open(ctx context.Context, access Repository) (domain.Session, error
 		cancel()
 		return nil, err
 	}
+	finishScratch = usage.From(ctx).Boundary()
 	return &session{capture: c, cancel: cancel, release: release, read: pack.ReadConfig, extract: func() (string, error) {
 		if e := c.extractPack(pack); e != nil {
 			return "", e

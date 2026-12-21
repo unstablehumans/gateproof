@@ -927,6 +927,79 @@
         }
       ]
     },
+    "UsagePeak": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["coverage"],
+      "properties": {
+        "coverage": {
+          "type": "string",
+          "enum": ["sampled", "partial", "unavailable"]
+        },
+        "peak_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "if": { "properties": { "coverage": { "const": "unavailable" } } },
+      "then": { "not": { "required": ["peak_bytes"] } },
+      "else": { "required": ["peak_bytes"] }
+    },
+    "UsageReading": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["coverage"],
+      "properties": {
+        "coverage": {
+          "type": "string",
+          "enum": ["sampled", "partial", "unavailable"]
+        },
+        "peak_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "current_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "if": { "properties": { "coverage": { "const": "unavailable" } } },
+      "then": {
+        "not": {
+          "anyOf": [
+            { "required": ["peak_bytes"] },
+            { "required": ["current_bytes"] }
+          ]
+        }
+      },
+      "else": { "required": ["peak_bytes"] }
+    },
+    "UsageSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["memory", "disk", "revision"],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "memory": { "$ref": "#/$defs/UsageReading" },
+        "disk": { "$ref": "#/$defs/UsageReading" }
+      }
+    },
+    "UsagePeaks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["memory", "disk"],
+      "properties": {
+        "memory": { "$ref": "#/$defs/UsagePeak" },
+        "disk": { "$ref": "#/$defs/UsagePeak" }
+      }
+    },
     "Snapshot": {
       "allOf": [
         {
@@ -954,6 +1027,7 @@
             ]
           },
           "else": {
+            "not": { "required": ["resource_usage"] },
             "properties": {
               "logs": { "items": { "$ref": "#/$defs/PlainLog" } }
             }
@@ -974,6 +1048,7 @@
         "sequence"
       ],
       "properties": {
+        "resource_usage": { "$ref": "#/$defs/UsageSnapshot" },
         "assessment_id": { "$ref": "#/$defs/Id" },
         "state": { "$ref": "#/$defs/State" },
         "baseline": { "type": "array", "items": { "$ref": "#/$defs/GateRun" } },
@@ -1022,6 +1097,12 @@
       "then": {
         "required": ["expires_at"],
         "properties": {
+          "resource_usage": {
+            "properties": {
+              "memory": { "not": { "required": ["current_bytes"] } },
+              "disk": { "not": { "required": ["current_bytes"] } }
+            }
+          },
           "report": { "type": "string", "enum": ["available", "unavailable"] }
         },
         "if": { "properties": { "state": { "const": "BASELINE_FAILED" } } },
@@ -1593,6 +1674,7 @@
         "incomplete"
       ],
       "properties": {
+        "resource_usage": { "$ref": "#/$defs/UsagePeaks" },
         "schema_version": { "type": "integer", "const": 2 },
         "assessment_id": { "$ref": "#/$defs/Id" },
         "engine_version": { "type": "string", "minLength": 1 },

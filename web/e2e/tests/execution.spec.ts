@@ -140,7 +140,7 @@ test("production build recovers failed baseline with long labels and no retained
   await page.route("**/api/v1/session", (route) =>
     reply(route, "Session", { setup_expires_at: expires_at }),
   );
-  await page.route(`**/assessments/${id}?activity=1`, (route) =>
+  await page.route(`**/assessments/${id}?activity=1&resources=1`, (route) =>
     route.fulfill({ json: snapshot }),
   );
   await page.goto(`/#/assessment/${id}/execution`);
@@ -235,6 +235,21 @@ for (const { width, locale, theme } of displays)
       expect(matches("Snapshot", snapshot)).toBe(true);
       await route.fulfill({ status: 202, json: snapshot });
     });
+    let revision = 0;
+    await page.route("**/assessments/*?activity=1&resources=1", (route) =>
+      reply(route, "Snapshot", {
+        ...snapshot,
+        resource_usage: {
+          revision: ++revision,
+          memory: {
+            coverage: "partial",
+            current_bytes: 64 * 2 ** 20,
+            peak_bytes: 128 * 2 ** 20,
+          },
+          disk: { coverage: "sampled", current_bytes: 0, peak_bytes: 2 ** 30 },
+        },
+      }),
+    );
     let streams = 0;
     await pause.route("**/events?*", async (route) => {
       streams++;
@@ -252,6 +267,10 @@ for (const { width, locale, theme } of displays)
     await expect(page.getByText("REL-002", { exact: true })).toBeVisible();
     await expect(page.getByRole("main")).toBeFocused();
     await page.keyboard.press("Tab");
+    await expect(page.getByText(ru ? "128 МиБ" : "128 MiB")).toBeVisible();
+    await expect(
+      page.getByText(ru ? "Неполные данные" : "Partial coverage"),
+    ).toBeVisible();
     await expect(cancel).toBeFocused();
     const help = page.getByRole("link", {
       name: ru
@@ -368,7 +387,7 @@ test("keyboard reader retains an entry across rollover and resumes following", a
     reply(route, "Session", { setup_expires_at: "2090-01-02T03:04:05Z" }),
   );
   let reads = 0;
-  await page.route(`**/assessments/${id}?activity=1`, (route) =>
+  await page.route(`**/assessments/${id}?activity=1&resources=1`, (route) =>
     reply(
       route,
       "Snapshot",

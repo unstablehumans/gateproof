@@ -22,6 +22,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/evaluator"
 	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/gates"
+	"github.com/unstablehumans/gateproof/internal/usage"
 )
 
 // SchemaVersion is the version of the report schema.
@@ -31,6 +32,7 @@ const SchemaVersion = 2
 // results and metrics. It is locale-independent data; renderers apply the
 // locale.
 type Report struct {
+	ResourceUsage  *usage.Peaks                `json:"resource_usage,omitempty"`
 	Environment    Environment                 `json:"environment"`
 	Limitations    []string                    `json:"limitations"`
 	Categories     []evaluator.CategorySummary `json:"categories"`

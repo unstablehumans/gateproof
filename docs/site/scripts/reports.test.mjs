@@ -48,3 +48,17 @@ for (const [lang, [dir, ...labels]] of Object.entries(languages)) {
     for (const example of ['0/2 = 0%', '2/3', '1/2 = 50%']) assert.ok(section.includes(example), example);
   });
 }
+
+for (const [lang, [dir]] of Object.entries(languages)) {
+  test(lang + ' explains observed peaks and missing samples from the assessment workflow', () => {
+    const workflow = read(dir + '/assessment.md').split('{#run}')[1].split('## ')[0];
+    const [web, cli] = workflow.split('data-interface="cli"');
+    assert.ok(web.includes('RSS'));
+    assert.ok(cli.includes('--format json'));
+    assert.ok(workflow.includes('./reports.md#resources'));
+    const resources = read(dir + '/reports.md').split('{#resources}')[1].split('## ')[0];
+    for (const term of ['RSS', 'resource_usage', 'peak_bytes', 'sampled', 'partial', 'unavailable']) {
+      assert.ok(resources.includes(term), term);
+    }
+  });
+}

@@ -18,6 +18,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/storage"
+	"github.com/unstablehumans/gateproof/internal/usage"
 )
 
 const configName = ".gateproof.yaml"
@@ -43,6 +44,7 @@ type Descriptor struct {
 	Length       int64
 }
 type stage struct {
+	unregister       func()
 	dir              string
 	root             *os.Root
 	info             os.FileInfo
@@ -113,6 +115,9 @@ func newStage(ctx context.Context, original string) (*stage, error) {
 		// There is no trustworthy identity with which to remove the directory.
 		return nil, errors.Join(ErrUnsafe, charge.Release(ErrCleanup))
 	}
+	if !fixed {
+		s.unregister = usage.From(ctx).Directory(dir, s.info)
+	}
 	if err := charge.Materialize(s.info); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
@@ -173,6 +178,9 @@ func (s *stage) close(remove bool) error {
 		return s.closeErr
 	}
 	s.closed = true
+	if s.unregister != nil {
+		defer s.unregister()
+	}
 	if s.root != nil {
 		s.closeErr = cleanup(s.root.Close())
 	}

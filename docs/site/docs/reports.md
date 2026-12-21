@@ -107,6 +107,33 @@ were blocked, the rate would be `0/2 = 0%`. A zero denominator gives
 
 [Check a prevention threshold in CI](./ci.md#threshold)
 
+## Estimate resource needs {#resources}
+
+Find **Observed peaks** in the report overview, including after JSON
+import or in standalone HTML. Compare runs with the same checks and
+parallelism. If two processes used 80 and 10 MiB together, then 20 and
+70 MiB together, they contributed 90 MiB at both observations. Adding
+their separate peaks would overstate demand.
+
+- **Memory (RSS)** adds resident memory across the engine, runner,
+  gates and their descendants. Shared pages can count multiple times.
+  Web cannot attribute shared server memory during source acquisition
+  to a single assessment, so memory coverage is partial.
+- **Disk** tracks occupied blocks from acquisition through cleanup.
+  It includes the snapshot, working copies, scratch files and private
+  caches. It excludes reservations and cumulative writes.
+
+In JSON, find `memory` and `disk` under `resource_usage`. Each
+`peak_bytes` value is in bytes. Check `coverage` separately for each.
+Even with `sampled`, a short spike can fall between observations.
+With `partial` (**Partial coverage**), some observations are missing.
+With `unavailable`, there was no valid reading. Only an explicit zero
+means a measured zero. Gaps leave verdicts unchanged. Allow extra room
+for your next run.
+
+Older reports may lack peaks. If an older reader rejects a new JSON
+report, update the reader and reopen the original file.
+
 ## Investigate a finding {#investigate}
 
 In **Scenario × Gate**, find the `QLT-001` row and the `vet` column. The cell gives that gate's verdict. Another gate can miss the same defect even when the scenario is `BLOCKED`.
