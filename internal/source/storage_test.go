@@ -3,6 +3,7 @@
 package source
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/storage"
+	"github.com/unstablehumans/gateproof/internal/usage"
 )
 
 func sourceBudget(t *testing.T, limit int64) (context.Context, string, *storage.Budget) {
@@ -181,5 +183,33 @@ func TestBudgetedGitConfigAndScopedCapture(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+func TestCorruptFetchObservesScratchBeforeRemoval(t *testing.T) {
+	ctx, dir, _ := sourceBudget(t, 0)
+	ctx, scope := usage.Begin(ctx, false)
+	defer scope.Stop()
+	info, err := os.Lstat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer scope.Directory(dir, info)()
+	initial := scope.Snapshot().Revision
+	g, _, _, response := remoteFixture(t, "go.mod")
+	data, err := io.ReadAll(response)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data[len(data)-1] ^= 1
+	response.Reader = bytes.NewReader(data)
+	if _, err := g.Open(ctx); err == nil {
+		t.Fatal("corrupt pack accepted")
+	}
+	if scope.Snapshot().Revision == initial {
+		t.Fatal("no observation or gap for failed fetch")
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "snapshot")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("stage retained", err)
 	}
 }

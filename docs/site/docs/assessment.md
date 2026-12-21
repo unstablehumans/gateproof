@@ -160,6 +160,11 @@ unchanged project. During `RUNNING`, read each gate beside its scenario
 ID. Two scenarios can run the same gate. An ID alone means there is no
 confirmed running command for that scenario, for example during preparation.
 
+Compare current and peak **Memory (RSS)** and **Disk** values.
+These refresh once per second, separately from the log. If the
+connection drops, current readings can disappear. After reconnecting,
+check the latest readings and retained peaks.
+
 Read **Masked logs** from top to bottom. Times are in UTC. Look for
 the mutation, command start and end, then the gate result with its
 duration and exit code when available. Exit code `1` alone does not
@@ -179,6 +184,10 @@ Set `--parallel` to a value from 1–32. The example runs up to two scenarios in
 Run your [scan command](./cli.md#scan). Follow progress on
 `stderr`. Check the revision, target and scenarios in the report on
 `stdout`.
+
+To keep [observed peaks](./reports.md#resources), add `--format json`
+and redirect `stdout` to a new file outside the project. The terminal
+does not display live resource readings.
 
 </div>
 </TaskTabs>

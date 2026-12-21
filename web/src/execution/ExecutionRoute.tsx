@@ -7,6 +7,7 @@ import { matches, type Wire } from "../shared/api/validate";
 import { Button } from "../shared/ui/Button";
 import { HelpLink } from "../shared/ui/HelpLink";
 import { Panel } from "../shared/ui/Panel";
+import { ResourceUsage } from "../shared/ui/ResourceUsage";
 import { Status, TechnicalLabel } from "../shared/ui/Status";
 import { ExecutionLog } from "./ExecutionLog";
 import type { ExecutionView } from "./execution";
@@ -82,6 +83,11 @@ function Progress({ run }: { run: Snapshot }) {
             </div>
           )}
         </dl>
+      )}
+      {run.report === "pending" && (
+        <div className="mt-4 border-t border-line pt-4">
+          <ResourceUsage live usage={run.resource_usage} />
+        </div>
       )}
       {run.state === "BASELINE_FAILED" && (
         <p className="mt-3 text-attention">{t("baselineStop")}</p>

@@ -328,7 +328,12 @@ export function createMock(
       if (!matches("Id", id)) return reject(res, 400, "BAD_REQUEST");
       const run = session.bindings.get(id)?.run;
       if (!run) return reject(res, 404, "NOT_FOUND");
-      if (!action && !mutation) return send(res, 200, run.project(activity));
+      if (!action && !mutation)
+        return send(
+          res,
+          200,
+          run.project(activity, url.searchParams.get("resources") === "1"),
+        );
       if (action === "cancel" && req.method === "POST") {
         if (run.snapshot.report === "pending") {
           run.cancel();

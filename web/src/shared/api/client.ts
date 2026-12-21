@@ -123,7 +123,7 @@ export function createApi(
           }),
         body.assessment_id,
       ),
-    status: (id: string, query: { activity?: "1" } = {}) =>
+    status: (id: string, query: { activity?: "1"; resources?: "1" } = {}) =>
       call(
         "status",
         () =>

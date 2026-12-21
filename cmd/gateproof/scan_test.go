@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -51,6 +52,16 @@ func TestScanExits3OnBaselineFailure(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "State: BASELINE_FAILED") {
 		t.Errorf("report does not record the baseline failure:\n%s", stdout.String())
+	}
+	stdout.Reset()
+	err = executeScan(t, context.Background(), &stdout, io.Discard, "scan", dir, "--format", "json")
+	var doc struct {
+		Usage map[string]struct {
+			Peak int64 `json:"peak_bytes"`
+		} `json:"resource_usage"`
+	}
+	if exitCodeOf(t, err) != 3 || json.Unmarshal([]byte(stdout.String()), &doc) != nil || doc.Usage["memory"].Peak <= 0 || doc.Usage["disk"].Peak <= 0 {
+		t.Fatalf("missing CLI peaks: %v %v", doc, err)
 	}
 }
 

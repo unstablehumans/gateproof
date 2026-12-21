@@ -11,11 +11,13 @@ import (
 	"github.com/unstablehumans/gateproof/internal/execution/lease"
 	"github.com/unstablehumans/gateproof/internal/source"
 	"github.com/unstablehumans/gateproof/internal/storage"
+	"github.com/unstablehumans/gateproof/internal/usage"
 )
 
 // launchStorage acquires the parent before opening the source. It is
 // request-owned until admission moves it to the queue under Server.mu.
 type launchStorage struct {
+	scope            *usage.Scope
 	recoverOnRestart bool
 	dir              string
 	identity         os.FileInfo
@@ -59,6 +61,10 @@ func (l *launchStorage) close() error {
 func (l *launchStorage) finish(b *storage.Budget) (error, error) {
 	if l == nil {
 		return nil, nil
+	}
+	if l.scope != nil {
+		l.scope.Boundary()
+		defer l.scope.Stop()
 	}
 	if l.recoverOnRestart {
 		return nil, errors.Join(execution.ErrCleanupTimeout, source.AbandonOwner(l.snapshot))

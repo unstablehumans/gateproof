@@ -22,6 +22,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/report"
 	"github.com/unstablehumans/gateproof/internal/source"
 	disk "github.com/unstablehumans/gateproof/internal/storage"
+	"github.com/unstablehumans/gateproof/internal/usage"
 	"github.com/unstablehumans/gateproof/internal/workspace"
 )
 
@@ -251,6 +252,10 @@ func (s *Server) review(ctx context.Context, input setup, ref string, inspect, r
 			return nil, cleanupFailure()
 		}
 		return nil, unavailable
+	}
+	if retain {
+		ctx, storage.scope = usage.Begin(ctx, false)
+		storage.scope.Directory(storage.dir, storage.identity)
 	}
 	defer func() {
 		if retain && fail == nil {

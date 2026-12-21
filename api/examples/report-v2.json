@@ -3,6 +3,10 @@
     "operation": "report",
     "status": 200,
     "response": {
+      "resource_usage": {
+        "memory": {"coverage": "partial", "peak_bytes": 200},
+        "disk": {"coverage": "unavailable"}
+      },
       "environment": {
         "mode": "native",
         "os": "linux",

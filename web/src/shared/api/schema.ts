@@ -546,7 +546,28 @@ export interface components {
             | "warning"
             | "native_warning";
         };
+    UsagePeak: {
+      /** @enum {string} */
+      coverage: "sampled" | "partial" | "unavailable";
+      peak_bytes?: number;
+    };
+    UsageReading: {
+      /** @enum {string} */
+      coverage: "sampled" | "partial" | "unavailable";
+      peak_bytes?: number;
+      current_bytes?: number;
+    };
+    UsageSnapshot: {
+      revision: number;
+      memory: components["schemas"]["UsageReading"];
+      disk: components["schemas"]["UsageReading"];
+    };
+    UsagePeaks: {
+      memory: components["schemas"]["UsagePeak"];
+      disk: components["schemas"]["UsagePeak"];
+    };
     Snapshot: {
+      resource_usage?: components["schemas"]["UsageSnapshot"];
       assessment_id: components["schemas"]["Id"];
       state: components["schemas"]["State"];
       baseline: components["schemas"]["GateRun"][];
@@ -733,6 +754,7 @@ export interface components {
       incomplete: boolean;
     };
     ReportV2: {
+      resource_usage?: components["schemas"]["UsagePeaks"];
       /** @constant */
       schema_version: 2;
       assessment_id: components["schemas"]["Id"];
@@ -1271,6 +1293,8 @@ export interface operations {
   status: {
     parameters: {
       query?: {
+        /** @description With activity=1 include resource_usage. Its revision advances independently of event sequence. Current bytes cannot exceed the observed peak and are absent at termination. */
+        resources?: "1";
         /** @description Opt into active_gates and timed logs for this response or stream. Omit for legacy snapshots and plain log payloads. Both projections share the same sequence and launch identity. */
         activity?: components["parameters"]["Activity"];
       };

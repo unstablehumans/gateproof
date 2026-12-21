@@ -110,6 +110,9 @@ func NewBoundAssessment(parent, source string, b *storage.Budget) (*Manager, str
 	return m, root, nil
 }
 
+// ParentIdentity returns the pinned identity of the private assessment root.
+func (m *Manager) ParentIdentity() os.FileInfo { return m.privateParent }
+
 type fileWalk func(context.Context, func(string, int64, io.Reader) error) error
 
 // Allocate creates an independent workspace from a borrowed capture.

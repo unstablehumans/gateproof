@@ -50,7 +50,7 @@ func TestLiveGateRecovery(t *testing.T) {
 	review := b.call("POST", "config/validate", input, 200)
 	req := object{"assessment_id": review["assessment_id"], "catalog_version": review["catalog_version"], "native_acknowledged": true, "setup": input}
 	path := "assessments/" + review["assessment_id"].(string)
-	const query = "?activity=1"
+	const query = "?activity=1&resources=1"
 	if b.call("POST", "assessments"+query, req, 202)["active_gates"] == nil {
 		t.Fatal("missing extended launch")
 	}
@@ -64,6 +64,32 @@ func TestLiveGateRecovery(t *testing.T) {
 			t.Fatal(s)
 		}
 	}
+	for _, q := range []string{"", "?activity=1", "?resources=1"} {
+		if b.call("GET", path+q, nil, 200)["resource_usage"] != nil {
+			t.Fatal("unexpected usage", q)
+		}
+	}
+	live := b.call("GET", path+query, nil, 200)
+	var next object
+	for deadline := time.Now().Add(6 * time.Second); ; {
+		time.Sleep(250 * time.Millisecond)
+		next = b.call("GET", path+query, nil, 200)
+		u := next["resource_usage"].(object)
+		if u["revision"] != live["resource_usage"].(object)["revision"] && u["memory"].(object)["current_bytes"] != nil && u["disk"].(object)["current_bytes"] != nil || time.Now().After(deadline) {
+			break
+		}
+	}
+	u, ok := next["resource_usage"].(map[string]any)
+	if !ok || next["sequence"] != live["sequence"] || u["revision"] == live["resource_usage"].(map[string]any)["revision"] {
+		t.Fatal(next)
+	}
+	for _, k := range []string{"memory", "disk"} {
+		metric := u[k].(map[string]any)
+		if metric["current_bytes"] == nil || metric["current_bytes"].(float64) <= 0 || metric["peak_bytes"].(float64) < metric["current_bytes"].(float64) {
+			t.Fatal(u)
+		}
+	}
+	t.Log("observations", u)
 	other := &browser{t: t, h: api}
 	other.call("POST", "session", nil, 201)
 	other.call("GET", path+query, nil, 404)
@@ -78,6 +104,16 @@ func TestLiveGateRecovery(t *testing.T) {
 	}
 	final := b.wait(path+query, "CANCELLED")
 	t.Log("terminal", final)
+	snapshot := final["resource_usage"].(map[string]any)
+	for _, k := range []string{"memory", "disk"} {
+		m := snapshot[k].(map[string]any)
+		if m["current_bytes"] != nil || m["peak_bytes"] == nil {
+			t.Fatal(m)
+		}
+	}
+	if final["report"] == "available" {
+		checkUsageReport(t, b, path)
+	}
 	if final["current_gate"] != nil || len(final["active_gates"].([]any)) != 0 {
 		t.Fatal(final)
 	}

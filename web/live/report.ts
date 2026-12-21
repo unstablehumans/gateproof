@@ -16,6 +16,22 @@ export async function inspectReport(
 ) {
   const report: unknown = JSON.parse(body);
   if (!matches("ReportV2", report)) throw Error("Invalid schema 2 document");
+  const usage = report.resource_usage;
+  if (!usage) throw Error("Missing observed peaks");
+  expect(usage.memory.coverage).toBe("partial");
+  expect(usage.memory.peak_bytes).toBeGreaterThan(0);
+  expect(usage.disk.peak_bytes).toBeGreaterThan(0);
+  const status = await page.request.get(
+    `${origin}/api/v1/assessments/${id}?activity=1&resources=1`,
+  );
+  expect(status.status()).toBe(200);
+  const snapshot: unknown = await status.json();
+  if (!matches("TerminalSnapshot", snapshot))
+    throw Error("Invalid terminal status");
+  expect(snapshot.resource_usage).toEqual({
+    ...usage,
+    revision: expect.any(Number),
+  });
   const first = report.scenarios[0];
   if (!first) throw Error("No scenario");
   expect(first.evidence).toMatchObject([
@@ -37,6 +53,11 @@ export async function inspectReport(
   await expect(page.getByText(id, { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByText(id, { exact: true })).toBeVisible();
+  const peaks = page.getByRole("region", { name: "Observed peaks" });
+  for (const metric of [usage.memory, usage.disk])
+    await expect(
+      peaks.getByTitle(`${metric.peak_bytes} B`, { exact: true }).first(),
+    ).toBeVisible();
   await expect(page.getByText("Repository root")).toBeVisible();
   await expect(page.getByText(report.project.revision)).toBeVisible();
   const baseline = page.getByRole("region", { name: "Baseline" });

@@ -78,7 +78,33 @@ function* steps(
 
 export class Run {
   readonly snapshot: Wire["Snapshot"];
-  project(activity: boolean) {
+  private usage: Wire["UsageSnapshot"] = {
+    revision: 0,
+    memory: { coverage: "unavailable" },
+    disk: { coverage: "sampled", current_bytes: 0, peak_bytes: 0 },
+  };
+  private sample(second: number) {
+    const mib = 1024 ** 2;
+    const memory = (second === 2 ? 128 : 64) * mib;
+    const disk = (second === 2 ? 32 : 16) * mib;
+    const gap = second === 3;
+    this.usage = {
+      revision: second,
+      memory: {
+        coverage: "partial",
+        current_bytes: memory,
+        peak_bytes: Math.max(memory, this.usage.memory.peak_bytes ?? 0),
+      },
+      disk: {
+        coverage: second >= 3 ? "partial" : "sampled",
+        ...(!gap && { current_bytes: disk }),
+        peak_bytes: Math.max(disk, this.usage.disk.peak_bytes ?? 0),
+      },
+    };
+  }
+  project(activity: boolean, resources = false) {
+    if (activity && resources)
+      return { ...this.snapshot, resource_usage: this.usage };
     if (activity) return this.snapshot;
     const legacy = { ...this.snapshot, logs: this.snapshot.logs.map(plainLog) };
     delete legacy.active_gates;
@@ -126,7 +152,9 @@ export class Run {
     };
     this.snapshot = snapshot;
     const timeline = steps(name, full);
+    let ticks = 0;
     const tick = () => {
+      if (++ticks % 2 === 0) this.sample(ticks / 2);
       let change = timeline.next().value;
       if (this.cancelRequested && snapshot.state !== "FINALIZING") {
         if (
@@ -231,6 +259,12 @@ export class Run {
     }
     s.state = next;
     if (terminal) {
+      const { revision, memory, disk } = this.usage;
+      delete memory.current_bytes;
+      delete disk.current_bytes;
+      this.usage.revision = revision + 1;
+      if (this.report?.schema_version === 2)
+        this.report.resource_usage = { memory, disk };
       s.report = this.report ? "available" : "unavailable";
       s.expires_at = this.finish();
       delete s.current_gate;

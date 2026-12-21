@@ -14,6 +14,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/engine"
 	"github.com/unstablehumans/gateproof/internal/report"
 	"github.com/unstablehumans/gateproof/internal/source"
+	"github.com/unstablehumans/gateproof/internal/usage"
 )
 
 type pinnedCLIProject struct {
@@ -33,10 +34,16 @@ func checkCLIScan(t *testing.T, ts *httptest.Server, ref, dir string, web object
 		t.Fatal(err)
 	}
 	var preview app.ScanPreview
-	got := a.Scan(t.Context(), app.ScanOptions{Source: pinnedCLIProject{ts, ref}, TargetPath: dir, Parent: t.TempDir(),
+	ctx, scope := usage.Begin(t.Context(), true)
+	defer scope.Stop()
+	got := a.Scan(ctx, app.ScanOptions{Source: pinnedCLIProject{ts, ref}, TargetPath: dir, Parent: t.TempDir(),
 		Preview: func(p app.ScanPreview) error { preview = p; return nil }, Warn: func(string) error { return nil }}, engine.Publisher{})
 	if got.Err != nil || got.State != domain.StateCompleted || got.Revision != ref || preview.Manifest != "go.mod" {
 		t.Fatal(got.Err, got.State, got.Revision, preview)
+	}
+	scope.Stop()
+	if peaks := scope.Peaks(); peaks.Memory.PeakBytes == nil || peaks.Disk.PeakBytes == nil {
+		t.Fatal("missing Git scan measurements", peaks)
 	}
 	data, err := json.Marshal(web)
 	if err != nil {

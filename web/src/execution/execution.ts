@@ -56,6 +56,9 @@ export function execution(
   let authorized = false;
   let uncertain = false;
   let timer: number | undefined;
+  let poll: number | undefined;
+  let freshness: number | undefined;
+  let shownMessage = "";
   let stream: EventSource | undefined;
   let request: AbortController | undefined;
   let payload: Launch | undefined;
@@ -70,6 +73,7 @@ export function execution(
   let canRetry = false;
 
   function display(message = "", check = false, retry = false) {
+    shownMessage = message;
     canCheck = check;
     canRetry = retry;
     canCancel =
@@ -79,7 +83,19 @@ export function execution(
       (!message || message === "cancelFailure" || message === "disconnected");
     publish({ snapshot, message, check, retry, cancel: canCancel });
   }
+  function clearCurrent() {
+    const usage = snapshot?.resource_usage;
+    if (!usage || !snapshot) return;
+    const memory = { ...usage.memory };
+    const disk = { ...usage.disk };
+    delete memory.current_bytes;
+    delete disk.current_bytes;
+    snapshot = { ...snapshot, resource_usage: { ...usage, memory, disk } };
+  }
   function interrupt() {
+    window.clearInterval(poll);
+    window.clearTimeout(freshness);
+    clearCurrent();
     stream?.close();
     stream = undefined;
     request?.abort();
@@ -119,6 +135,7 @@ export function execution(
     cursor = sequence;
     const source = new EventSource(streamUrl(id, sequence));
     stream = source;
+    poll = window.setInterval(() => void run("status"), 1000);
     function recover() {
       if (stream !== source || !active()) return;
       interrupt();
@@ -149,6 +166,7 @@ export function execution(
     minimum: number,
     operation: Operation,
     recovering: boolean,
+    elapsed: number,
   ) {
     if (
       (result.report !== "pending" &&
@@ -166,7 +184,28 @@ export function execution(
     uncertain = false;
     reviewDeadline = undefined;
     window.clearTimeout(timer);
+    // Sequence orders activity only. Older or repeated readings must not
+    // extend freshness, even when a progress refresh arrives in between.
+    const previous = snapshot?.resource_usage;
+    const usage = result.resource_usage;
+    if (result.report === "pending") {
+      if (previous && (!usage || usage.revision <= previous.revision)) {
+        result = { ...result, resource_usage: previous };
+      }
+    }
     snapshot = result;
+    if (usage && (!previous || usage.revision > previous.revision)) {
+      // A slow response is still authoritative for progress and peaks.
+      // Deduct time in transit from the lifetime of current readings.
+      window.clearTimeout(freshness);
+      if (elapsed >= 2000) clearCurrent();
+      else
+        freshness = window.setTimeout(() => {
+          if (!active()) return;
+          clearCurrent();
+          display(shownMessage, canCheck, canRetry);
+        }, 2000 - elapsed);
+    }
     if (result.report !== "pending") {
       interrupt();
       deadline = Date.parse(result.expires_at ?? "");
@@ -250,14 +289,21 @@ export function execution(
         if (!current()) return;
         authorized = true;
       }
+      const started = performance.now();
       const result =
         operation === "launch" && payload
           ? await client.launch(payload)
           : operation === "cancel"
             ? await client.cancel(id)
-            : await client.status(id, { activity: "1" });
+            : await client.status(id, { activity: "1", resources: "1" });
       if (!current()) return;
-      accept(result, minimum, operation, recovering);
+      accept(
+        result,
+        minimum,
+        operation,
+        recovering,
+        performance.now() - started,
+      );
     } catch (error) {
       if (current()) fail(error, operation);
     } finally {

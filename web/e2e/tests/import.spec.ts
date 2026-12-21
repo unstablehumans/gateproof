@@ -234,6 +234,10 @@ test("reopens downloads from authorized Web and both standalone viewers after ac
     await expect(page.locator("h1")).toBeFocused();
     await expect(page.getByText(assessment_id)).toBeVisible();
     await expect(page.locator("main time")).toHaveCount(0);
+    const usage = page.getByRole("region", { name: "Observed peaks" });
+    if (file === files[1])
+      await expect(usage.getByText("Unavailable")).toHaveCount(2);
+    else await expect(usage.getByText("200 B")).toBeVisible();
     await expect(local.close).toHaveAccessibleName("Close report");
     await local.close.click();
   }

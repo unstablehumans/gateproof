@@ -12,7 +12,7 @@ Preserve [product requirements](gateproof-mvp-requirements.md) §§8–9,
 
 - [x] O01. `improve-assessment-execution-progress` — show active work and
   a detailed, recoverable Web execution log.
-- [ ] O02. `add-assessment-resource-usage` — show live assessment totals
+- [x] O02. `add-assessment-resource-usage` — show live assessment totals
   in Web and retain peak memory and disk usage in the shared report.
 
 Keep one change active from planning through

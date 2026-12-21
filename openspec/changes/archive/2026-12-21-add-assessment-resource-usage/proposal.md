@@ -29,6 +29,6 @@ O01 shows what is running. To size a similar assessment, users also need observe
 
 ## Impact
 
-[Track O, O02](../../../docs/product/assessment-progress-roadmap.md) follows archived O01 (#165), Web execution and reporting, and S02–S04. Preserve [requirements](../../../docs/product/gateproof-mvp-requirements.md) §§8–9, 11, 13–14, 16–18 and 21–23.
+[Track O, O02](../../../../docs/product/assessment-progress-roadmap.md) follows archived O01 (#165), Web execution and reporting, and S02–S04. Preserve [requirements](../../../../docs/product/gateproof-mvp-requirements.md) §§8–9, 11, 13–14, 16–18 and 21–23.
 
-Coordinate lifecycle hooks with Core and CLI, process identity with native execution, and storage observations with Track S. Backend owns gpweb supervision and authorization. Backend and Web jointly own OpenAPI and generated types. Phase 2 owns the shared report and readers. Web owns fixtures, import, rendering and localization. Coordinate EN/RU updates to [assessment](../../../docs/site/docs/assessment.md) and [reports](../../../docs/site/docs/reports.md), their translations and screenshots with Track D.
+Coordinate lifecycle hooks with Core and CLI, process identity with native execution, and storage observations with Track S. Backend owns gpweb supervision and authorization. Backend and Web jointly own OpenAPI and generated types. Phase 2 owns the shared report and readers. Web owns fixtures, import, rendering and localization. Coordinate EN/RU updates to [assessment](../../../../docs/site/docs/assessment.md) and [reports](../../../../docs/site/docs/reports.md), their translations and screenshots with Track D.

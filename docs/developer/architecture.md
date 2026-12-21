@@ -33,6 +33,7 @@ Implementation roadmap: `docs/product/implementation-roadmap.md`.
 | `internal/language/contract` | The exported contract test kit every language module runs from its own tests. |
 | `internal/language/golang` | Go manifest discovery, toolchain facts, dependency preparation, applicability and mutation checks. |
 | `internal/language/testlang` | The synthetic language module used by architecture tests. |
+| `internal/usage` | Run-scoped resident memory and allocated disk observations, independent of storage admission. |
 | `internal/storage` | Per-assessment reservations, allocated blocks, volume checks and private runner handoff. |
 | `internal/workspace` | Admission, private generations, verified transfer, restoration and release. |
 | `internal/mutation` | Deterministic template rendering, synthetic secrets and immutable add-only plans with checked replay. |

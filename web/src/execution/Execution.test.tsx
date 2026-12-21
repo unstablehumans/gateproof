@@ -625,3 +625,70 @@ test("failed launch has no exit or duration and the native warning stays readabl
   expect(document.body.textContent).toContain("without container isolation");
   expect(document.body.textContent).toContain("public Go module proxy");
 });
+test("polls during quiet activity, expires equal revisions and restores current values", async () => {
+  vi.useFakeTimers();
+  const sample = (revision: number, current_bytes: number) => ({
+    ...active,
+    active_gates: [],
+    current_gate: undefined,
+    logs: [],
+    resource_usage: {
+      revision,
+      memory: { coverage: "partial", current_bytes, peak_bytes: 98 },
+      disk: { coverage: "unavailable" },
+    },
+  });
+  const { requests, replies } = await open(sample(1, 72));
+  expect(requests.at(-1)?.url).toContain("resources=1");
+  replies.push(sample(2, 70), sample(1, 72), sample(2, 70), sample(3, 68));
+  async function tick() {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+  }
+  await tick();
+  expect(screen.getByText("70 B")).toBeTruthy();
+  await tick();
+  expect(screen.getByText("70 B")).toBeTruthy();
+  await tick();
+  expect(screen.queryByText("70 B")).toBeNull();
+  expect(screen.getByText("98 B")).toBeTruthy();
+  await tick();
+  expect(screen.getByText("68 B")).toBeTruthy();
+  cleanup();
+  const count = requests.length;
+  await tick();
+  expect(requests).toHaveLength(count);
+});
+test("slow restore keeps progress and peaks, and cancellation preempts a quiet poll", async () => {
+  vi.useFakeTimers();
+  const response = held();
+  const { requests, replies, step } = await open(response.promise);
+  await act(async () => vi.advanceTimersByTimeAsync(2700));
+  await act(async () =>
+    response.resolve({
+      ...active,
+      active_gates: [],
+      current_gate: undefined,
+      logs: [],
+      resource_usage: {
+        revision: 1,
+        memory: { current_bytes: 70, peak_bytes: 98, coverage: "partial" },
+        disk: { coverage: "unavailable" },
+      },
+    }),
+  );
+  expect(screen.getByText("RUNNING")).toBeTruthy();
+  expect(screen.getByText("98 B")).toBeTruthy();
+  expect(screen.queryByText("70 B")).toBeNull();
+  expect(requests).toHaveLength(2);
+  const poll = held();
+  replies.push(poll.promise);
+  await act(async () => vi.advanceTimersByTimeAsync(3000));
+  expect(requests).toHaveLength(3);
+  expect(requests[2]?.signal.aborted).toBe(false);
+  await step({ ...terminal, state: "CANCELLED" }, () => click(cancel));
+  expect(requests[2]?.signal.aborted).toBe(true);
+  await act(async () => poll.resolve(active));
+  expect(screen.getByText("CANCELLED")).toBeTruthy();
+});

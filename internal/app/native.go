@@ -13,6 +13,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/language"
 	"github.com/unstablehumans/gateproof/internal/language/golang"
 	"github.com/unstablehumans/gateproof/internal/storage"
+	"github.com/unstablehumans/gateproof/internal/usage"
 	"github.com/unstablehumans/gateproof/internal/workspace"
 )
 
@@ -102,6 +103,9 @@ func (a *App) RunNative(ctx context.Context, assessment engine.Assessment, src e
 	manager, root, err := workspace.NewBoundAssessment(options.Parent, sourceRoot, budget)
 	if err != nil {
 		return engine.Result{State: domain.StateFailed, Err: err}
+	}
+	if scope := usage.From(ctx); scope != nil {
+		defer scope.Directory(root, manager.ParentIdentity())()
 	}
 	executor.Workspaces = manager
 	executor.Scratch = root

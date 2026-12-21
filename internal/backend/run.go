@@ -12,6 +12,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/execution"
 	"github.com/unstablehumans/gateproof/internal/report"
 	"github.com/unstablehumans/gateproof/internal/storage"
+	"github.com/unstablehumans/gateproof/internal/usage"
 )
 
 type Result = report.Report
@@ -29,6 +30,7 @@ type event struct {
 	data, legacy []byte
 }
 type run struct {
+	observer    *usage.Observer
 	id          string
 	request     [32]byte
 	state       domain.AssessmentState
@@ -182,6 +184,10 @@ func (s *Server) admit(v *session, in launch, job *Job, review object) (int, obj
 	queued := *job
 	job.storage, job.Snapshot = nil, domain.Snapshot{}
 	j := &run{id: in.ID, request: key, job: &queued, ctx: ctx, stop: stop, total: len(ids), selection: ids, gates: names, changed: make(chan struct{})}
+	if queued.storage != nil && queued.storage.scope != nil {
+		j.observer = queued.storage.scope.Observer
+		j.ctx = queued.storage.scope.Context(ctx)
+	}
 	if s.o.Translator != nil {
 		j.nativeWarning = s.o.Translator.Message("en", "execution.warning")
 	}
@@ -248,12 +254,23 @@ func (s *Server) dispatch() {
 	}
 }
 func (s *Server) execute(j *run, job Job) {
+	ends := map[string]func(){}
 	result, err := s.o.Run(j.ctx, job, func(u Update) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		j.progress(u)
+		if u.GateStarted != "" && j.running[u.Scenario] != "" {
+			ends[u.Scenario] = usage.From(j.ctx).Boundary()
+		}
+		if end := ends[u.Scenario]; end != nil && (u.GateEnded != "" || u.Gate != nil) {
+			end()
+			delete(ends, u.Scenario)
+		}
 	})
 	s.mu.Lock()
+	for _, end := range ends {
+		end()
+	}
 	next := interrupted(j.ctx)
 	if result != nil && result.AssessmentID == j.id && err == nil {
 		next = result.State
@@ -288,7 +305,10 @@ func (s *Server) execute(j *run, job Job) {
 			}
 			result.Incomplete = true
 		}
-		if b, e := json.Marshal(result); e == nil && len(b) <= 64<<20 {
+		if result.SchemaVersion == report.SchemaVersion {
+			result.ResourceUsage = j.observer.Peaks()
+		}
+		if b, e := report.MarshalJSONDocument(*result); e == nil && len(b) <= 64<<20 {
 			doc = b
 			state = result.State
 		}

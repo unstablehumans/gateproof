@@ -15,6 +15,7 @@ import type { Wire } from "../shared/api/validate";
 import { Button } from "../shared/ui/Button";
 import { ReportHelp } from "../shared/ui/HelpLink";
 import { Panel } from "../shared/ui/Panel";
+import { ResourceUsage } from "../shared/ui/ResourceUsage";
 import { Status, TechnicalLabel } from "../shared/ui/Status";
 import { Analysis } from "./Analysis";
 import { Context } from "./Context";
@@ -433,6 +434,17 @@ function ReportBody({
       {report && <Scope report={report} />}
       <Baseline gates={result.baseline} />
       {report?.schema_version === 2 && <Context report={report} />}
+      {report && (
+        <div className="col-span-full">
+          <Panel label={t("usagePeaks")}>
+            <ResourceUsage
+              usage={
+                report.schema_version === 2 ? report.resource_usage : undefined
+              }
+            />
+          </Panel>
+        </div>
+      )}
       {report && !failed && (
         <>
           {help}

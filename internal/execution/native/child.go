@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/unstablehumans/gateproof/internal/execution"
+	"github.com/unstablehumans/gateproof/internal/usage"
 )
 
 // RunChild starts the assessment runner with the leased parent's path.
@@ -56,7 +57,14 @@ func runChild(ctx context.Context, lease *os.File, in io.Reader, out io.Writer, 
 		_ = stop.Close()
 		return os.ErrProcessDone
 	}
-	if err := cmd.Run(); err != nil {
+	err = cmd.Start()
+	if err == nil {
+		if tool == nil {
+			defer usage.From(ctx).Attach(cmd.Process.Pid)()
+		}
+		err = cmd.Wait()
+	}
+	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return err
 		}

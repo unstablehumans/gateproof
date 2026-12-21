@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/unstablehumans/gateproof/internal/execution"
+	"github.com/unstablehumans/gateproof/internal/usage"
 )
 
 // supervise owns both pipes. Waiting for the leader must never depend on
@@ -47,6 +48,7 @@ func supervise(ctx context.Context, cmd *exec.Cmd, stdout, stderr io.Writer, obs
 		}
 		return -1, execution.ErrStart
 	}
+	defer usage.From(ctx).Boundary()()
 	drained := make(chan error, 2)
 	drain := func(dst io.Writer, src *os.File) { _, err := io.Copy(dst, src); drained <- err }
 	go drain(stdout, out)
