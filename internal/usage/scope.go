@@ -72,13 +72,13 @@ func (s *Scope) Directory(path string, info os.FileInfo) func() {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	before := s.disk.validCount
+	before := s.disk.started
 	s.roots[path] = info
 	s.updateRoots()
 	return func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if s.disk.validCount == before || s.disk.busy {
+		if s.disk.observed <= before || s.disk.busy {
 			s.miss(&s.disk)
 		}
 		delete(s.roots, path)
@@ -104,17 +104,17 @@ func (s *Scope) Boundary() func() {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	before := s.memory.validCount
-	diskBefore := s.disk.validCount
+	before := s.memory.started
+	diskBefore := s.disk.started
 	s.request(&s.memory, true)
 	s.request(&s.disk, true)
 	return func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if s.ctx.Err() == nil && s.memory.validCount == before {
+		if s.ctx.Err() == nil && s.memory.observed <= before {
 			s.miss(&s.memory)
 		}
-		if s.ctx.Err() == nil && s.disk.validCount == diskBefore {
+		if s.ctx.Err() == nil && s.disk.observed <= diskBefore {
 			s.miss(&s.disk)
 		}
 		s.request(&s.disk, true)

@@ -100,6 +100,18 @@ for (const [kind, url, ref] of [
     await page.reload();
     await expect(page.getByText(id, { exact: true })).toBeVisible();
     await expect.poll(() => streams).toBeGreaterThan(1);
+    if (kind === "private") {
+      await expect(
+        page.getByRole("heading", { name: "Resource usage" }),
+      ).toBeVisible();
+      await expect(
+        page.getByText("Current", { exact: true }).locator("+ dd span[title]"),
+      ).toHaveCount(2);
+      await page.screenshot({
+        path: test.info().outputPath("resource-usage.png"),
+        fullPage: true,
+      });
+    }
     if (kind === "cancel") await run.cancel.press("Enter");
     else
       await expect(run.state("RUNNING")).toBeVisible({

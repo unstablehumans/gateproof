@@ -54,7 +54,8 @@ type metric struct {
 	gap, busy  bool
 	generation uint64
 	lastExtra  time.Time
-	validCount uint64
+	// Only a pass started and published within a phase can cover it.
+	started, observed uint64
 }
 
 // Observer owns one independent, bounded sampler for each metric.
@@ -126,6 +127,7 @@ func (o *Observer) request(m *metric, extra bool) {
 		return
 	}
 	m.busy = true
+	m.started++
 	read := m.read
 	version := m.generation
 	ctx, cancel := context.WithTimeout(o.ctx, time.Second)
@@ -181,7 +183,7 @@ func (o *Observer) Peaks() *Peaks {
 }
 
 func (o *Observer) record(m *metric, n int64) {
-	m.validCount++
+	m.observed = m.started
 	m.value.CurrentBytes = &n
 	if m.value.PeakBytes == nil || *m.value.PeakBytes < n {
 		m.value.PeakBytes = &n

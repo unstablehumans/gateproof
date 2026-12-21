@@ -83,3 +83,34 @@ func TestShortPhaseInvalidatesBothReadings(t *testing.T) {
 		}
 	})
 }
+
+func TestPassStartingBeforePhaseCannotCoverIt(t *testing.T) {
+	for _, slow := range []string{"memory", "disk"} {
+		t.Run(slow, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				resume := make(chan struct{})
+				late := func(context.Context) (int64, error) { <-resume; return 7, nil }
+				fresh := func(context.Context) (int64, error) { return 12, nil }
+				memory, disk := late, fresh
+				if slow == "disk" {
+					memory, disk = disk, memory
+				}
+				s := &Scope{Observer: start(memory, disk)}
+				defer s.Stop()
+				synctest.Wait()
+				end := s.Boundary()
+				close(resume)
+				synctest.Wait()
+				end()
+				got := s.Snapshot()
+				stale, current := got.Memory, got.Disk
+				if slow == "disk" {
+					stale, current = current, stale
+				}
+				if stale.Coverage != "partial" || stale.CurrentBytes != nil || *stale.PeakBytes != 7 || current.Coverage != "sampled" || *current.CurrentBytes != 12 {
+					t.Fatalf("old pass %+v, fresh pass %+v", stale, current)
+				}
+			})
+		})
+	}
+}

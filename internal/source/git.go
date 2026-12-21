@@ -138,7 +138,9 @@ func (g Git) open(ctx context.Context, access Repository) (domain.Session, error
 		return nil, errors.Join(err, c.stage.Close())
 	}
 	stage := c.stage
-	finishScratch := func() {}
+	pack, err := g.fetch(c, base, access, scratch)
+	// Even a rejected pack can leave materialized data until release.
+	finishScratch := usage.From(ctx).Boundary()
 	release := sync.OnceValue(func() error {
 		finishScratch()
 		opened, statErr := scratch.Stat()
@@ -154,13 +156,11 @@ func (g Git) open(ctx context.Context, access Repository) (domain.Session, error
 		}
 		return c.scratchCharge.Release(err)
 	})
-	pack, err := g.fetch(c, base, access, scratch)
 	if err != nil {
 		err = errors.Join(c.failure(err), release(), stage.Close())
 		cancel()
 		return nil, err
 	}
-	finishScratch = usage.From(ctx).Boundary()
 	return &session{capture: c, cancel: cancel, release: release, read: pack.ReadConfig, extract: func() (string, error) {
 		if e := c.extractPack(pack); e != nil {
 			return "", e
