@@ -6,7 +6,20 @@
       "resource_usage": {
         "revision": 4,
         "memory": {"coverage": "partial", "peak_bytes": 200, "current_bytes": 100},
-        "disk": {"coverage": "unavailable"}
+        "disk": {
+          "coverage": "sampled",
+          "peak_bytes": 8192,
+          "current_bytes": 8192,
+          "current_breakdown": {
+            "acquisition_bytes": 0,
+            "snapshot_bytes": 1024,
+            "workspace_bytes": 1024,
+            "dependency_cache_bytes": 1024,
+            "build_cache_bytes": 4096,
+            "temporary_bytes": 512,
+            "other_bytes": 512
+          }
+        }
       },
       "assessment_id": "deca0002-4123-4fdb-8f6e-0123456789ab",
       "state": "RUNNING",

@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { checkAccessibility } from "./accessibility";
 
 export async function checkLayout(page: Page) {
@@ -56,4 +56,26 @@ export async function checkLayout(page: Page) {
   });
   expect(issues).toEqual([]);
   await checkAccessibility(page);
+}
+
+export async function checkDiskRows(summary: Locator) {
+  const rows = summary.locator("..").locator("dl > div");
+  await expect(rows).toHaveCount(7);
+  const misaligned = await rows.evaluateAll((items) =>
+    items
+      .filter((item) => {
+        const [label, value] = Array.from(item.children, (child) =>
+          child.getBoundingClientRect(),
+        );
+        return (
+          !label ||
+          !value ||
+          label.top !== value.top ||
+          label.right > value.left ||
+          value.right > item.getBoundingClientRect().right + 1
+        );
+      })
+      .map((item) => item.textContent),
+  );
+  expect(misaligned).toEqual([]);
 }

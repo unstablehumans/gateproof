@@ -268,3 +268,14 @@ The development mock SHALL issue, read and expire only its own host-only HttpOnl
 - **WHEN** the user revokes access on either service
 - **THEN** only that service's cookie is expired and its protected reads return 401
 - **AND** the other service still accepts its original grant
+
+### Requirement: Simulated disk composition
+The development mock SHALL supply deterministic per-run disk details and detail loss under the real status and report contracts.
+
+#### Scenario: Reconnect after a tie
+- **WHEN** composition changes at equal peak and then total falls during disconnection
+- **THEN** reconnected status reflects the lower current composition and the report retains the first maximum composition
+
+#### Scenario: Aggregate only
+- **WHEN** only detail collection fails
+- **THEN** the mock returns valid disk bytes without current details

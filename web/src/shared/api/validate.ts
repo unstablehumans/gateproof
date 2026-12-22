@@ -18,6 +18,8 @@ export function matches<K extends keyof Wire>(
     validators.set(schema, validator);
   }
   if (!validator.validate(value).valid) return false;
+  if (schema === "Report" || schema === "ReportV2")
+    return validPeak(value as Wire["Report"]);
   if (schema === "Event") {
     const event = value as Wire["Event"];
     return (
@@ -35,9 +37,27 @@ export function matches<K extends keyof Wire>(
   return true;
 }
 
+// All components are nonnegative safe integers after shape validation.
+// A sum beyond the safe range cannot equal the bounded total.
+function reconciles(
+  details: Wire["DiskBreakdown"] | undefined,
+  total: number | undefined,
+) {
+  return (
+    !details || Object.values(details).reduce((sum, n) => sum + n, 0) === total
+  );
+}
+export function validPeak(report: Wire["Report"]) {
+  const disk =
+    report.schema_version === 2 ? report.resource_usage?.disk : undefined;
+  return reconciles(disk?.peak_breakdown, disk?.peak_bytes);
+}
+
 // JSON Schema cannot express membership or order across separate arrays.
 function consistent(snapshot: Wire["Snapshot"]) {
   const usage = snapshot.resource_usage;
+  if (!reconciles(usage?.disk.current_breakdown, usage?.disk.current_bytes))
+    return false;
   if (usage)
     for (const metric of [usage.memory, usage.disk]) {
       if (

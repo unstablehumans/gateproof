@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { matches, type Wire } from "../../src/shared/api/validate";
 import { checkAccessibility, checkContrast } from "../assertions/accessibility";
-import { checkLayout } from "../assertions/layout";
+import { checkDiskRows, checkLayout } from "../assertions/layout";
 import { displays, header } from "../components/Header";
 import { mockOrigin as mock, sample } from "../fixtures/mock-session";
 import { reply } from "../fixtures/responses";
@@ -235,6 +235,8 @@ for (const { width, locale, theme } of displays)
       expect(matches("Snapshot", snapshot)).toBe(true);
       await route.fulfill({ status: 202, json: snapshot });
     });
+    // Exercise both measured zero and the longest localized byte count.
+    const workspace = theme === "dark" ? Number.MAX_SAFE_INTEGER : 0;
     let revision = 0;
     await page.route("**/assessments/*?activity=1&resources=1", (route) =>
       reply(route, "Snapshot", {
@@ -246,7 +248,20 @@ for (const { width, locale, theme } of displays)
             current_bytes: 64 * 2 ** 20,
             peak_bytes: 128 * 2 ** 20,
           },
-          disk: { coverage: "sampled", current_bytes: 0, peak_bytes: 2 ** 30 },
+          disk: {
+            coverage: "sampled",
+            current_bytes: workspace,
+            peak_bytes: Math.max(workspace, 2 ** 30),
+            current_breakdown: {
+              acquisition_bytes: 0,
+              snapshot_bytes: 0,
+              workspace_bytes: workspace,
+              dependency_cache_bytes: 0,
+              build_cache_bytes: 0,
+              temporary_bytes: 0,
+              other_bytes: 0,
+            },
+          },
         },
       }),
     );
@@ -272,6 +287,16 @@ for (const { width, locale, theme } of displays)
       page.getByText(ru ? "Неполные данные" : "Partial coverage"),
     ).toBeVisible();
     await expect(cancel).toBeFocused();
+    const summary = page.getByText(ru ? "Диск сейчас" : "Current disk usage");
+    await summary.press("Enter");
+    await expect(summary).toBeFocused();
+    await checkDiskRows(summary);
+    await expect(summary.locator("..").locator("dd").nth(2)).toHaveText(
+      new Intl.NumberFormat(locale).format(workspace) + (ru ? " Б" : " B"),
+    );
+    await summary
+      .locator("..")
+      .screenshot({ path: info.outputPath("current.png") });
     const help = page.getByRole("link", {
       name: ru
         ? "Как следить за оценкой и остановить её"

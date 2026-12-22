@@ -134,7 +134,9 @@ On status GET add `resources=1` alongside `activity=1` to receive
 Its revision advances independently of SSE sequence. On disconnect or
 after two seconds without a newer revision, clear current values until
 a fresh sample arrives. Preserve observed peaks across gaps. A current
-value cannot exceed its peak or appear after termination.
+value cannot exceed its peak or appear after termination. Optional
+`disk.current_breakdown` belongs to that same current value and expires
+with it, even when the peak remains visible.
 
 - Read `current_gate` only during baseline. During scenario execution,
   join `active_gates` to `active_scenarios` by ID. A scenario can be
@@ -175,6 +177,13 @@ and disk (allocated blocks) peaks in bytes. Coverage is `sampled` or
 `partial` with a peak, or `unavailable` without one. A measured zero
 is valid. Treat a missing extension as unavailable. Upgrade strict readers
 before importing extended reports. Schema 1 stays unchanged.
+
+Optional `disk.peak_breakdown` describes the first observation reaching
+the largest disk total. A later tie cannot supply missing categories.
+Both forms require all seven nonnegative safe integer counts in
+`DiskBreakdown`. Their sum must equal the corresponding byte count.
+Other includes unclassified owned bytes and links across categories.
+Missing details leave the total usable. Never infer zeros from absence.
 
 The [schema 2 example](examples/report-v2.json) and the shared Go
 [fixtures](../internal/report/testdata/saved) exercise the live shape.

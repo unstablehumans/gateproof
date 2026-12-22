@@ -52,6 +52,12 @@ async function inspect(page: Page) {
   const usage = page.getByRole("region", { name: "Observed peaks" });
   await expect(usage.getByText("200 B")).toBeVisible();
   await expect(usage.getByText("Partial coverage")).toBeVisible();
+  const summary = usage.getByText("Disk at observed peak");
+  await expect(usage.getByText("Build cache")).toBeHidden();
+  await summary.press("Enter");
+  await expect(summary).toBeFocused();
+  await expect(usage.getByText("Build cache")).toBeVisible();
+  await expect(usage.getByText(/4[\s,]?096 B/)).toBeVisible();
   await expect(page.getByText(hostile)).toBeVisible();
   await reportPage(page).select({
     Status: "BLOCKED",
@@ -112,6 +118,9 @@ test("the portable file matches the production report, reloads and saves unfilte
         await expect(
           local.getByRole("button", { name: /#1 CRYPTO-001/ }),
         ).toHaveAttribute("aria-expanded", "true");
+        await expect(
+          local.getByText(locale === "RU" ? "Кеш сборки" : "Build cache"),
+        ).toBeVisible();
         await checkLayout(local);
         await checkContrast(local);
         await local.screenshot({
@@ -143,6 +152,24 @@ test("a damaged report cannot trigger a download or remote read", async ({
   );
   expect(requests).toEqual([url]);
 });
+
+for (const [reason, field] of [
+  ["mismatched total", '"other_bytes":513'],
+  ["duplicate field", '"other_bytes":0,"other_bytes":512'],
+  ["rounded fraction", '"other_bytes":512.000000000000001'],
+] as const) {
+  test(`offline report rejects invalid disk details (${reason})`, async ({
+    local,
+  }, info) => {
+    const data = JSON.stringify(sample()).replaceAll("<", "\\u003c");
+    expect(data).toContain('"other_bytes":512');
+    await local.goto(writeFile(info, data.replace('"other_bytes":512', field)));
+    await expect(local.getByText("Could not load report")).toBeVisible();
+    await expect(
+      local.getByRole("button", { name: "Download JSON" }),
+    ).toHaveCount(0);
+  });
+}
 
 test("hosted HTML export remains usable offline after the owner loses access", async ({
   page,

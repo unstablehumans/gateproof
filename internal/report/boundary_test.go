@@ -27,3 +27,22 @@ func TestResourceSizeBoundary(t *testing.T) {
 		t.Fatal("missing usage on unbounded report")
 	}
 }
+
+func TestDropDetailsBeforeAggregate(t *testing.T) {
+	t.Parallel()
+	disk := usage.Peak{Coverage: "partial", PeakBytes: new(int64)}
+	r := Report{SchemaVersion: SchemaVersion, ResourceUsage: &usage.Peaks{Memory: usage.Peak{Coverage: "unavailable"}, Disk: disk}}
+	totalOnly, err := MarshalJSONDocument(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.ResourceUsage.Disk.PeakBreakdown = &usage.Breakdown{}
+	data, err := marshalDocument(r, len(totalOnly))
+	if err != nil || !bytes.Equal(totalOnly, data) {
+		t.Fatalf("lost aggregate at size boundary: %v", err)
+	}
+	full, err := MarshalJSONDocument(r)
+	if err != nil || !bytes.Contains(full, []byte("peak_breakdown")) {
+		t.Fatal("size fallback discarded original measured zeros")
+	}
+}

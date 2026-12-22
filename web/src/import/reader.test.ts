@@ -222,3 +222,40 @@ test("validates optional peaks independently from legacy report data", async () 
     });
   }
 });
+test("requires complete exact disk categories and preserves a partial peak", async () => {
+  const peak_breakdown = {
+    acquisition_bytes: 0,
+    snapshot_bytes: 1,
+    workspace_bytes: 2,
+    dependency_cache_bytes: 0,
+    build_cache_bytes: 3,
+    temporary_bytes: 0,
+    other_bytes: 1,
+  };
+  const disk = { coverage: "partial", peak_bytes: 7, peak_breakdown };
+  const saved = (value: unknown) =>
+    JSON.stringify({
+      ...JSON.parse(current),
+      resource_usage: { memory: { coverage: "unavailable" }, disk: value },
+    });
+  for (const bad of [
+    null,
+    { ...peak_breakdown, path: "bad" },
+    ...[-1, 0.5, undefined, 2 ** 53, 2].map((other_bytes) => ({
+      ...peak_breakdown,
+      other_bytes,
+    })),
+  ]) {
+    expect(await read(saved({ ...disk, peak_breakdown: bad }))).toHaveProperty(
+      "error",
+    );
+  }
+  expect(
+    await read(
+      saved(disk).replace('"other_bytes":1', '"other_bytes":1,"other_bytes":1'),
+    ),
+  ).toHaveProperty("error");
+  expect(await read(saved(disk))).toMatchObject({
+    report: { resource_usage: { disk } },
+  });
+});

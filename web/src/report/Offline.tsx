@@ -3,7 +3,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Brand } from "../app/Brand";
 import { LanguageProvider, Preferences } from "../app/Preferences";
-import type { Wire } from "../shared/api/validate";
+import { decodeDocument } from "../import/document";
+import { validPeak, type Wire } from "../shared/api/validate";
 import validation from "../shared/api/validation.json" with { type: "json" };
 import { saveJSON } from "./download";
 import { exactValues } from "./numbers";
@@ -31,32 +32,21 @@ function valid(value: unknown): value is Wire["ReportV2"] {
 
 function parse(data: string) {
   try {
-    const report: unknown = JSON.parse(
-      data,
-      function (
-        this: object,
-        key: string,
-        value: unknown,
-        context?: { source?: string },
-      ) {
-        if (
-          (key === "timeout" || key === "output_bytes") &&
-          typeof value === "number" &&
-          value > Number.MAX_SAFE_INTEGER
-        ) {
-          const raw = context?.source;
-          if (
-            !raw ||
-            !/^\d{16,19}$/.test(raw) ||
-            BigInt(raw) > 9223372036854775807n
-          )
-            throw Error("Invalid CLI limit");
-          exactValues.set(this, { ...exactValues.get(this), [key]: raw });
-        }
-        return value;
-      },
-    );
-    if (valid(report)) return report;
+    // Generated reports already fit the Go document limit. Keep the extra
+    // value count restriction specific to user-selected files.
+    const { report, exact } = decodeDocument(data, data.length);
+    if (valid(report) && validPeak(report)) {
+      // Only CLI limits need exact overrides here. Render durations and
+      // rates like the hosted report for the same schema 2 document.
+      for (const [object, { timeout, output_bytes }] of exact) {
+        if (timeout || output_bytes)
+          exactValues.set(object, {
+            ...(timeout && { timeout }),
+            ...(output_bytes && { output_bytes }),
+          });
+      }
+      return report;
+    }
   } catch {
     // A truncated or damaged file must never fall back to a remote read.
   }

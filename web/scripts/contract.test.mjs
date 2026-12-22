@@ -598,5 +598,7 @@ test("resource snapshots require activity and exclude terminal current values", 
   });
   assert.throws(() => checkExchange(spec, { ...sample, response }));
   delete response.resource_usage.memory.current_bytes;
+  delete response.resource_usage.disk.current_bytes;
+  delete response.resource_usage.disk.current_breakdown;
   checkExchange(spec, { ...sample, response });
 });

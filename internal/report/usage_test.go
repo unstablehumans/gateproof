@@ -76,3 +76,63 @@ func TestInvalidObservation(t *testing.T) {
 		})
 	}
 }
+
+const breakdown = `{"acquisition_bytes":0,"snapshot_bytes":1,"workspace_bytes":2,"dependency_cache_bytes":3,"build_cache_bytes":4,"temporary_bytes":5,"other_bytes":6}`
+
+const detail = `"peak_breakdown":` + breakdown
+
+func TestSavedDiskComposition(t *testing.T) {
+	t.Parallel()
+	data, err := json.Marshal(currentReport())
+	if err != nil {
+		t.Fatal(err)
+	}
+	withDetails := strings.Replace(observed, "9007199254740991", "21,"+detail, 1)
+	input := strings.Replace(string(data), "{", "{"+withDetails+",", 1)
+	saved, err := report.ReadFile(savedFile(t, input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, html bytes.Buffer
+	if err := saved.WriteJSON(&out); err != nil {
+		t.Fatal(err)
+	}
+	if err := report.WriteHTML(&html, saved.Report); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), detail) || !bytes.Contains(html.Bytes(), out.Bytes()) {
+		t.Fatal("peak composition changed across saved JSON and portable HTML")
+	}
+}
+
+func TestRejectMalformedComposition(t *testing.T) {
+	t.Parallel()
+	data, err := json.Marshal(currentReport())
+	if err != nil {
+		t.Fatal(err)
+	}
+	valid := strings.Replace(observed, "9007199254740991", "21,"+detail, 1)
+	for name, replace := range map[string][2]string{
+		"missing zero":     {`"acquisition_bytes":0,`, ""},
+		"null zero":        {`"acquisition_bytes":0`, `"acquisition_bytes":null`},
+		"null object":      {breakdown, "null"},
+		"duplicate key":    {`"snapshot_bytes":1`, `"snapshot_bytes":1,"snapshot_bytes":1`},
+		"duplicate object": {detail, detail + "," + detail},
+		"unknown":          {`"other_bytes":6`, `"other_bytes":6,"unknown":0`},
+		"fraction":         {`"other_bytes":6`, `"other_bytes":6.1`},
+		"unsafe":           {`"other_bytes":6`, `"other_bytes":9007199254740992`},
+		"negative":         {`"other_bytes":6`, `"other_bytes":-1`},
+		"current":          {"peak_breakdown", "current_breakdown"},
+		"mismatch":         {`"peak_bytes":21`, `"peak_bytes":20`},
+		"absent peak":      {`"coverage":"partial","peak_bytes":21`, `"coverage":"unavailable"`},
+		"memory":           {`"memory":{"coverage":"sampled","peak_bytes":0},"disk"`, `"disk":{"coverage":"sampled","peak_bytes":0},"memory"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fields := strings.Replace(valid, replace[0], replace[1], 1)
+			input := strings.Replace(string(data), "{", "{"+fields+",", 1)
+			if _, err := report.ReadFile(savedFile(t, input)); err == nil {
+				t.Fatal("malformed breakdown accepted")
+			}
+		})
+	}
+}

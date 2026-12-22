@@ -4,7 +4,7 @@ import { expect } from "@playwright/test";
 import { matches } from "../../src/shared/api/validate";
 import { checkContrast } from "../assertions/accessibility";
 import { checkReportHelp } from "../assertions/help";
-import { checkLayout } from "../assertions/layout";
+import { checkDiskRows, checkLayout } from "../assertions/layout";
 import { displays, header } from "../components/Header";
 import { downloads } from "../components/ReportDownloads";
 import { test } from "../fixtures/hosted";
@@ -79,6 +79,37 @@ for (const { width, locale, theme } of displays) {
     await local.setJSON(legacy);
     await expect(gate).toHaveValue("");
     await expect(details).toHaveCount(0);
+    const controls = header(page);
+    await (locale === "ru" ? controls.russian : controls.english).press(
+      "Enter",
+    );
+    await controls.setTheme(theme);
+    const sample = JSON.parse(
+      readFileSync("../api/examples/report-v2.json", "utf8"),
+    )[0].response;
+    if (theme === "dark") {
+      const disk = sample.resource_usage.disk;
+      disk.peak_breakdown.workspace_bytes +=
+        Number.MAX_SAFE_INTEGER - disk.peak_bytes;
+      disk.peak_bytes = Number.MAX_SAFE_INTEGER;
+    }
+    await local.setJSON(JSON.stringify(sample));
+    const summary = page.getByText(
+      locale === "ru" ? "Состав диска на пике" : "Disk at observed peak",
+    );
+    await summary.press("Enter");
+    await expect(summary).toBeFocused();
+    await checkDiskRows(summary);
+    await expect(
+      page.getByText(locale === "ru" ? "Кеш сборки" : "Build cache"),
+    ).toBeVisible();
+    await checkLayout(page);
+    await checkContrast(page);
+    await page
+      .getByRole("region", {
+        name: locale === "ru" ? "Наблюдаемые пики" : "Observed peaks",
+      })
+      .screenshot({ path: info.outputPath("peak.png") });
     await local.close.press("Enter");
     await expect(picker).toBeFocused();
     await expect(filters).toHaveCount(0);
