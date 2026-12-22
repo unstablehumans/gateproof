@@ -14,16 +14,24 @@
 - [ ] 2.3 Implement and package the pinned installer. Run the tests on Linux and macOS and smoke-test native builds with version and scenarios list.
 - [ ] 2.4 Run Go CI checks and distribution tests without Web or Docs dependencies. Confirm no release credentials reach builds or test processes.
 
-## 3. Document and prepare publication
+## 3. Update the installed CLI manually
 
-- [ ] 3.1 Add the one-command install, PATH help, verification, removal, source fallback and native execution warning to README.md. Update quick-start and CLI guides in English and Russian.
-- [ ] 3.2 Exercise both languages against staged assets, inspect any screenshots and run Docs checks including pnpm examples from docs/site. Attach evidence to the implementation PR.
-- [ ] 3.3 Prepare preview notes and rehearse the release checklist with fixtures. Include draft verification, failure recovery and public installation checks.
-- [ ] 3.4 After acceptance, sync specs, archive the change, update the post-MVP roadmap, validate specs and check moved links in the implementation PR.
+- [ ] 3.1 Add failing unit tests for paginated GitHub releases, draft and tag filtering, stable and preview defaults, opt-in, numeric prerelease order, promotion to stable, metadata ties, exact rollback, invalid pins and no-op results.
+- [ ] 3.2 Add failing CLI tests for EN/RU output, --check with each selector, zero writes and asset requests during checks, and absence of background requests or notifications in other commands.
+- [ ] 3.3 Implement update, --check, `--version <tag>` and --prerelease with bounded release discovery, SemVer selection and actionable diagnostics.
+- [ ] 3.4 Write failing integration tests using synthetic releases and isolated installations. Cover source builds, privilege and ownership checks, alternate paths, links, concurrent changes, cancellation, API and asset errors, bad manifests, staging failures and rename failures. Assert cleanup and preservation of the old file.
+- [ ] 3.5 Implement verified platform downloads and atomic replacement. Exercise upgrade, rollback and the next version invocation on Linux and macOS. Run Go CI and distribution tests again.
+
+## 4. Document and prepare publication
+
+- [ ] 4.1 Add the one-command install, PATH help, verification, removal, source fallback and native execution warning to README.md. Explain manual update, check-only mode, preview selection, rollback, protected builds and recovery in README.md and both EN/RU quick-start and CLI guides.
+- [ ] 4.2 Exercise both languages against staged assets, inspect any screenshots and run Docs checks including pnpm examples from docs/site. Attach evidence to the implementation PR.
+- [ ] 4.3 Prepare preview notes and rehearse the release checklist with fixtures. Include draft verification, failure recovery and public installation checks.
+- [ ] 4.4 After acceptance, sync specs, archive the change, update the post-MVP roadmap, validate specs and check moved links in the implementation PR.
 
 ## Post-merge release checklist
 
 After the implementation merges, build and verify the merged commit, tag
 `v0.1.1-preview.1`, upload and recheck all six assets in a GitHub draft,
 publish the prerelease and run the README command with a fresh HOME on
-Linux and macOS. Record the release URL and observed versions.
+Linux and macOS. Run `gateproof update --check` and record the release URL and observed versions.
