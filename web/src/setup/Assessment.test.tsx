@@ -236,6 +236,33 @@ test.each([
 );
 
 for (const stage of ["capabilities", "inspect"]) {
+  test.each(["en", "ru"])(
+    `guides repeated ${stage} access loss in %s`,
+    async (locale) => {
+      const attempt = () => [
+        session,
+        ...(stage === "inspect" ? [cap] : []),
+        new Response(null, { status: 401 }),
+      ];
+      const f = open(...attempt(), ...attempt());
+      const ru = locale === "ru";
+      if (ru)
+        await userEvent.click(screen.getByRole("button", { name: /Russian/ }));
+      for (const count of [1, 2]) {
+        edit(f.url, project);
+        fireEvent.click(f.submit);
+        const message = await screen.findByText(
+          ru ? /Доступ завершён/ : /Access ended/,
+        );
+        expect(message.textContent).toMatch(
+          ru ? /в другом профиле браузера/ : /another browser profile/,
+        );
+        expect(message.textContent).not.toMatch(/сесси|session|cookie/i);
+        expect(f.url.value).toBe("");
+        expect(f.calls).toHaveLength(count * (stage === "inspect" ? 3 : 2));
+      }
+    },
+  );
   test.each([
     Response.json({ code: "SESSION_UNAVAILABLE" }, { status: 401 }),
     new Response("{bad", {
@@ -293,6 +320,7 @@ test("edits cancel pending work, stale 401 cannot erase newer setup", async () =
   fireEvent.click(radio);
   await act(async () => delayed.resolve(new Response("bad", { status: 401 })));
   expect(f.calls).toHaveLength(6);
+  expect(screen.queryByText(/Access ended/)).toBeNull();
   expect(f.url.value).toBe(project);
   expect(radio.checked).toBe(true);
   fireEvent.click(f.submit);

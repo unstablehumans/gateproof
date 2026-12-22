@@ -12,6 +12,12 @@ import {
 } from "./fixtures.ts";
 import { plainLog, Run } from "./run.ts";
 
+const cookiePrefix = "gateproof_mock_session=";
+
+function sessionCookie(value: string, secure: boolean) {
+  return `${cookiePrefix}${value}; Path=/api/v1; HttpOnly; SameSite=Strict${secure ? "; Secure" : ""}${value ? "" : "; Max-Age=0"}`;
+}
+
 export type Clock = {
   now: () => number;
   schedule: (ms: number, fn: () => void) => () => void;
@@ -154,8 +160,10 @@ export function createMock(
     const path = url.pathname.slice("/api/v1".length);
     const route = `${req.method} ${path}`;
     const token =
-      req.headers.cookie?.match(/(?:^|;\s*)gateproof_session=([^;]+)/)?.[1] ??
-      "";
+      req.headers.cookie
+        ?.split(/;\s*/)
+        .find((part) => part.startsWith(cookiePrefix))
+        ?.slice(cookiePrefix.length) ?? "";
     let body: unknown;
     try {
       body = await readBody(req);
@@ -180,10 +188,7 @@ export function createMock(
       });
       const created = sessions.get(id);
       if (created) prune(id, created);
-      res.setHeader(
-        "Set-Cookie",
-        `gateproof_session=${id}; Path=/api/v1; HttpOnly; SameSite=Strict${secure ? "; Secure" : ""}`,
-      );
+      res.setHeader("Set-Cookie", sessionCookie(id, Boolean(secure)));
       return send(res, 201, {
         setup_expires_at: new Date(expires).toISOString(),
       });
@@ -198,6 +203,7 @@ export function createMock(
       return send(res, 200, { setup_expires_at });
     if (route === "DELETE /session") {
       remove(token);
+      res.setHeader("Set-Cookie", sessionCookie("", Boolean(secure)));
       return send(res, 204);
     }
     if (!path.startsWith("/assessments") && now >= session.expires)

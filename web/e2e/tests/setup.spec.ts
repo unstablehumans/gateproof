@@ -273,3 +273,30 @@ test("leaving during inspection prevents a late result after returning", async (
   await page.reload();
   await expect(open).toBeVisible();
 });
+
+for (const { width, locale, theme } of displays)
+  test(`access recovery ${width} ${locale} ${theme}`, async ({
+    page,
+    project,
+  }, info) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(mock);
+    await header(page).apply(locale, theme);
+    await page.route(inspectionURL, (route) =>
+      route.fulfill({ status: 401, json: { code: "SESSION_UNAVAILABLE" } }),
+    );
+    await project.setup.press("Enter");
+    await project.url.fill(sample);
+    await project.url.press("Enter");
+    await expect(page.getByRole("status")).toContainText(
+      locale === "ru" ? "в другом профиле браузера" : "another browser profile",
+    );
+    await expect(project.url).toHaveValue("");
+    await expect(project.url).toBeFocused();
+    await checkLayout(page);
+    await checkContrast(page);
+    await page.screenshot({
+      path: info.outputPath("recovery.png"),
+      fullPage: true,
+    });
+  });

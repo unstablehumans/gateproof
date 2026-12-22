@@ -84,11 +84,28 @@ test("only trusted local mutations can start a session, with no CORS or forwardi
     const start = await fetch(url, { method: "POST", headers });
     expect(start.status).toBe(201);
     const cookie = start.headers.get("set-cookie") ?? "";
-    expect(cookie).toMatch(
-      /^gateproof_session=.+; Path=\/api\/v1; HttpOnly; SameSite=Strict$/,
-    );
+    expect(
+      /^gateproof_mock_session=.+; Path=\/api\/v1; HttpOnly; SameSite=Strict$/.test(
+        cookie,
+      ),
+    ).toBe(true);
     expect(start.headers.get("cache-control")).toBe("no-store");
     const api = { ...headers, Cookie: cookie.split(";")[0] ?? "" };
+    const real = api.Cookie.replace(
+      "gateproof_mock_session=",
+      "gateproof_session=",
+    );
+    const read = async (Cookie: string) =>
+      (await fetch(url, { headers: { Cookie } })).status;
+    expect(await read(real)).toBe(401);
+    expect(await read(`other_${api.Cookie}`)).toBe(401);
+    const unrelated = "gateproof_session=synthetic";
+    for (const pair of [
+      [unrelated, api.Cookie],
+      [api.Cookie, unrelated],
+    ]) {
+      expect(await read(pair.join("; "))).toBe(200);
+    }
     const logs = [
       vi.spyOn(console, "log"),
       vi.spyOn(console, "error"),
@@ -122,6 +139,9 @@ test("only trusted local mutations can start a session, with no CORS or forwardi
     expect(large.status).toBe(400);
     const end = await fetch(url, { method: "DELETE", headers: api });
     expect(end.status).toBe(204);
+    expect(end.headers.getSetCookie()).toEqual([
+      "gateproof_mock_session=; Path=/api/v1; HttpOnly; SameSite=Strict; Max-Age=0",
+    ]);
     expect(await end.text()).toBe("");
     expect((await fetch(url, { headers: api })).status).toBe(401);
   } finally {
