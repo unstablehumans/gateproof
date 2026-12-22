@@ -12,6 +12,7 @@ on:
       # Include embedded files, golden fixtures and other package data.
       - "cmd/**"
       - "internal/**"
+      - "scripts/distribution/**"
       - "go.mod"
       - "go.sum"
       - "go.work"
@@ -59,3 +60,8 @@ jobs:
 
       - name: Lint
         run: golangci-lint run
+
+      - name: Verify CLI installer and offline release packaging
+        run: |
+          sh scripts/distribution/install_test.sh
+          sh scripts/distribution/package_test.sh

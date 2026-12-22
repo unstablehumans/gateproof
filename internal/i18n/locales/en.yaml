@@ -159,3 +159,18 @@ scan.target_ambiguous: "The path or generated ID is ambiguous. Use --target ID o
 scan.owner: "Project root"
 scan.manifest: "Manifest"
 scan.check: "Gate"
+cli.version.release: CLI release
+cli.update.short: Update this GateProof installation from GitHub Releases
+cli.flag.check: Check for updates without installing
+cli.flag.prerelease: Include preview releases
+cli.flag.version: Select an exact release tag, including older versions
+cli.update.invalid: Supply a complete tag such as v0.1.1-preview.1.
+cli.update.source: Rebuild this source build or use the official installer for a separate installation.
+cli.update.network: Cannot read GitHub Releases. Check connectivity and API limits, then retry.
+cli.update.selection: No unique matching release. Check published tags and specify --version with an exact tag.
+cli.update.protected: Use your own writable installation at ~/.local/bin/gateproof without sudo or links. Check for another update in progress.
+cli.update.failed: Update failed. Check release assets, SHA256SUMS, connectivity and disk permissions before retrying.
+cli.update.current: Current
+cli.update.selected: Selected
+cli.update.unchanged: Already at the requested or newest eligible version
+cli.update.installed: Installed

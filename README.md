@@ -6,7 +6,7 @@ injects one known defect at a time into fresh copies. The report shows
 which checks caught each defect, which would block it and which missed it.
 Your original files stay untouched.
 
-[Try the CLI](#try-the-cli) · [Explore the Web demo](#explore-the-web-demo) ·
+[Install the CLI](#install-the-cli) · [Try the CLI](#try-the-cli) · [Explore the Web demo](#explore-the-web-demo) ·
 [Assess a Git repository](#trusted-web-assessment) ·
 [English guides](docs/site/docs/index.md) ·
 [Русская документация](docs/site/i18n/ru/docusaurus-plugin-content-docs/current/index.md)
@@ -20,6 +20,44 @@ out. Both checks missed the unreachable code.
 > Gates run directly with your account's permissions, without container
 > isolation. Keep credentials and production systems out of reach.
 > [Review the execution model](docs/site/docs/safety.md) before scanning.
+
+## Install the CLI
+
+The **v0.1.1-preview.1** installer will be available when the
+[GitHub prerelease](https://github.com/unstablehumans/gateproof/releases) is
+published. Until then, [build from source](#try-the-cli).
+
+On Linux or macOS (amd64 or arm64), use a POSIX shell, curl and
+`sha256sum` or `shasum`. This runs code from the release account. To
+review it first, download `install.sh` from the release and inspect it
+before running `sh install.sh`. SHA-256 checks the binary against the
+same release and cannot protect against a compromised publisher.
+
+```sh
+(f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -q -fsSL --proto '=https' --proto-redir '=https' -o "$f" https://github.com/unstablehumans/gateproof/releases/download/v0.1.1-preview.1/install.sh && sh "$f")
+export PATH="$HOME/.local/bin:$PATH"
+gateproof version
+```
+
+The first line installs or replaces `~/.local/bin/gateproof` without sudo.
+Move any local build there aside first. Add the export to your shell
+profile to keep the command on PATH. Verify that the CLI release is
+`v0.1.1-preview.1`. Engine and catalog versions are separate. The examples
+below use a checkout and its own binary. Gate tools still need to be
+installed and run directly on the host. Use trusted projects only.
+
+| Command | Result |
+| --- | --- |
+| `gateproof update --check` | Show the selection without downloading binaries or changing files. |
+| `gateproof update` | Install the newest eligible version by SemVer. Preview builds consider stable and preview releases. |
+| `gateproof update --prerelease` | Include previews from a stable installation for this invocation. |
+| `gateproof update --version v0.1.1-preview.1` | Request this exact published tag, including rollback from a newer release. |
+
+There are no background checks or notifications. Updates only replace
+your own writable release at the installer path. Rebuild source builds
+yourself. If verification fails, keep the old binary and check the release
+assets and network before retrying. To uninstall, remove only the installed
+file with `rm "$HOME/.local/bin/gateproof"`.
 
 ## Try the CLI
 

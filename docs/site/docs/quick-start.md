@@ -23,6 +23,30 @@ packages `go vet` checks and see the result go from `MISSED` to `BLOCKED`.
 > trusted host without credentials or access to sensitive systems. Review
 > the commands before running them.
 
+## Install a prebuilt CLI {#install}
+
+Once the [preview](https://github.com/unstablehumans/gateproof/releases)
+is published, use a POSIX shell, curl and `sha256sum` or `shasum` on
+Linux or macOS (amd64 or arm64). Until then, build from source below.
+The installer replaces `~/.local/bin/gateproof` without sudo. Move any
+local build there aside first. Only proceed if you trust the publisher.
+You can download and inspect `install.sh` before running `sh install.sh`.
+The checksum comes from the same release.
+
+```sh example=distribution
+(f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -q -fsSL --proto '=https' --proto-redir '=https' -o "$f" https://github.com/unstablehumans/gateproof/releases/download/v0.1.1-preview.1/install.sh && sh "$f")
+export PATH="$HOME/.local/bin:$PATH"
+gateproof version
+```
+
+Check for `v0.1.1-preview.1`. Save the export line in your shell profile.
+Remove the installed file with `rm "$HOME/.local/bin/gateproof"`.
+Use `gateproof update --check` to see the selection and `gateproof update`
+to install it. Previews see both channels. Stable builds include previews
+with `--prerelease`. For rollback, pin a tag with the
+[version option](./cli.md#update). If verification fails, check connectivity
+and release assets. The exercise below uses a separate build from source.
+
 ## 1. Build the CLI {#build}
 
 Create a private temporary directory and build GateProof there.

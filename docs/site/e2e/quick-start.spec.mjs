@@ -13,7 +13,7 @@ async function checkGuide(page, lang) {
   await expect(root).toHaveAttribute('lang', lang);
   await expect(root).toHaveAttribute('data-has-hydrated', 'true');
   await expect(page.locator('article h1')).toHaveText(title);
-  for (const id of ['before', 'build', 'project', 'run', 'compare', 'recovery']) {
+  for (const id of ['before', 'install', 'build', 'project', 'run', 'compare', 'recovery']) {
     await expect(page.locator(`article #${id}`)).toBeVisible();
   }
   return page.locator('article pre code').allTextContents();
@@ -47,17 +47,20 @@ for (const [lang, { home, title, copy, copied }] of Object.entries(guides)) {
         const overflow = await page.locator('article pre').evaluateAll(blocks =>
           blocks.filter(el => el.scrollWidth > el.clientWidth).map(el => el.innerText));
         expect.soft(overflow).toEqual([]);
-        const block = page.locator('article .theme-code-block').first();
-        const lines = await block.locator('.token-line').allTextContents();
-        expect(lines[0]).toBe('lab=$(mktemp -d) || exit 1');
-        const button = block.getByRole('button', { name: copy });
-        await expect(button).toHaveCSS('opacity', '1');
-        await button.focus();
-        await expect(button).toBeFocused();
-        await expect(button).toHaveCSS('opacity', '1');
-        await page.keyboard.press('Enter');
-        await expect(block.getByRole('button', { name: copied })).toBeFocused();
-        expect(await page.evaluate(() => window.copiedExample)).toBe(lines.join('\n'));
+        for (const index of [0, 1]) {
+          const block = page.locator('article .theme-code-block').nth(index);
+          const lines = await block.locator('.token-line').allTextContents();
+          if (index === 0) expect(lines[0]).toContain('curl -q ');
+          else expect(lines[0]).toBe('lab=$(mktemp -d) || exit 1');
+          const button = block.getByRole('button', { name: copy });
+          await expect(button).toHaveCSS('opacity', '1');
+          await button.focus();
+          await expect(button).toBeFocused();
+          await expect(button).toHaveCSS('opacity', '1');
+          await page.keyboard.press('Enter');
+          await expect(block.getByRole('button', { name: copied })).toBeFocused();
+          expect(await page.evaluate(() => window.copiedExample)).toBe(lines.join('\n'));
+        }
 
         if (width === 320) await page.locator('.theme-doc-toc-mobile summary').press('Enter');
         await page.locator('.table-of-contents a[href="#compare"]:visible').press('Enter');

@@ -161,10 +161,30 @@ local file of up to 64 MiB, schema 1 or 2. Symbolic links are rejected.
 
 [Open a saved report](./reports.md#saved)
 
+## update {#update}
+
+`gateproof update`
+
+For an [installed release](./quick-start.md#install), install the highest
+newer SemVer tag on GitHub Releases. Preview builds consider both channels.
+Stable outranks a preview of the same version. No eligible upgrade is a
+successful no-op. There are no background checks or notifications.
+
+- `--check` shows current and selected tags without downloading assets
+  or writing files. Combine it with either selection option.
+- `--prerelease` lets stable builds include previews for this invocation.
+- `--version TAG` selects an exact published tag such as `v0.1.1-preview.1`,
+  including rollback or a move to a preview.
+
+After SHA-256 verification, the command atomically replaces only your
+own file at `~/.local/bin/gateproof`. Avoid sudo and links. On failure,
+check connectivity, release assets and permissions. The old file stays
+in place. Rebuild local builds from source.
+
 ## version {#version}
 
 `gateproof version`
 
-Print the engine and catalog versions.
+Print the engine and catalog versions and, for release builds, the CLI tag.
 
 [Back to assessments and reports](./index.md)

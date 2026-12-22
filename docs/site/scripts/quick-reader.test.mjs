@@ -33,7 +33,10 @@ for (const { lang, root, title, trust, native } of pages) {
     const nodes = readPage(root + '/quick-start.md');
     const intro = toString(nodes.slice(0, nodes.findIndex(n => n.type === 'code'))).replace(/\s+/g, ' ');
     for (const term of [trust, native, /macOS/, /Linux/, /Go 1\.26/, /main/]) assert.match(intro, term);
-    const blocks = nodes.filter(n => n.type === 'code');
+    const [installer, ...blocks] = nodes.filter(n => n.type === 'code');
+    assert.equal(installer.meta, 'example=distribution');
+    assert.match(installer.value, /curl -q .*releases\/download\/v0\.1\.1-preview\.1\/install.sh/);
+    assert.ok(readFileSync('../../README.md', 'utf8').includes(installer.value));
     assert.deepEqual(blocks.map(n => n.meta), [
       'example=quick-build', 'example=quick-project', 'example=quick-vet',
       'example=quick-validate', 'example=quick-scan', 'example=quick-miss',
