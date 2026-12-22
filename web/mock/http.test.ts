@@ -933,3 +933,25 @@ test("clock retains quiet peaks without advancing logs or changing old projectio
     (await api.status(id, { resources: "1" })).resource_usage,
   ).toBeUndefined();
 });
+test("disk details change at a tie, disappear independently and recover", async () => {
+  const { api, clock } = await run("v2");
+  const sample = async (ms: number) => {
+    clock.advance(ms);
+    return (await api.status(id, { activity: "1", resources: "1" }))
+      .resource_usage?.disk;
+  };
+  const first = await sample(2000);
+  expect(first?.current_breakdown?.workspace_bytes).toBe(16 * 2 ** 20);
+  expect((await sample(1000))?.current_bytes).toBeUndefined();
+  const tie = await sample(1000);
+  expect(tie?.current_bytes).toBe(first?.current_bytes);
+  expect(tie?.current_breakdown).not.toEqual(first?.current_breakdown);
+  const missing = await sample(1000);
+  expect(missing?.current_bytes).toBeDefined();
+  expect(missing?.current_breakdown).toBeUndefined();
+  expect((await sample(1000))?.current_breakdown).toBeDefined();
+  clock.advance(30000);
+  expect(await api.report(id)).toMatchObject({
+    resource_usage: { disk: { peak_breakdown: first?.current_breakdown } },
+  });
+});

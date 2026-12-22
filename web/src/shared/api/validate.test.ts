@@ -80,3 +80,37 @@ test("live resource bounds and terminal consistency", () => {
   Reflect.deleteProperty(final, "active_scenarios");
   expect(matches("Snapshot", final)).toBe(false);
 });
+test("live disk composition belongs only to its matching current total", () => {
+  const current_breakdown = {
+    acquisition_bytes: 0,
+    snapshot_bytes: 1,
+    workspace_bytes: 2,
+    dependency_cache_bytes: 0,
+    build_cache_bytes: 3,
+    temporary_bytes: 0,
+    other_bytes: 1,
+  };
+  const disk = {
+    coverage: "sampled",
+    peak_bytes: 10,
+    current_bytes: 7,
+    current_breakdown,
+  };
+  const valid = (value: unknown) =>
+    matches("Snapshot", {
+      ...status,
+      resource_usage: {
+        revision: 1,
+        memory: { coverage: "unavailable" },
+        disk: value,
+      },
+    });
+  expect(valid(disk)).toBe(true);
+  for (const invalid of [
+    { ...disk, current_bytes: 8 },
+    { coverage: "sampled", peak_bytes: 10, current_breakdown },
+    { ...disk, peak_breakdown: current_breakdown },
+    { ...disk, current_breakdown: null },
+  ])
+    expect(valid(invalid)).toBe(false);
+});

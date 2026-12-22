@@ -90,6 +90,7 @@ export function execution(
     const disk = { ...usage.disk };
     delete memory.current_bytes;
     delete disk.current_bytes;
+    delete disk.current_breakdown;
     snapshot = { ...snapshot, resource_usage: { ...usage, memory, disk } };
   }
   function interrupt() {

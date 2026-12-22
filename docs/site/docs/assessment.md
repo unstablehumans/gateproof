@@ -165,6 +165,17 @@ These refresh once per second, separately from the log. If the
 connection drops, current readings can disappear. After reconnecting,
 check the latest readings and retained peaks.
 
+Expand **Current disk usage** under **Disk**. Compare the source acquisition
+and snapshot rows with the workspaces and executor copies. If the total
+keeps rising as scenarios finish, check the private dependency and build
+caches separately. Watch temporary files as commands finish. **Other**
+includes unclassified files and hard links shared across categories.
+The rows show exact bytes while the summary may round the total.
+
+If the breakdown is unavailable, you can still use a visible total.
+Wait for the next update or reconnect. A missing row set gives no
+evidence that a cache is empty.
+
 Read **Masked logs** from top to bottom. Times are in UTC. Look for
 the mutation, command start and end, then the gate result with its
 duration and exit code when available. Exit code `1` alone does not

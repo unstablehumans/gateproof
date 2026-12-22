@@ -116,7 +116,7 @@ func newStage(ctx context.Context, original string) (*stage, error) {
 		return nil, errors.Join(ErrUnsafe, charge.Release(ErrCleanup))
 	}
 	if !fixed {
-		s.unregister = usage.From(ctx).Directory(dir, s.info)
+		s.unregister = usage.From(ctx).Directory(dir, s.info, usage.StageLayout())
 	}
 	if err := charge.Materialize(s.info); err != nil {
 		return nil, errors.Join(err, s.Close())

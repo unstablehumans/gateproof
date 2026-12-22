@@ -290,7 +290,9 @@ at `/`. Inspect the approved repository again and check the resolved SHA.
    and choose **Launch assessment**. Changing the review resets consent.
    Launch clears the draft even if the request is refused.
 3. Follow the [progress screen](docs/execution.png). Inspect baseline gate
-   outcomes, scenario counts and masked logs. Reload during RUNNING.
+   outcomes, scenario counts and masked logs. Expand **Current disk usage**
+   with Enter. Check that each count stays beside its category, even for
+   [large byte counts](docs/disk-large-mobile.png). Reload during RUNNING.
    The same session reads status and resumes from the latest sequence.
    Refresh never submits a new job. If [updates pause](docs/execution-recovery.png), use **Check status**.
 4. After COMPLETED, choose **Open report** and try [JSON download](#inspect-evidence-and-download-the-report).
@@ -319,8 +321,11 @@ protected data. Return to setup to start a new assessment.
 3. На экране [Ход оценки](docs/execution-mobile.png) проверьте результаты
    базовой проверки, счётчик сценариев и журнал. Обновите страницу во время
    RUNNING. Обновление страницы не прервёт оценку и не запустит её повторно.
+   Раскройте [Диск сейчас](docs/disk-current-mobile.png) клавишей Enter.
    Если обновления остановились, нажмите **Проверить состояние**.
-4. После COMPLETED нажмите **Открыть отчёт** и **Скачать JSON**. В новом
+4. После COMPLETED нажмите **Открыть отчёт**, раскройте
+   [Состав диска на пике](docs/disk-peak-mobile.png) и сравните значения
+   с полем `resource_usage.disk.peak_breakdown` в скачанном JSON. В новом
    запуске нажмите **Отменить оценку** и дождитесь фактического результата.
    Закрытие страницы не отменяет оценку.
 

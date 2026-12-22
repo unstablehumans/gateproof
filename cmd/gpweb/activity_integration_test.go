@@ -4,9 +4,7 @@ package main
 
 import (
 	"context"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -25,16 +23,23 @@ func TestLiveGateRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gate := filepath.Join(t.TempDir(), "slow")
-	if err := os.WriteFile(gate, []byte("#!/bin/sh\necho synthetic-private\nexec /bin/sleep 30\n"), 0500); err != nil {
-		t.Fatal(err)
-	}
+	gate := syntheticGate(t, `set -eu
+case "$GOCACHE:$GOMODCACHE" in
+  */work/build:*/work/mod) ;;
+  *) exit 70 ;;
+esac
+echo synthetic-private > "$GOCACHE/sample"
+echo synthetic-private > "$GOMODCACHE/sample"
+echo synthetic-private > "$TMPDIR/sample"
+exec /bin/sleep 30
+`)
 	a, err := app.New()
 	if err != nil {
 		t.Fatal(err)
 	}
 	api := backend.New(backend.Options{
-		Origin: origin, Root: t.TempDir(), TTL: time.Minute, Workers: 1, Pending: 1,
+		PrivateCaches: app.PrivateCaches(),
+		Origin:        origin, Root: t.TempDir(), TTL: time.Minute, Workers: 1, Pending: 1,
 		Repositories: []source.Repository{repo},
 		Commands:     []backend.Command{{Program: "go", Path: gate, Arguments: []string{"test", "-json", "./..."}}},
 		Translator:   a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}),
@@ -75,7 +80,7 @@ func TestLiveGateRecovery(t *testing.T) {
 		time.Sleep(250 * time.Millisecond)
 		next = b.call("GET", path+query, nil, 200)
 		u := next["resource_usage"].(object)
-		if u["revision"] != live["resource_usage"].(object)["revision"] && u["memory"].(object)["current_bytes"] != nil && u["disk"].(object)["current_bytes"] != nil || time.Now().After(deadline) {
+		if u["revision"] != live["resource_usage"].(object)["revision"] && u["memory"].(object)["current_bytes"] != nil && liveCaches(u) || time.Now().After(deadline) {
 			break
 		}
 	}
@@ -87,6 +92,12 @@ func TestLiveGateRecovery(t *testing.T) {
 		metric := u[k].(map[string]any)
 		if metric["current_bytes"] == nil || metric["current_bytes"].(float64) <= 0 || metric["peak_bytes"].(float64) < metric["current_bytes"].(float64) {
 			t.Fatal(u)
+		}
+	}
+	checkComposition(t, u["disk"].(object), "current")
+	for _, key := range []string{"snapshot_bytes", "workspace_bytes", "temporary_bytes", "dependency_cache_bytes", "build_cache_bytes"} {
+		if u["disk"].(object)["current_breakdown"].(object)[key].(float64) == 0 {
+			t.Errorf("%s missing from live runner: %v", key, u)
 		}
 	}
 	t.Log("observations", u)
@@ -107,7 +118,7 @@ func TestLiveGateRecovery(t *testing.T) {
 	snapshot := final["resource_usage"].(map[string]any)
 	for _, k := range []string{"memory", "disk"} {
 		m := snapshot[k].(map[string]any)
-		if m["current_bytes"] != nil || m["peak_bytes"] == nil {
+		if m["current_breakdown"] != nil || m["peak_breakdown"] != nil || m["current_bytes"] != nil || m["peak_bytes"] == nil {
 			t.Fatal(m)
 		}
 	}
@@ -117,4 +128,9 @@ func TestLiveGateRecovery(t *testing.T) {
 	if final["current_gate"] != nil || len(final["active_gates"].([]any)) != 0 {
 		t.Fatal(final)
 	}
+}
+
+func liveCaches(u object) bool {
+	b, ok := u["disk"].(object)["current_breakdown"].(object)
+	return ok && b["build_cache_bytes"].(float64) > 0 && b["dependency_cache_bytes"].(float64) > 0
 }

@@ -8,8 +8,9 @@ import (
 )
 
 type Peak struct {
-	PeakBytes *int64 `json:"peak_bytes,omitempty"`
-	Coverage  string `json:"coverage"`
+	PeakBreakdown *Breakdown `json:"peak_breakdown,omitempty"`
+	PeakBytes     *int64     `json:"peak_bytes,omitempty"`
+	Coverage      string     `json:"coverage"`
 }
 
 type Peaks struct {
@@ -18,6 +19,9 @@ type Peaks struct {
 }
 
 func (p Peaks) Valid() bool {
+	if p.Memory.PeakBreakdown != nil || !p.Disk.PeakBreakdown.matches(p.Disk.PeakBytes) {
+		return false
+	}
 	for _, m := range []Peak{p.Memory, p.Disk} {
 		switch m.Coverage {
 		case "unavailable":
@@ -38,6 +42,7 @@ func (p Peaks) Valid() bool {
 func safe(n int64) bool { return n >= 0 && n < 1<<53 }
 
 type Reading struct {
+	CurrentBreakdown *Breakdown `json:"current_breakdown,omitempty"`
 	Peak
 	CurrentBytes *int64 `json:"current_bytes,omitempty"`
 }
@@ -47,7 +52,7 @@ type Snapshot struct {
 	Disk     Reading `json:"disk"`
 }
 
-type sample func(context.Context) (int64, error)
+type sample func(context.Context) (int64, *Breakdown, error)
 type metric struct {
 	read       sample
 	value      Reading
@@ -101,6 +106,7 @@ func (o *Observer) miss(m *metric) {
 	m.generation++
 	m.gap = true
 	m.value.CurrentBytes = nil
+	m.value.CurrentBreakdown = nil
 	if m.value.PeakBytes != nil {
 		m.value.Coverage = "partial"
 	}
@@ -133,7 +139,7 @@ func (o *Observer) request(m *metric, extra bool) {
 	ctx, cancel := context.WithTimeout(o.ctx, time.Second)
 	go func() {
 		defer cancel()
-		n, err := read(ctx)
+		n, details, err := read(ctx)
 		o.mu.Lock()
 		defer o.mu.Unlock()
 		m.busy = false
@@ -144,7 +150,7 @@ func (o *Observer) request(m *metric, extra bool) {
 			o.miss(m)
 			return
 		}
-		o.record(m, n)
+		o.record(m, n, details)
 	}()
 }
 
@@ -163,6 +169,7 @@ func (o *Observer) Stop() {
 			o.miss(m)
 		}
 		m.value.CurrentBytes = nil
+		m.value.CurrentBreakdown = nil
 		m.read = nil
 	}
 	o.revision++
@@ -174,19 +181,31 @@ func (o *Observer) Snapshot() Snapshot {
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	return Snapshot{Revision: o.revision, Memory: o.memory.value, Disk: o.disk.value}
+	disk := o.disk.value
+	disk.PeakBreakdown = nil
+	return Snapshot{Revision: o.revision, Memory: o.memory.value, Disk: disk}
 }
 
 func (o *Observer) Peaks() *Peaks {
-	s := o.Snapshot()
-	return &Peaks{Memory: s.Memory.Peak, Disk: s.Disk.Peak}
+	if o == nil {
+		s := o.Snapshot()
+		return &Peaks{Memory: s.Memory.Peak, Disk: s.Disk.Peak}
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return &Peaks{Memory: o.memory.value.Peak, Disk: o.disk.value.Peak}
 }
 
-func (o *Observer) record(m *metric, n int64) {
+func (o *Observer) record(m *metric, n int64, details *Breakdown) {
+	if !details.matches(&n) {
+		details = nil
+	}
+	m.value.CurrentBreakdown = details
 	m.observed = m.started
 	m.value.CurrentBytes = &n
 	if m.value.PeakBytes == nil || *m.value.PeakBytes < n {
 		m.value.PeakBytes = &n
+		m.value.PeakBreakdown = details
 	}
 	m.value.Coverage = "sampled"
 	if m.gap {

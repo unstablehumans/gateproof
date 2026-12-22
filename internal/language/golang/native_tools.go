@@ -421,3 +421,9 @@ func PrepareHome(home string) error {
 	}
 	return os.WriteFile(filepath.Join(dir, "mode"), []byte("off\n"), 0600)
 }
+
+// Directory names for private, assessment-owned Go caches under the Web work root.
+const (
+	PrivateModuleDir = "mod"
+	PrivateBuildDir  = "build"
+)

@@ -14,6 +14,9 @@ Preserve [product requirements](gateproof-mvp-requirements.md) §§8–9,
   a detailed, recoverable Web execution log.
 - [x] O02. `add-assessment-resource-usage` — show live assessment totals
   in Web and retain peak memory and disk usage in the shared report.
+- [x] O02 follow-up (#169). `add-assessment-disk-breakdown` — show current
+  disk categories in Web and retain the composition at the first
+  observation of the highest disk total in the report.
 
 Keep one change active from planning through
 archive. Begin O02 planning only after the O01 implementation PR merges.
@@ -96,12 +99,20 @@ HTML. Check collection overhead on large workspaces.
 Defer per-gate resource breakdowns. Optional ideas for later review include
 trend charts, snapshot size and peak concurrent workspace count.
 
+## O02 follow-up — Explain disk use
+
+Expand the live disk total to see acquisition, source snapshot, workspaces
+and executor copies, dependency caches, build caches, temporary files and
+other owned storage. Count links across categories once in other. Keep
+the total when detail is unavailable. Preserve the observed peak breakdown
+in Report Overview, JSON, local import and standalone HTML.
+
 ## Shared contracts and guides
 
 Coordinate engine events with Core, runner accounting with native execution
 and workspace owners, status and event contracts with Backend and Web,
 and report compatibility with the shared report owner. Keep the Web mock
-and client aligned with the API. Verify both milestones against a real
+and client aligned with the API. Verify each milestone against a real
 runner in a trusted environment.
 
 Update the EN/RU assessment workflow guides for both milestones and report

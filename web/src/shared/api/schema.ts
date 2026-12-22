@@ -557,14 +557,37 @@ export interface components {
       peak_bytes?: number;
       current_bytes?: number;
     };
+    /** @description Exact category bytes must sum to the associated disk total. Other includes unclassified owned bytes and links shared across categories. */
+    DiskBreakdown: {
+      acquisition_bytes: number;
+      snapshot_bytes: number;
+      workspace_bytes: number;
+      dependency_cache_bytes: number;
+      build_cache_bytes: number;
+      temporary_bytes: number;
+      other_bytes: number;
+    };
+    DiskReading: {
+      /** @enum {string} */
+      coverage: "sampled" | "partial" | "unavailable";
+      peak_bytes?: number;
+      current_bytes?: number;
+      current_breakdown?: components["schemas"]["DiskBreakdown"];
+    };
+    DiskPeak: {
+      /** @enum {string} */
+      coverage: "sampled" | "partial" | "unavailable";
+      peak_bytes?: number;
+      peak_breakdown?: components["schemas"]["DiskBreakdown"];
+    };
     UsageSnapshot: {
       revision: number;
       memory: components["schemas"]["UsageReading"];
-      disk: components["schemas"]["UsageReading"];
+      disk: components["schemas"]["DiskReading"];
     };
     UsagePeaks: {
       memory: components["schemas"]["UsagePeak"];
-      disk: components["schemas"]["UsagePeak"];
+      disk: components["schemas"]["DiskPeak"];
     };
     Snapshot: {
       resource_usage?: components["schemas"]["UsageSnapshot"];

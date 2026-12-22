@@ -255,7 +255,7 @@ func (s *Server) review(ctx context.Context, input setup, ref string, inspect, r
 	}
 	if retain {
 		ctx, storage.scope = usage.Begin(ctx, false)
-		storage.scope.Directory(storage.dir, storage.identity)
+		storage.scope.Directory(storage.dir, storage.identity, usage.JobLayout(s.o.PrivateCaches))
 	}
 	defer func() {
 		if retain && fail == nil {

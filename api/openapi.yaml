@@ -1157,6 +1157,52 @@ components:
             - required: [peak_bytes]
             - required: [current_bytes]
       else: { required: [peak_bytes] }
+    DiskBreakdown:
+      description: Exact category bytes must sum to the associated disk total. Other includes unclassified owned bytes and links shared across categories.
+      type: object
+      additionalProperties: false
+      required: [acquisition_bytes, snapshot_bytes, workspace_bytes, dependency_cache_bytes, build_cache_bytes, temporary_bytes, other_bytes]
+      properties:
+        acquisition_bytes: *byteCount
+        snapshot_bytes: *byteCount
+        workspace_bytes: *byteCount
+        dependency_cache_bytes: *byteCount
+        build_cache_bytes: *byteCount
+        temporary_bytes: *byteCount
+        other_bytes: *byteCount
+    DiskReading:
+      type: object
+      additionalProperties: false
+      required: [coverage]
+      properties:
+        coverage: *coverage
+        peak_bytes: *byteCount
+        current_bytes: *byteCount
+        current_breakdown: { $ref: "#/components/schemas/DiskBreakdown" }
+      dependentRequired:
+        current_breakdown: [current_bytes]
+      if: *missingPeak
+      then:
+        not:
+          anyOf:
+            - required: [peak_bytes]
+            - required: [current_bytes]
+      else: { required: [peak_bytes] }
+    DiskPeak:
+      type: object
+      additionalProperties: false
+      required: [coverage]
+      properties:
+        coverage: *coverage
+        peak_bytes: *byteCount
+        peak_breakdown: { $ref: "#/components/schemas/DiskBreakdown" }
+      if: *missingPeak
+      then:
+        not:
+          anyOf:
+            - required: [peak_bytes]
+            - required: [peak_breakdown]
+      else: { required: [peak_bytes] }
     UsageSnapshot:
       type: object
       additionalProperties: false
@@ -1164,14 +1210,14 @@ components:
       properties:
         revision: *byteCount
         memory: { $ref: "#/components/schemas/UsageReading" }
-        disk: { $ref: "#/components/schemas/UsageReading" }
+        disk: { $ref: "#/components/schemas/DiskReading" }
     UsagePeaks:
       type: object
       additionalProperties: false
       required: [memory, disk]
       properties:
         memory: { $ref: "#/components/schemas/UsagePeak" }
-        disk: { $ref: "#/components/schemas/UsagePeak" }
+        disk: { $ref: "#/components/schemas/DiskPeak" }
     Snapshot:
       allOf:
         - if:

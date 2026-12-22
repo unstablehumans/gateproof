@@ -147,6 +147,13 @@ func marshalDocument(r Report, limit int) ([]byte, error) {
 	if err == nil && r.SchemaVersion == 1 {
 		data, err = legacyJSON(data)
 	}
+	if err == nil && len(data) > limit && r.ResourceUsage != nil && r.ResourceUsage.Disk.PeakBreakdown != nil {
+		// Keep the observed peak and coverage without mutating the caller's snapshot.
+		peaks := *r.ResourceUsage
+		peaks.Disk.PeakBreakdown = nil
+		r.ResourceUsage = &peaks
+		data, err = json.Marshal(r)
+	}
 	if err == nil && len(data) > limit && r.ResourceUsage != nil {
 		r.ResourceUsage = nil
 		data, err = json.Marshal(r)
@@ -182,7 +189,8 @@ const gateOptions = "version timed_out termination error"
 var objects = map[string]fields{
 	"resource_usage":  {required: "memory disk"},
 	"memory":          {required: "coverage", optional: "peak_bytes"},
-	"disk":            {required: "coverage", optional: "peak_bytes"},
+	"disk":            {required: "coverage", optional: "peak_bytes peak_breakdown"},
+	"peak_breakdown":  {required: "acquisition_bytes snapshot_bytes workspace_bytes dependency_cache_bytes build_cache_bytes temporary_bytes other_bytes"},
 	"report":          {"schema_version assessment_id engine_version catalog_version state duration project target selection baseline scenarios metrics", "error", "environment limitations categories high_critical incomplete"},
 	"environment":     {required: "mode os arch"},
 	"project":         {required: "revision", added: "kind name"},

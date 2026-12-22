@@ -100,6 +100,9 @@ func checkUsageReport(t *testing.T, b *browser, path string) {
 	}
 	delete(snapshot, "revision")
 	doc := b.call("GET", path+"/report", nil, 200)
+	disk := doc["resource_usage"].(object)["disk"].(object)
+	checkComposition(t, disk, "peak")
+	delete(disk, "peak_breakdown")
 	if !reflect.DeepEqual(snapshot, doc["resource_usage"]) || snapshot["memory"].(map[string]any)["coverage"] != "partial" || snapshot["disk"].(map[string]any)["peak_bytes"] == nil {
 		t.Fatal("inconsistent usage", snapshot, doc["resource_usage"])
 	}
@@ -187,6 +190,13 @@ func TestConcurrentResourceOwnership(t *testing.T) {
 		if u["memory"].(object)["coverage"] != "unavailable" {
 			t.Fatal("charged server", u)
 		}
+		disk := u["disk"].(object)
+		if disk["current_bytes"] != nil {
+			checkComposition(t, disk, "current")
+			if disk["current_breakdown"].(object)["other_bytes"] != disk["current_bytes"] {
+				t.Fatal(disk)
+			}
+		}
 		value, _ := u["disk"].(object)["peak_bytes"].(float64)
 		return value
 	}
@@ -204,4 +214,19 @@ func TestConcurrentResourceOwnership(t *testing.T) {
 		b.wait(path, "CANCELLED")
 	}
 	small.storageCount(0)
+}
+
+func checkComposition(t *testing.T, d object, kind string) {
+	t.Helper()
+	b, ok := d[kind+"_breakdown"].(object)
+	if !ok || len(b) != 7 {
+		t.Fatal("missing breakdown", d)
+	}
+	var sum float64
+	for _, n := range b {
+		sum += n.(float64)
+	}
+	if sum != d[kind+"_bytes"] {
+		t.Fatal(d)
+	}
 }

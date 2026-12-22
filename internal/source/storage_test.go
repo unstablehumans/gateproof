@@ -194,7 +194,7 @@ func TestCorruptFetchObservesScratchBeforeRemoval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer scope.Directory(dir, info)()
+	defer scope.Directory(dir, info, usage.JobLayout(usage.Caches{}))()
 	initial := scope.Snapshot().Revision
 	g, _, _, response := remoteFixture(t, "go.mod")
 	data, err := io.ReadAll(response)

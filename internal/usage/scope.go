@@ -10,12 +10,16 @@ import (
 // CLI process is itself a root. The Web service attaches its runner later.
 type Scope struct {
 	*Observer
-	roots map[string]os.FileInfo
+	roots map[string]root
+}
+type root struct {
+	info   os.FileInfo
+	layout Layout
 }
 type key struct{}
 
 func Begin(ctx context.Context, cli bool) (context.Context, *Scope) {
-	s := &Scope{Observer: start(nil, nil), roots: map[string]os.FileInfo{}}
+	s := &Scope{Observer: start(nil, nil), roots: map[string]root{}}
 	if cli {
 		// Before source acquisition the dedicated CLI is the only process.
 		// Seed the peak with one native counter read even on sub-tick scans.
@@ -23,7 +27,7 @@ func Begin(ctx context.Context, cli bool) (context.Context, *Scope) {
 		if err == nil {
 			if n, e := readResident(self); e == nil && safe(n) {
 				s.mu.Lock()
-				s.record(&s.memory, n)
+				s.record(&s.memory, n, nil)
 				s.mu.Unlock()
 			}
 		}
@@ -55,7 +59,10 @@ func (s *Scope) Attach(pid int) func() {
 		s.miss(&s.memory)
 		return func() {}
 	}
-	s.memory.read = func(ctx context.Context) (int64, error) { return resident(ctx, []identity{root}) }
+	s.memory.read = func(ctx context.Context) (int64, *Breakdown, error) {
+		n, err := resident(ctx, []identity{root})
+		return n, nil, err
+	}
 	s.request(&s.memory, true)
 	return func() {
 		s.mu.Lock()
@@ -66,14 +73,14 @@ func (s *Scope) Attach(pid int) func() {
 }
 
 // Directory registers a disjoint pinned root, never an ambient temp directory.
-func (s *Scope) Directory(path string, info os.FileInfo) func() {
+func (s *Scope) Directory(path string, info os.FileInfo, layout Layout) func() {
 	if s == nil {
 		return func() {}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	before := s.disk.started
-	s.roots[path] = info
+	s.roots[path] = root{info: info, layout: layout}
 	s.updateRoots()
 	return func() {
 		s.mu.Lock()
@@ -88,9 +95,13 @@ func (s *Scope) Directory(path string, info os.FileInfo) func() {
 
 func (s *Scope) updateRoots() {
 	s.disk.generation++
+	if s.disk.value.CurrentBytes != nil {
+		s.revision++
+	}
 	s.disk.value.CurrentBytes = nil
+	s.disk.value.CurrentBreakdown = nil
 	roots := maps.Clone(s.roots)
-	s.disk.read = func(ctx context.Context) (int64, error) { return occupied(ctx, roots) }
+	s.disk.read = func(ctx context.Context) (int64, *Breakdown, error) { return occupied(ctx, roots) }
 	if len(roots) == 0 {
 		s.disk.read = nil
 	}

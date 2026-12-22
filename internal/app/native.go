@@ -17,6 +17,11 @@ import (
 	"github.com/unstablehumans/gateproof/internal/workspace"
 )
 
+// PrivateCaches is the shared directory layout for the Web runner and its observer.
+func PrivateCaches() usage.Caches {
+	return usage.Caches{Dependency: golang.PrivateModuleDir, Build: golang.PrivateBuildDir}
+}
+
 // NativeOptions are host decisions. Parent is a trusted temporary directory
 // outside the source. GoPath authorizes the module's fixed tool operations.
 // GoProxy, GoModCache and GoBuildCache override the module fetch proxy and
@@ -105,7 +110,7 @@ func (a *App) RunNative(ctx context.Context, assessment engine.Assessment, src e
 		return engine.Result{State: domain.StateFailed, Err: err}
 	}
 	if scope := usage.From(ctx); scope != nil {
-		defer scope.Directory(root, manager.ParentIdentity())()
+		defer scope.Directory(root, manager.ParentIdentity(), usage.AssessmentLayout())()
 	}
 	executor.Workspaces = manager
 	executor.Scratch = root

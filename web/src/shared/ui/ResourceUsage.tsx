@@ -1,6 +1,16 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Wire } from "../api/validate";
 
+const categories = [
+  ["acquisition_bytes", "diskAcquisition"],
+  ["snapshot_bytes", "diskSnapshot"],
+  ["workspace_bytes", "diskWorkspace"],
+  ["dependency_cache_bytes", "diskDependency"],
+  ["build_cache_bytes", "diskBuild"],
+  ["temporary_bytes", "diskTemporary"],
+  ["other_bytes", "diskOther"],
+] as const;
 export function ResourceUsage({
   usage,
   live = false,
@@ -12,6 +22,12 @@ export function ResourceUsage({
   const format = new Intl.NumberFormat(i18n.language, {
     maximumFractionDigits: 2,
   });
+  const [expanded, setExpanded] = useState(false);
+  const details =
+    usage &&
+    ("revision" in usage
+      ? usage.disk.current_breakdown
+      : usage.disk.peak_breakdown);
   function bytes(value?: number) {
     if (value === undefined) return t("usageMissing");
     const [divisor, unit] =
@@ -53,6 +69,39 @@ export function ResourceUsage({
               </dl>
               {metric?.coverage === "partial" && (
                 <p className="text-xs text-attention">{t("usagePartial")}</p>
+              )}
+              {key === "disk" && (
+                <details
+                  className="mt-2 text-sm"
+                  onToggle={(event) => setExpanded(event.currentTarget.open)}
+                >
+                  <summary className="cursor-pointer py-1 font-semibold text-accent">
+                    {t(live ? "diskCurrent" : "diskPeak")}
+                  </summary>
+                  {expanded &&
+                    (details ? (
+                      <>
+                        <dl className="my-2 space-y-1">
+                          {categories.map(([field, label]) => (
+                            <div
+                              key={field}
+                              className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2"
+                            >
+                              <dt className="wrap-anywhere">{t(label)}</dt>
+                              <dd className="whitespace-nowrap tracking-tight">
+                                {format.format(details[field])} {t("usageB")}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                        <p className="text-secondary">
+                          {!live && t("diskFirst")} {t("diskNote")}
+                        </p>
+                      </>
+                    ) : (
+                      <p>{t("diskNone")}</p>
+                    ))}
+                </details>
               )}
             </div>
           );

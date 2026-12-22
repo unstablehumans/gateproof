@@ -83,11 +83,24 @@ export class Run {
     memory: { coverage: "unavailable" },
     disk: { coverage: "sampled", current_bytes: 0, peak_bytes: 0 },
   };
+  private peak?: Wire["DiskBreakdown"];
   private sample(second: number) {
     const mib = 1024 ** 2;
     const memory = (second === 2 ? 128 : 64) * mib;
-    const disk = (second === 2 ? 32 : 16) * mib;
+    const tie = second === 4;
+    const disk = (second === 2 || tie ? 32 : 16) * mib;
     const gap = second === 3;
+    const workspace = (second === 2 ? 16 : 4) * mib;
+    const breakdown = {
+      acquisition_bytes: 0,
+      snapshot_bytes: 2 * mib,
+      workspace_bytes: workspace,
+      dependency_cache_bytes: 4 * mib,
+      build_cache_bytes: disk - workspace - 8 * mib,
+      temporary_bytes: mib,
+      other_bytes: mib,
+    };
+    if (!gap && disk > (this.usage.disk.peak_bytes ?? 0)) this.peak = breakdown;
     this.usage = {
       revision: second,
       memory: {
@@ -98,6 +111,7 @@ export class Run {
       disk: {
         coverage: second >= 3 ? "partial" : "sampled",
         ...(!gap && { current_bytes: disk }),
+        ...(!gap && second !== 5 && { current_breakdown: breakdown }),
         peak_bytes: Math.max(disk, this.usage.disk.peak_bytes ?? 0),
       },
     };
@@ -262,9 +276,13 @@ export class Run {
       const { revision, memory, disk } = this.usage;
       delete memory.current_bytes;
       delete disk.current_bytes;
+      delete disk.current_breakdown;
       this.usage.revision = revision + 1;
       if (this.report?.schema_version === 2)
-        this.report.resource_usage = { memory, disk };
+        this.report.resource_usage = {
+          memory,
+          disk: { ...disk, ...(this.peak && { peak_breakdown: this.peak }) },
+        };
       s.report = this.report ? "available" : "unavailable";
       s.expires_at = this.finish();
       delete s.current_gate;

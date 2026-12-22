@@ -176,7 +176,7 @@ func service(p policy, root string, open func(context.Context, source.Repository
 	if err != nil {
 		return nil, nil, err
 	}
-	api := backend.New(backend.Options{Origin: "http://" + p.Address, Root: root, ReportRetention: time.Duration(p.ReportRetentionSeconds) * time.Second, TTL: time.Duration(p.SessionSeconds) * time.Second, Workers: p.Workers, Pending: p.Pending, ScenarioConcurrency: p.ScenarioWorkers, Repositories: p.Repositories, Commands: p.Commands, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Open: open, Run: runner(p.Go)})
+	api := backend.New(backend.Options{PrivateCaches: app.PrivateCaches(), Origin: "http://" + p.Address, Root: root, ReportRetention: time.Duration(p.ReportRetentionSeconds) * time.Second, TTL: time.Duration(p.SessionSeconds) * time.Second, Workers: p.Workers, Pending: p.Pending, ScenarioConcurrency: p.ScenarioWorkers, Repositories: p.Repositories, Commands: p.Commands, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Open: open, Run: runner(p.Go)})
 	handler, err := application(p, api)
 	if err != nil {
 		api.Close()

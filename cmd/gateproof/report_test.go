@@ -60,8 +60,15 @@ func TestReplayExplicitZeroFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	const usage = `"resource_usage":{
+		"memory":{"coverage":"unavailable"},
+		"disk":{"coverage":"sampled","peak_bytes":0,"peak_breakdown":{
+			"acquisition_bytes":0,"snapshot_bytes":0,"workspace_bytes":0,"dependency_cache_bytes":0,
+			"build_cache_bytes":0,"temporary_bytes":0,"other_bytes":0
+		}}
+	}`
 	input := strings.NewReplacer(
-		`"schema_version": 2`, `"schema_version": 2, "cleanup_failed":false`,
+		`"schema_version": 2`, `"schema_version": 2, "cleanup_failed":false,`+usage,
 		`"exit_code": 1`, `"exit_code": 1, "timed_out":false`,
 		`"defect_present": true`, `"defect_present": true, "issues":[]`,
 		`"weak hash"`, `"<example>\u001b[0m\n"`,

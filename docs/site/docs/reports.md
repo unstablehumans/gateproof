@@ -111,9 +111,7 @@ were blocked, the rate would be `0/2 = 0%`. A zero denominator gives
 
 Find **Observed peaks** in the report overview, including after JSON
 import or in standalone HTML. Compare runs with the same checks and
-parallelism. If two processes used 80 and 10 MiB together, then 20 and
-70 MiB together, they contributed 90 MiB at both observations. Adding
-their separate peaks would overstate demand.
+parallelism.
 
 - **Memory (RSS)** adds resident memory across the engine, runner,
   gates and their descendants. Shared pages can count multiple times.
@@ -122,6 +120,19 @@ their separate peaks would overstate demand.
 - **Disk** tracks occupied blocks from acquisition through cleanup.
   It includes the snapshot, working copies, scratch files and private
   caches. It excludes reservations and cumulative writes.
+
+Expand **Disk at observed peak** in Overview, including after local import
+or in standalone HTML. The rows describe the first reading that reached
+the highest observed total. For example, if workspaces and caches use
+80 and 10 MiB, then 20 and 70 MiB, with everything else at zero, the
+peak is 90 MiB. The report keeps the first pair. Adding the two largest
+individual values would overstate demand by 60 MiB.
+
+In JSON, sum the seven values in `resource_usage.disk.peak_breakdown`
+to check `peak_bytes` before rounding. **Other** includes unclassified
+storage and files linked across categories, counted once. If details
+are missing, use the recorded total. A later reading cannot recover
+the composition of an earlier peak.
 
 In JSON, find `memory` and `disk` under `resource_usage`. Each
 `peak_bytes` value is in bytes. Check `coverage` separately for each.

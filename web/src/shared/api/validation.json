@@ -977,6 +977,117 @@
       },
       "else": { "required": ["peak_bytes"] }
     },
+    "DiskBreakdown": {
+      "description": "Exact category bytes must sum to the associated disk total. Other includes unclassified owned bytes and links shared across categories.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "acquisition_bytes",
+        "snapshot_bytes",
+        "workspace_bytes",
+        "dependency_cache_bytes",
+        "build_cache_bytes",
+        "temporary_bytes",
+        "other_bytes"
+      ],
+      "properties": {
+        "acquisition_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "snapshot_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "workspace_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "dependency_cache_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "build_cache_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "temporary_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "other_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "DiskReading": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["coverage"],
+      "properties": {
+        "coverage": {
+          "type": "string",
+          "enum": ["sampled", "partial", "unavailable"]
+        },
+        "peak_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "current_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "current_breakdown": { "$ref": "#/$defs/DiskBreakdown" }
+      },
+      "dependentRequired": { "current_breakdown": ["current_bytes"] },
+      "if": { "properties": { "coverage": { "const": "unavailable" } } },
+      "then": {
+        "not": {
+          "anyOf": [
+            { "required": ["peak_bytes"] },
+            { "required": ["current_bytes"] }
+          ]
+        }
+      },
+      "else": { "required": ["peak_bytes"] }
+    },
+    "DiskPeak": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["coverage"],
+      "properties": {
+        "coverage": {
+          "type": "string",
+          "enum": ["sampled", "partial", "unavailable"]
+        },
+        "peak_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "peak_breakdown": { "$ref": "#/$defs/DiskBreakdown" }
+      },
+      "if": { "properties": { "coverage": { "const": "unavailable" } } },
+      "then": {
+        "not": {
+          "anyOf": [
+            { "required": ["peak_bytes"] },
+            { "required": ["peak_breakdown"] }
+          ]
+        }
+      },
+      "else": { "required": ["peak_bytes"] }
+    },
     "UsageSnapshot": {
       "type": "object",
       "additionalProperties": false,
@@ -988,7 +1099,7 @@
           "maximum": 9007199254740991
         },
         "memory": { "$ref": "#/$defs/UsageReading" },
-        "disk": { "$ref": "#/$defs/UsageReading" }
+        "disk": { "$ref": "#/$defs/DiskReading" }
       }
     },
     "UsagePeaks": {
@@ -997,7 +1108,7 @@
       "required": ["memory", "disk"],
       "properties": {
         "memory": { "$ref": "#/$defs/UsagePeak" },
-        "disk": { "$ref": "#/$defs/UsagePeak" }
+        "disk": { "$ref": "#/$defs/DiskPeak" }
       }
     },
     "Snapshot": {

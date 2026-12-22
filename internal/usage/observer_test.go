@@ -13,11 +13,11 @@ func TestSamples(t *testing.T) {
 		var disk atomic.Int64
 		disk.Store(90)
 		stall := make(chan struct{})
-		o := start(func(context.Context) (int64, error) { return 21, nil }, func(context.Context) (int64, error) {
+		o := start(func(context.Context) (int64, *Breakdown, error) { return 21, nil, nil }, func(context.Context) (int64, *Breakdown, error) {
 			if disk.Load() < 0 {
 				<-stall
 			}
-			return disk.Load(), nil
+			return disk.Load(), nil, nil
 		})
 		defer o.Stop()
 		synctest.Wait()
@@ -65,7 +65,7 @@ func TestValid(t *testing.T) {
 
 func TestShortPhaseInvalidatesBothReadings(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		read := func(context.Context) (int64, error) { return 9, nil }
+		read := func(context.Context) (int64, *Breakdown, error) { return 9, nil, nil }
 		s := &Scope{Observer: start(read, read)}
 		defer s.Stop()
 		synctest.Wait()
@@ -89,8 +89,8 @@ func TestPassStartingBeforePhaseCannotCoverIt(t *testing.T) {
 		t.Run(slow, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				resume := make(chan struct{})
-				late := func(context.Context) (int64, error) { <-resume; return 7, nil }
-				fresh := func(context.Context) (int64, error) { return 12, nil }
+				late := func(context.Context) (int64, *Breakdown, error) { <-resume; return 7, nil, nil }
+				fresh := func(context.Context) (int64, *Breakdown, error) { return 12, nil, nil }
 				memory, disk := late, fresh
 				if slow == "disk" {
 					memory, disk = disk, memory
@@ -113,4 +113,63 @@ func TestPassStartingBeforePhaseCannotCoverIt(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestFirstMaximum(t *testing.T) {
+	o := &Observer{}
+	m := &o.disk
+	first := &Breakdown{WorkspaceBytes: 80, BuildCacheBytes: 10}
+	tied := &Breakdown{WorkspaceBytes: 20, BuildCacheBytes: 70}
+	o.record(m, 0, &Breakdown{})
+	o.miss(m)
+	if o.Snapshot().Disk.CurrentBreakdown != nil || o.Peaks().Disk.PeakBreakdown == nil {
+		t.Fatal("gap erased measured zero")
+	}
+	o.record(m, 90, first)
+	o.record(m, 90, tied)
+	if o.Snapshot().Disk.PeakBreakdown != nil || o.Snapshot().Disk.CurrentBreakdown != tied || o.Peaks().Disk.PeakBreakdown != first {
+		t.Fatal("tie changed peak or leaked into status")
+	}
+	o.record(m, 65, &Breakdown{WorkspaceBytes: 5, BuildCacheBytes: 60})
+	if o.Peaks().Disk.PeakBreakdown != first {
+		t.Fatal("mixed observations")
+	}
+	o.record(m, 91, &Breakdown{OtherBytes: 90})
+	if o.Snapshot().Disk.CurrentBreakdown != nil || *m.value.CurrentBytes != 91 || o.Peaks().Disk.PeakBreakdown != nil {
+		t.Fatal("invalid sum leaked or invalidated aggregate")
+	}
+	o.record(m, 91, &Breakdown{OtherBytes: 91})
+	if o.Peaks().Disk.PeakBreakdown != nil {
+		t.Fatal("backfilled tie")
+	}
+}
+
+func TestDetailFailureAndGeneration(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		resume := make(chan struct{})
+		s := &Scope{Observer: start(nil, func(context.Context) (int64, *Breakdown, error) {
+			<-resume
+			return 100, &Breakdown{SnapshotBytes: 100}, nil
+		})}
+		defer s.Stop()
+		synctest.Wait()
+		s.mu.Lock()
+		s.updateRoots()
+		s.mu.Unlock()
+		close(resume)
+		synctest.Wait()
+		if got := s.Snapshot().Disk; got.CurrentBytes != nil || got.CurrentBreakdown != nil || got.PeakBytes != nil {
+			t.Fatal(got)
+		}
+		s.mu.Lock()
+		s.disk.read = func(context.Context) (int64, *Breakdown, error) {
+			return 9, &Breakdown{OtherBytes: -1, BuildCacheBytes: 10}, nil
+		}
+		s.mu.Unlock()
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if got := s.Snapshot().Disk; got.Coverage != "sampled" || *got.CurrentBytes != 9 || got.CurrentBreakdown != nil || s.Peaks().Disk.PeakBreakdown != nil {
+			t.Fatal(got)
+		}
+	})
 }

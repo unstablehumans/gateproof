@@ -127,8 +127,9 @@ func work(dir string, parentPID int) (err error) {
 	if binding != j.Binding {
 		return enc.Encode(message{Failure: runnerFailure(execution.ErrDenied)})
 	}
+	caches := app.PrivateCaches()
 	setup := budget.NewCharge()
-	if setup.Entry(0) != nil || setup.Entry(int64(len(j.Explicit))) != nil || budget.ReserveCaches(filepath.Join(dir, "work", "mod"), filepath.Join(dir, "work", "build")) != nil {
+	if setup.Entry(0) != nil || setup.Entry(int64(len(j.Explicit))) != nil || budget.ReserveCaches(filepath.Join(dir, "work", caches.Dependency), filepath.Join(dir, "work", caches.Build)) != nil {
 		return enc.Encode(message{Failure: "storage"})
 	}
 	workDir, err := prepareRunnerWorkspace(dir, pinned, j.Explicit, setup)
@@ -151,7 +152,7 @@ func work(dir string, parentPID int) (err error) {
 	if j.Explicit != "" {
 		project.ConfigFile = filepath.Join(workDir, "review.yaml")
 	}
-	opts := app.NativeOptions{Parent: workDir, GoPath: req.GoPath, GoModCache: filepath.Join(workDir, "mod"), GoBuildCache: filepath.Join(workDir, "build"), ScenarioConcurrency: j.ScenarioConcurrency, Adapters: a.Adapters(), Policy: policy}
+	opts := app.NativeOptions{Parent: workDir, GoPath: req.GoPath, GoModCache: filepath.Join(workDir, caches.Dependency), GoBuildCache: filepath.Join(workDir, caches.Build), ScenarioConcurrency: j.ScenarioConcurrency, Adapters: a.Adapters(), Policy: policy}
 	result := a.RunNative(ctx, engine.Assessment{TargetID: j.Target, TargetPath: j.TargetPath, OnResolved: j.VerifyOperation(a.Catalog().Version()), Project: project}, snapshot{domain.Prepared{Snapshot: capture, Accepted: j.Scope}}, opts, engine.NewPublisher(publisher(func(u backend.Update) {
 		if send(u) != nil {
 			cancel()
@@ -190,7 +191,8 @@ func prepareRunnerWorkspace(dir string, pinned os.FileInfo, explicit string, set
 	if err := root.Mkdir("work", 0700); err != nil {
 		return "", err
 	}
-	for _, name := range []string{"work/mod", "work/build"} {
+	caches := app.PrivateCaches()
+	for _, name := range []string{filepath.Join("work", caches.Dependency), filepath.Join("work", caches.Build)} {
 		if err := root.Mkdir(name, 0700); err != nil {
 			return "", err
 		}

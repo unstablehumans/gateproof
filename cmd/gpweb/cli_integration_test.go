@@ -42,7 +42,7 @@ func checkCLIScan(t *testing.T, ts *httptest.Server, ref, dir string, web object
 		t.Fatal(got.Err, got.State, got.Revision, preview)
 	}
 	scope.Stop()
-	if peaks := scope.Peaks(); peaks.Memory.PeakBytes == nil || peaks.Disk.PeakBytes == nil {
+	if peaks := scope.Peaks(); peaks.Memory.PeakBytes == nil || peaks.Disk.PeakBytes == nil || peaks.Disk.PeakBreakdown == nil || !peaks.Valid() || peaks.Disk.PeakBreakdown.DependencyCacheBytes != 0 || peaks.Disk.PeakBreakdown.BuildCacheBytes != 0 {
 		t.Fatal("missing Git scan measurements", peaks)
 	}
 	data, err := json.Marshal(web)

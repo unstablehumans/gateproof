@@ -131,7 +131,7 @@ func workerFixture(t *testing.T, run backend.Runner, ttl time.Duration, approved
 		return domain.Prepared{Snapshot: domain.Snapshot{Revision: revision, Files: map[string][]byte{"go.mod": []byte("module example.test/sample\n\ngo 1.24\n"), "sample.go": []byte("package sample\n"), "service1/cmd/api.go": []byte("package api\n"), ".gateproof.yaml": []byte(document)}}}, nil
 	}
 	root := t.TempDir()
-	s := backend.New(backend.Options{Origin: origin, Root: root, TTL: ttl, Workers: workers, Pending: 1, ScenarioConcurrency: 4, Repositories: []source.Repository{{URL: approved}}, Commands: []backend.Command{{Program: "go", Path: "/trusted/go", Arguments: []string{"test", "-json", "./..."}}}, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Open: open, Run: run})
+	s := backend.New(backend.Options{PrivateCaches: app.PrivateCaches(), Origin: origin, Root: root, TTL: ttl, Workers: workers, Pending: 1, ScenarioConcurrency: 4, Repositories: []source.Repository{{URL: approved}}, Commands: []backend.Command{{Program: "go", Path: "/trusted/go", Arguments: []string{"test", "-json", "./..."}}}, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Open: open, Run: run})
 	t.Cleanup(s.Close)
 	return &browser{t: t, h: s, root: root}, &calls
 }
@@ -407,7 +407,7 @@ func TestShutdownWaitsForCapture(t *testing.T) {
 		t.Fatal(err)
 	}
 	started, cleanup := make(chan struct{}), make(chan struct{})
-	api := backend.New(backend.Options{Origin: origin, Root: t.TempDir(), TTL: time.Minute, Repositories: []source.Repository{{URL: remote}}, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Open: func(ctx context.Context, _ source.Repository, _ string) (domain.Session, error) {
+	api := backend.New(backend.Options{PrivateCaches: app.PrivateCaches(), Origin: origin, Root: t.TempDir(), TTL: time.Minute, Repositories: []source.Repository{{URL: remote}}, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Open: func(ctx context.Context, _ source.Repository, _ string) (domain.Session, error) {
 		close(started)
 		<-ctx.Done()
 		<-cleanup
@@ -731,7 +731,7 @@ func TestScopedReviewBinding(t *testing.T) {
 	write("go.mod", "module example.test/api\n")
 	write(".gateproof.yaml", "invalid")
 	root := t.TempDir()
-	api := backend.New(backend.Options{Origin: origin, Root: root, TTL: time.Minute, Workers: 1, Pending: 1, Repositories: []source.Repository{{URL: remote}}, Commands: []backend.Command{{Program: "go", Path: "/trusted/go", Arguments: []string{"test", "-json", "./..."}}}, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Open: func(ctx context.Context, _ source.Repository, ref string) (domain.Session, error) {
+	api := backend.New(backend.Options{PrivateCaches: app.PrivateCaches(), Origin: origin, Root: root, TTL: time.Minute, Workers: 1, Pending: 1, Repositories: []source.Repository{{URL: remote}}, Commands: []backend.Command{{Program: "go", Path: "/trusted/go", Arguments: []string{"test", "-json", "./..."}}}, Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}), Open: func(ctx context.Context, _ source.Repository, ref string) (domain.Session, error) {
 		if ref != "" && ref != revision {
 			t.Fatal("not pinned")
 		}

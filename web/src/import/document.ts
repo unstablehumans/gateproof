@@ -34,7 +34,7 @@ function ratePosition(raw: string) {
   return "one";
 }
 
-export function decodeDocument(text: string) {
+export function decodeDocument(text: string, maxValues = 250000) {
   const exact = new Map<object, ExactValues>();
   let minimum: string | undefined;
   let nonzeroPlaceholder = false;
@@ -72,7 +72,7 @@ export function decodeDocument(text: string) {
     return syntax();
   }
   function value(depth: number, parent?: object, key?: string): unknown {
-    if (depth > 12 || ++values > 250000)
+    if (depth > 12 || ++values > maxValues)
       throw new DocumentError("importComplex");
     space();
     if (text[offset] === '"') return string();

@@ -30,6 +30,6 @@ None.
 
 ## Impact
 
-[Track O](../../../docs/product/assessment-progress-roadmap.md) follow-up #169 builds on archived O02 (#167), including O01, Track S and Web reporting prerequisites. Preserve [requirements](../../../docs/product/gateproof-mvp-requirements.md) §§8–9, 11, 13–14, 16–18 and 21–23.
+[Track O](../../../../docs/product/assessment-progress-roadmap.md) follow-up #169 builds on archived O02 (#167), including O01, Track S and Web reporting prerequisites. Preserve [requirements](../../../../docs/product/gateproof-mvp-requirements.md) §§8–9, 11, 13–14, 16–18 and 21–23.
 
-Coordinate collection with Core, CLI, Track S, native execution and Go integration owners. Backend owns supervision and access. Backend and Web share OpenAPI and client changes. Phase 2 owns the report and saved readers. Web owns mock, import, rendering and localization. Coordinate [assessment](../../../docs/site/docs/assessment.md) and [report](../../../docs/site/docs/reports.md) guides, Russian counterparts and screenshots with Track D.
+Coordinate collection with Core, CLI, Track S, native execution and Go integration owners. Backend owns supervision and access. Backend and Web share OpenAPI and client changes. Phase 2 owns the report and saved readers. Web owns mock, import, rendering and localization. Coordinate [assessment](../../../../docs/site/docs/assessment.md) and [report](../../../../docs/site/docs/reports.md) guides, Russian counterparts and screenshots with Track D.

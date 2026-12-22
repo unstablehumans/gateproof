@@ -68,3 +68,21 @@ test("CLI limits may exceed the hosted API's safe integer range", () => {
   expect(screen.getByText("9223372036854775807")).toBeTruthy();
   expect(screen.getAllByText(/10,800,000\.000000001/)).toHaveLength(2);
 });
+
+test.each([
+  '"other_bytes":1,"other_bytes":1',
+  '"other_bytes":1.00000000000000001',
+])("rejects ambiguous disk tokens before decoding %s", (field) => {
+  const data = fixture("completed").replace(
+    "{",
+    `{"resource_usage":{"memory":{"coverage":"unavailable"},"disk":{
+      "coverage":"sampled","peak_bytes":1,"peak_breakdown":{
+        "acquisition_bytes":0,"snapshot_bytes":0,"workspace_bytes":0,
+        "dependency_cache_bytes":0,"build_cache_bytes":0,"temporary_bytes":0,${field}
+      }
+    }},`,
+  );
+  render(<Offline data={data} />);
+  expect(screen.getByText("Could not load report")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /JSON/ })).toBeNull();
+});

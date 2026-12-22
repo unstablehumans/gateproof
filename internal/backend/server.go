@@ -13,6 +13,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/i18n"
 	"github.com/unstablehumans/gateproof/internal/language"
 	"github.com/unstablehumans/gateproof/internal/source"
+	"github.com/unstablehumans/gateproof/internal/usage"
 	"io"
 	"maps"
 	"mime"
@@ -33,6 +34,7 @@ type Command struct {
 type Runner func(context.Context, Job, func(Update)) (*Result, error)
 
 type Options struct {
+	PrivateCaches        usage.Caches
 	Translator           *i18n.Translator
 	Origin, Root         string
 	TTL, ReportRetention time.Duration

@@ -28,15 +28,11 @@ import (
 	"github.com/unstablehumans/gateproof/internal/execution/native"
 	"github.com/unstablehumans/gateproof/internal/source"
 	disk "github.com/unstablehumans/gateproof/internal/storage"
+	"github.com/unstablehumans/gateproof/internal/usage"
 )
 
-func nativeFixture(t *testing.T, body string) (backend.Runner, backend.Job, string) {
+func syntheticGate(t *testing.T, body string) string {
 	t.Helper()
-	goPath, err := exec.LookPath("go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := t.TempDir()
 	gate, err := os.CreateTemp(t.TempDir(), "gate")
 	if err != nil {
 		t.Fatal(err)
@@ -53,6 +49,17 @@ func nativeFixture(t *testing.T, body string) (backend.Runner, backend.Job, stri
 	if err := gate.Close(); err != nil {
 		t.Fatal(err)
 	}
+	return script
+}
+
+func nativeFixture(t *testing.T, body string) (backend.Runner, backend.Job, string) {
+	t.Helper()
+	goPath, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	script := syntheticGate(t, body)
 	t.Setenv("SYNTHETIC_MARKER", "synthetic-private")
 	now := time.Now()
 	j := backend.Job{ID: "deca0002-4123-4fdb-8f6e-0123456789ab", Target: "go:.", Name: "sample", Started: now, Deadline: now.Add(2 * time.Minute), Explicit: document, Snapshot: domain.Snapshot{Revision: revision, Files: map[string][]byte{"go.mod": []byte("module example.test/sample\n\ngo 1.24\n"), "sample.go": []byte("package sample\n")}}, Commands: []backend.Command{{Program: "go", Path: script, Arguments: []string{"test", "-json", "./..."}}}}
@@ -551,17 +558,39 @@ func testGitHandoff(t *testing.T, private source.Repository, scoped bool) {
 			}
 			run := runner(goPath)
 			var opens atomic.Int32
+			checkEarlyPeak := scoped && !tamper && private.User != ""
 			api := backend.New(backend.Options{
-				Origin: origin, Root: root, TTL: time.Minute, Workers: 1, Pending: 1,
+				PrivateCaches: app.PrivateCaches(),
+				Origin:        origin, Root: root, TTL: time.Minute, Workers: 1, Pending: 1,
 				Repositories: []source.Repository{private}, Commands: fixtureJob.Commands,
 				Translator: a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}),
 				Open: func(ctx context.Context, repo source.Repository, ref string) (domain.Session, error) {
 					if opens.Add(1) > 1 && ref != commit {
 						t.Error("resolved branch again")
 					}
-					return source.OpenFixture(ctx, ts, repo, ref)
+					session, err := source.OpenFixture(ctx, ts, repo, ref)
+					// Keep acquisition alive for one observation before scoped capture releases the pack.
+					if scope := usage.From(ctx); checkEarlyPeak && err == nil && scope != nil {
+						for deadline := time.Now().Add(4 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+							if b := scope.Snapshot().Disk.CurrentBreakdown; b != nil && b.AcquisitionBytes > 0 {
+								break
+							}
+							if time.Now().After(deadline) {
+								t.Error("acquisition never observed")
+								break
+							}
+						}
+					}
+					return session, err
 				},
 				Run: func(ctx context.Context, job backend.Job, publish func(backend.Update)) (*backend.Result, error) {
+					if checkEarlyPeak {
+						// At dispatch the scoped capture already released its pack. Later compiler
+						// activity can legitimately exceed this peak before the report is frozen.
+						if b := usage.From(ctx).Peaks().Disk.PeakBreakdown; b == nil || b.AcquisitionBytes == 0 {
+							t.Error("lost early peak at dispatch")
+						}
+					}
 					if scoped {
 						var files []string
 						err := job.Snapshot.Walk(ctx, func(name string, _ int64, r io.Reader) error {
@@ -620,6 +649,10 @@ func testGitHandoff(t *testing.T, private source.Repository, scoped bool) {
 				return
 			}
 			r := b.call("GET", path+"/report", nil, 200)
+			if checkEarlyPeak {
+				d := r["resource_usage"].(object)["disk"].(object)
+				checkComposition(t, d, "peak")
+			}
 			if status["state"] != "COMPLETED" || status["report"] != "available" || r["project"].(map[string]any)["revision"] != commit {
 				t.Fatalf("reviewed project did not complete: %v %v", status, r["project"])
 			}
@@ -757,7 +790,8 @@ func TestEnvironment(t *testing.T) {
 	root := t.TempDir()
 	var opens atomic.Int32
 	api := backend.New(backend.Options{
-		Origin: origin, Root: root, TTL: time.Minute, Workers: 1, Pending: 1,
+		PrivateCaches: app.PrivateCaches(),
+		Origin:        origin, Root: root, TTL: time.Minute, Workers: 1, Pending: 1,
 		Repositories: []source.Repository{repo},
 		Commands:     []backend.Command{{Program: "go", Path: goPath, Arguments: []string{"test", "-json", "./..."}}},
 		Translator:   a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}),
@@ -856,7 +890,8 @@ func TestCustomDirectoryLaunch(t *testing.T) {
 	root := t.TempDir()
 	var opens atomic.Int32
 	api := backend.New(backend.Options{
-		Origin: origin, Root: root, TTL: time.Minute, Workers: 1, Pending: 1,
+		PrivateCaches: app.PrivateCaches(),
+		Origin:        origin, Root: root, TTL: time.Minute, Workers: 1, Pending: 1,
 		Repositories: []source.Repository{repo},
 		Commands:     []backend.Command{{Program: "go", Path: goPath, Arguments: []string{"test", "-json", "./..."}}},
 		Translator:   a.Translator(), Ports: a.EnginePorts(nil, nil, nil, engine.Publisher{}),

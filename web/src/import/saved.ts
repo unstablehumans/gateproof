@@ -1,4 +1,4 @@
-import type { Wire } from "../shared/api/validate";
+import { validPeak, type Wire } from "../shared/api/validate";
 import { DocumentError, requireValid } from "./document";
 
 // Match the portable project paths and public projection in internal/report.
@@ -188,6 +188,7 @@ export function checkReport(r: Wire["Report"]) {
     requireValid(legacy || safe.length === Object.keys(target.metadata).length);
     target.metadata = Object.fromEntries(safe);
   }
+  requireValid(validPeak(r));
   if (!legacy) checkSelection(r);
   checkError(r, legacy);
   for (const run of r.baseline) checkRun(run, legacy);

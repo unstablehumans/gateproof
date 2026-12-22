@@ -5,7 +5,19 @@
     "response": {
       "resource_usage": {
         "memory": {"coverage": "partial", "peak_bytes": 200},
-        "disk": {"coverage": "unavailable"}
+        "disk": {
+          "coverage": "sampled",
+          "peak_bytes": 8192,
+          "peak_breakdown": {
+            "acquisition_bytes": 0,
+            "snapshot_bytes": 1024,
+            "workspace_bytes": 1024,
+            "dependency_cache_bytes": 1024,
+            "build_cache_bytes": 4096,
+            "temporary_bytes": 512,
+            "other_bytes": 512
+          }
+        }
       },
       "environment": {
         "mode": "native",
