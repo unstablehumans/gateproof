@@ -22,6 +22,16 @@ URL without credentials and a branch, tag or full commit SHA.
 
 ## Setup fails or the target is missing {#setup}
 
+**Web keeps showing “Access ended” during inspection.** Enter the URL
+and choose **Inspect project** again. If that fails, try another browser
+profile. If both profiles fail, ask the operator to check server availability.
+
+An older mock API on `127.0.0.1` may have left a cookie that interferes
+with the local server even on a different port. In browser developer tools,
+open cookie storage for `127.0.0.1`. Remove only `gateproof_session` with
+path `/api/v1` if present. Keep the cookie at `/` and all other site data.
+Inspect the project again and check the resolved commit SHA.
+
 **No target or several choices.** Check each declared directory
 and look for a valid `go.mod` there or in a parent inside the project.
 In the CLI, pass one eligible ID

@@ -11,6 +11,11 @@ export default defineConfig({
   timeout: 210000,
   expect: { timeout: 20000 },
   use: { baseURL },
+  webServer: {
+    command: "pnpm dev:mock --port 4175 --strictPort",
+    url: "http://127.0.0.1:4175",
+    env: { GATEPROOF_MOCK_CASE: "success" },
+  },
   projects: [
     { name: "chromium", use: { browserName: "chromium" } },
     {

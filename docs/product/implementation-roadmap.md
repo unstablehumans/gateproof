@@ -124,6 +124,7 @@ Mock results alone cannot satisfy the Web acceptance criteria in MVP
 
 - [x] 11. `implement-web-assessment` — integrate the SPA with the Go server, verify real assessments of public and approved private repositories, progress, cancellation, session recovery and cleanup.
 - [x] 12. `implement-web-reporting` — verify the shared report, evidence, JSON export, session-bound access and expiry end to end in both locales and themes.
+- [x] [`isolate-web-mock-session-cookie`](../../openspec/changes/archive/2026-12-23-isolate-web-mock-session-cookie/proposal.md) — isolate local mock access from gpweb and guide users through repeated inspection failures (#168).
 
 ## Milestones
 

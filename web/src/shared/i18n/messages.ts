@@ -327,7 +327,7 @@ const en = {
   setupUnavailable: "Service unavailable. Try again later.",
   setupFailure: "Could not inspect the repository. Try again.",
   setupExpired:
-    "Access ended. Enter the repository URL and inspect the project again.",
+    "Access ended. Enter the repository URL and inspect the project again. If this keeps happening, try another browser profile.",
   setupTargets: "Select one target",
   setupCommit: "Commit SHA",
   setupFound: ".gateproof.yaml found",
@@ -737,7 +737,7 @@ const ru: typeof en = {
   setupUnavailable: "Сервис недоступен. Повторите попытку позже.",
   setupFailure: "Не удалось проверить репозиторий. Повторите попытку.",
   setupExpired:
-    "Доступ завершён. Укажите URL репозитория и проверьте проект снова.",
+    "Доступ завершён. Укажите URL репозитория и проверьте проект снова. Если ошибка повторяется, попробуйте открыть страницу в другом профиле браузера.",
   setupTargets: "Выберите один объект оценки",
   setupCommit: "SHA коммита",
   setupFound: ".gateproof.yaml найден",

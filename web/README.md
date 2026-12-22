@@ -264,11 +264,19 @@ error without displaying a truncated result.
 
 Run `pnpm dev:mock` and open the printed `http://127.0.0.1` address in a
 dedicated browser profile. Cookies on one host span ports. The mock uses
-the v1 HttpOnly cookie, a 30-minute setup window and 24-hour retention
+the HttpOnly cookie `gateproof_mock_session` at `/api/v1`, a 30-minute
+setup window and 24-hour retention
 for each completed or interrupted run. It accepts 32 sessions, 64 reviews ready for launch per session
 and eight simultaneous subscribers per run. Restart to reset all state.
 Use synthetic inputs only. No source is contacted and no command runs.
 The mock cannot establish backend safety or live assessment behavior.
+
+The mock ignores the real server's `gateproof_session` cookie. Both
+servers can receive both cookies, so use only trusted local services.
+If **Access ended** repeats after using an older mock on `127.0.0.1`,
+try a separate browser profile. Alternatively, in browser storage remove
+only `gateproof_session` with path `/api/v1` on that host. Keep the cookie
+at `/`. Inspect the approved repository again and check the resolved SHA.
 
 ### Launch and follow an assessment
 
@@ -598,7 +606,10 @@ generated assets stay out of version control.
 ## Trusted live verification
 
 After setup, run `pnpm exec playwright install webkit` and `pnpm build`
-in `web/`, then return to the repository root.
+in `web/`, then return to the repository root. Stop other Vite dev servers
+in this checkout and leave `127.0.0.1:4175` free for the mock. The switching
+tests inspect projects on the mock and gpweb in one browser profile and
+revoke access independently without launching an assessment.
 Use a dedicated trusted macOS or Linux environment with Git and Go on
 PATH. Review both pinned commits for the
 [clone URL](https://github.com/unstablehumans/gateproof/tree/62dbbb25e29088dfcce43f67ab3ce4f762f84b63)

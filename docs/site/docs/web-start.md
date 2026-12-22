@@ -50,6 +50,10 @@ can change when configuration is validated. Inspection checks the whole
 eligible tree and can hit acquisition limits. If access is denied, confirm
 the URL and revision with the server operator.
 
+If you see **Access ended**, enter the URL and choose **Inspect project**
+again. If the message persists, try another browser profile. If you used
+the local mock API, [check for an old cookie](./troubleshooting.md#setup).
+
 ## 3. Check what will run {#review}
 
 1. Keep the repository's `.gateproof.yaml` or choose **Use my YAML**.

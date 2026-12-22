@@ -56,9 +56,23 @@ test("native replay, reload and isolation through the Web client", async ({
     },
     { ...paths, url: sample },
   );
-  expect(await page.evaluate(() => document.cookie)).not.toContain(
-    "gateproof_session",
-  );
+  expect(
+    (await page.context().cookies()).map(
+      ({ name, path, httpOnly, sameSite }) => ({
+        name,
+        path,
+        httpOnly,
+        sameSite,
+      }),
+    ),
+  ).toEqual([
+    {
+      name: "gateproof_mock_session",
+      path: "/api/v1",
+      httpOnly: true,
+      sameSite: "Strict",
+    },
+  ]);
   await page.reload();
   const api = foreign.request;
   expect(
