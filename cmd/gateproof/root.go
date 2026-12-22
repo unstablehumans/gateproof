@@ -46,7 +46,8 @@ func buildCLI(translator *i18n.Translator) *commandLine {
 	})
 	root.RunE = func(cmd *cobra.Command, _ []string) error { return cmd.Help() }
 	root.SetHelpCommand(newHelpCommand(root.Command, translator))
-	root.AddCommand(newVersionCommand(translator))
+	root.AddCommand(newVersionCommand(translator, releaseTag()))
+	root.AddCommand(newUpdateCommand(translator, releaseTag(), nil))
 	root.AddCommand(newInitCommand(translator))
 	root.AddCommand(newValidateCommand(translator))
 	root.AddCommand(newScenariosCommand(translator))

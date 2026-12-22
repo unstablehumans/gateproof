@@ -74,7 +74,7 @@ slot. Coordinate shared pages and screenshots before editing.
 ## Phase P2 — Developer Experience
 
 - [ ] 16. `implement-interactive-tui` (was MVP change 08)
-- [ ] 17. `implement-cli-distribution` (was MVP change 09)
+- [x] 17. [`implement-cli-distribution`](../../openspec/changes/archive/2026-12-23-implement-cli-distribution/proposal.md) — Linux and macOS CLI packaging, shell installation and manual updates from GitHub Releases. See the [release checklist](../developer/cli-release.md).
 
 ## Phase P3 — Release Completion
 

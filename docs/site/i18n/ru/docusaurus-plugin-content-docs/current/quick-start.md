@@ -24,6 +24,31 @@ GateProof добавляет известный дефект в копию пр�
 > Используйте доверенный хост без учётных данных и доступа к рабочей
 > инфраструктуре. Перед запуском проверьте команды.
 
+## Установите готовый CLI {#install}
+
+После публикации [предрелиза](https://github.com/unstablehumans/gateproof/releases)
+для Linux и macOS (amd64 и arm64) потребуется оболочка POSIX, curl и
+`sha256sum` или `shasum`. До публикации используйте сборку ниже.
+Скрипт заменит файл `~/.local/bin/gateproof` без sudo. Если там ваша
+сборка, сначала перенесите её. Запускайте скрипт только при доверии
+к издателю. Можно скачать и изучить `install.sh`, затем выполнить
+`sh install.sh`. Контрольная сумма взята из того же выпуска.
+
+```sh example=distribution
+(f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -q -fsSL --proto '=https' --proto-redir '=https' -o "$f" https://github.com/unstablehumans/gateproof/releases/download/v0.1.1-preview.1/install.sh && sh "$f")
+export PATH="$HOME/.local/bin:$PATH"
+gateproof version
+```
+
+Проверьте тег `v0.1.1-preview.1`. Сохраните строку export в профиле
+оболочки. Для удаления выполните `rm "$HOME/.local/bin/gateproof"`.
+Команда `gateproof update --check` показывает доступный выпуск.
+Для установки выполните `gateproof update`. Предрелизы видят оба канала,
+стабильные версии учитывают предрелизы с `--prerelease`. Для отката
+укажите точный тег через [параметр версии](./cli.md#update).
+Если проверка не удалась, проверьте сеть и файлы выпуска.
+В упражнении ниже используется отдельная сборка из исходников.
+
 ## 1. Соберите CLI {#build}
 
 Создайте временный каталог, доступный только вам, и соберите в нём GateProof.

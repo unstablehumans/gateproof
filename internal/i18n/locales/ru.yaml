@@ -159,3 +159,18 @@ scan.target_ambiguous: "Неоднозначный путь или конфли�
 scan.owner: "Корень проекта"
 scan.manifest: "Манифест"
 scan.check: "Проверка"
+cli.version.release: Выпуск CLI
+cli.update.short: Обновить эту установку GateProof из GitHub Releases
+cli.flag.check: Проверить обновления без установки
+cli.flag.prerelease: Учитывать предварительные выпуски
+cli.flag.version: Выбрать точный тег выпуска, включая старые версии
+cli.update.invalid: Укажите полный тег, например v0.1.1-preview.1.
+cli.update.source: Соберите эту версию заново из исходников или установите выпуск отдельно официальным скриптом.
+cli.update.network: Не удалось получить список выпусков GitHub. Проверьте сеть и лимиты API, затем повторите попытку.
+cli.update.selection: Нет однозначного выбора. Проверьте список выпусков и укажите точный тег через --version.
+cli.update.protected: Используйте доступный для записи файл ~/.local/bin/gateproof своего пользователя без sudo и ссылок. Проверьте, не идёт ли другое обновление.
+cli.update.failed: Не удалось обновить CLI. Проверьте файлы выпуска, SHA256SUMS, сеть и права на запись.
+cli.update.current: Установлено
+cli.update.selected: Выбрано
+cli.update.unchanged: Уже установлена запрошенная или последняя подходящая версия
+cli.update.installed: Новая версия

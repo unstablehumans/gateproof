@@ -23,6 +23,7 @@ const commands = {
     ],
   },
   report: { args: 'FILE', flags: ['--format'] },
+  update: { flags: ['--check', '--version', '--prerelease'] },
   version: {},
 };
 
