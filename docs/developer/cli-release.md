@@ -56,10 +56,16 @@ on Linux and macOS, for amd64 and arm64. **Gates run directly on your host
 with your permissions.** Review the project and its commands and keep
 credentials and sensitive systems out of reach. Supply your own gate tools.
 
-Download and inspect `install.sh`, then run `sh install.sh`. The installer
-checks the matching executable against SHA256SUMS and writes it to
-`~/.local/bin/gateproof`. Add that directory to PATH and run
-`gateproof version`. Checksums rely on trust in this release account.
+### Install on Linux or macOS
+
+```sh
+curl -qfsSL --proto '=https' https://github.com/unstablehumans/gateproof/releases/download/v0.1.1-preview.1/install.sh | sh
+```
+
+The installer automatically selects the matching binary, checks its SHA-256
+and installs it at `~/.local/bin/gateproof` without sudo. If your shell
+cannot find `gateproof`, run `export PATH="$HOME/.local/bin:$PATH"`.
+Checksums rely on trust in this release account.
 The macOS binaries have no Developer ID signature or notarization. Follow
 your organization's policies and keep platform protections enabled.
 

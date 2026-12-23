@@ -25,21 +25,18 @@ packages `go vet` checks and see the result go from `MISSED` to `BLOCKED`.
 
 ## Install a prebuilt CLI {#install}
 
-Install [GateProof CLI v0.1.1-preview.1](https://github.com/unstablehumans/gateproof/releases/tag/v0.1.1-preview.1)
-on Linux or macOS (amd64 or arm64). You need a POSIX shell, curl and
-`sha256sum` or `shasum`.
-The installer replaces `~/.local/bin/gateproof` without sudo. Move any
-local build there aside first. Only proceed if you trust the publisher.
-You can download and inspect `install.sh` before running `sh install.sh`.
-The checksum comes from the same release.
+On Linux or macOS (amd64 or arm64), run this command if you trust the
+[GateProof release](https://github.com/unstablehumans/gateproof/releases/tag/v0.1.1-preview.1).
+It replaces any existing `~/.local/bin/gateproof` without sudo.
 
 ```sh example=distribution
-(f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -q -fsSL --proto '=https' --proto-redir '=https' -o "$f" https://github.com/unstablehumans/gateproof/releases/download/v0.1.1-preview.1/install.sh && sh "$f")
-export PATH="$HOME/.local/bin:$PATH"
-gateproof version
+curl -qfsSL --proto '=https' https://github.com/unstablehumans/gateproof/releases/download/v0.1.1-preview.1/install.sh | sh
 ```
 
-Check for `v0.1.1-preview.1`. Save the export line in your shell profile.
+The installer selects the binary and checks its SHA-256 automatically
+using `sha256sum` or `shasum`. Look for `Installed GateProof v0.1.1-preview.1`.
+If `gateproof` is missing from your PATH, run `export PATH="$HOME/.local/bin:$PATH"`.
+For scripts, enable `pipefail` in Bash or Zsh to catch download failures.
 Remove the installed file with `rm "$HOME/.local/bin/gateproof"`.
 Use `gateproof update --check` to see the selection and `gateproof update`
 to install it. Previews see both channels. Stable builds include previews

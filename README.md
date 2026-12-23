@@ -23,27 +23,20 @@ out. Both checks missed the unreachable code.
 
 ## Install the CLI
 
-Download [GateProof CLI v0.1.1-preview.1](https://github.com/unstablehumans/gateproof/releases/tag/v0.1.1-preview.1)
-or [build from source](#try-the-cli).
-
-On Linux or macOS (amd64 or arm64), use a POSIX shell, curl and
-`sha256sum` or `shasum`. This runs code from the release account. To
-review it first, download `install.sh` from the release and inspect it
-before running `sh install.sh`. SHA-256 checks the binary against the
-same release and cannot protect against a compromised publisher.
+On Linux or macOS (amd64 or arm64), run this command if you trust the
+[GateProof release](https://github.com/unstablehumans/gateproof/releases/tag/v0.1.1-preview.1).
+It replaces any existing `~/.local/bin/gateproof` without sudo.
 
 ```sh
-(f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -q -fsSL --proto '=https' --proto-redir '=https' -o "$f" https://github.com/unstablehumans/gateproof/releases/download/v0.1.1-preview.1/install.sh && sh "$f")
-export PATH="$HOME/.local/bin:$PATH"
-gateproof version
+curl -qfsSL --proto '=https' https://github.com/unstablehumans/gateproof/releases/download/v0.1.1-preview.1/install.sh | sh
 ```
 
-The first line installs or replaces `~/.local/bin/gateproof` without sudo.
-Move any local build there aside first. Add the export to your shell
-profile to keep the command on PATH. Verify that the CLI release is
-`v0.1.1-preview.1`. Engine and catalog versions are separate. The examples
-below use a checkout and its own binary. Gate tools still need to be
-installed and run directly on the host. Use trusted projects only.
+The installer selects the binary and checks its SHA-256 automatically
+using `sha256sum` or `shasum`. Look for `Installed GateProof v0.1.1-preview.1`.
+If `gateproof` is missing from your PATH, run `export PATH="$HOME/.local/bin:$PATH"`.
+
+For scripts, enable `pipefail` in Bash or Zsh to catch download failures.
+You can also [build from source](#try-the-cli). Install gate tools separately.
 
 | Command | Result |
 | --- | --- |

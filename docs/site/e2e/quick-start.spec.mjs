@@ -50,7 +50,7 @@ for (const [lang, { home, title, copy, copied }] of Object.entries(guides)) {
         for (const index of [0, 1]) {
           const block = page.locator('article .theme-code-block').nth(index);
           const lines = await block.locator('.token-line').allTextContents();
-          if (index === 0) expect(lines[0]).toContain('curl -q ');
+          if (index === 0) expect(lines).toEqual(["curl -qfsSL --proto '=https' https://github.com/unstablehumans/gateproof/releases/download/v0.1.1-preview.1/install.sh | sh"]);
           else expect(lines[0]).toBe('lab=$(mktemp -d) || exit 1');
           const button = block.getByRole('button', { name: copy });
           await expect(button).toHaveCSS('opacity', '1');

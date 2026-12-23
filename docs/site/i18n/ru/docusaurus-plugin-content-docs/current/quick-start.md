@@ -26,22 +26,19 @@ GateProof добавляет известный дефект в копию пр�
 
 ## Установите готовый CLI {#install}
 
-Установите [GateProof CLI v0.1.1-preview.1](https://github.com/unstablehumans/gateproof/releases/tag/v0.1.1-preview.1)
-на Linux или macOS (amd64 или arm64). Понадобятся оболочка POSIX, curl
-и `sha256sum` или `shasum`.
-Скрипт заменит файл `~/.local/bin/gateproof` без sudo. Если там ваша
-сборка, сначала перенесите её. Запускайте скрипт только при доверии
-к издателю. Можно скачать и изучить `install.sh`, затем выполнить
-`sh install.sh`. Контрольная сумма взята из того же выпуска.
+На Linux и macOS (amd64 или arm64) выполните команду, если доверяете
+[издателю GateProof](https://github.com/unstablehumans/gateproof/releases/tag/v0.1.1-preview.1).
+Она заменит существующий файл `~/.local/bin/gateproof` без sudo.
 
 ```sh example=distribution
-(f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -q -fsSL --proto '=https' --proto-redir '=https' -o "$f" https://github.com/unstablehumans/gateproof/releases/download/v0.1.1-preview.1/install.sh && sh "$f")
-export PATH="$HOME/.local/bin:$PATH"
-gateproof version
+curl -qfsSL --proto '=https' https://github.com/unstablehumans/gateproof/releases/download/v0.1.1-preview.1/install.sh | sh
 ```
 
-Проверьте тег `v0.1.1-preview.1`. Сохраните строку export в профиле
-оболочки. Для удаления выполните `rm "$HOME/.local/bin/gateproof"`.
+Скрипт сам выберет сборку и проверит SHA-256 через `sha256sum` или `shasum`.
+При успехе появится сообщение `Installed GateProof v0.1.1-preview.1`.
+Если оболочка не находит `gateproof`, выполните `export PATH="$HOME/.local/bin:$PATH"`.
+В скриптах на Bash или Zsh включите `pipefail`, чтобы отлавливать ошибки загрузки.
+Для удаления выполните `rm "$HOME/.local/bin/gateproof"`.
 Команда `gateproof update --check` показывает доступный выпуск.
 Для установки выполните `gateproof update`. Предрелизы видят оба канала,
 стабильные версии учитывают предрелизы с `--prerelease`. Для отката

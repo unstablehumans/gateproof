@@ -35,8 +35,8 @@ for (const { lang, root, title, trust, native } of pages) {
     for (const term of [trust, native, /macOS/, /Linux/, /Go 1\.26/, /main/]) assert.match(intro, term);
     const [installer, ...blocks] = nodes.filter(n => n.type === 'code');
     assert.equal(installer.meta, 'example=distribution');
-    assert.match(installer.value, /curl -q .*releases\/download\/v0\.1\.1-preview\.1\/install.sh/);
-    assert.ok(readFileSync('../../README.md', 'utf8').includes(installer.value));
+    assert.equal(installer.value, "curl -qfsSL --proto '=https' https://github.com/unstablehumans/gateproof/releases/download/v0.1.1-preview.1/install.sh | sh");
+    assert.ok(readFileSync('../../README.md', 'utf8').includes(['```sh', installer.value, '```'].join('\n')));
     assert.deepEqual(blocks.map(n => n.meta), [
       'example=quick-build', 'example=quick-project', 'example=quick-vet',
       'example=quick-validate', 'example=quick-scan', 'example=quick-miss',
