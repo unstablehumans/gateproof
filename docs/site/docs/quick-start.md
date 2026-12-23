@@ -25,9 +25,9 @@ packages `go vet` checks and see the result go from `MISSED` to `BLOCKED`.
 
 ## Install a prebuilt CLI {#install}
 
-Once the [preview](https://github.com/unstablehumans/gateproof/releases)
-is published, use a POSIX shell, curl and `sha256sum` or `shasum` on
-Linux or macOS (amd64 or arm64). Until then, build from source below.
+Install [GateProof CLI v0.1.1-preview.1](https://github.com/unstablehumans/gateproof/releases/tag/v0.1.1-preview.1)
+on Linux or macOS (amd64 or arm64). You need a POSIX shell, curl and
+`sha256sum` or `shasum`.
 The installer replaces `~/.local/bin/gateproof` without sudo. Move any
 local build there aside first. Only proceed if you trust the publisher.
 You can download and inspect `install.sh` before running `sh install.sh`.

@@ -23,9 +23,8 @@ out. Both checks missed the unreachable code.
 
 ## Install the CLI
 
-The **v0.1.1-preview.1** installer will be available when the
-[GitHub prerelease](https://github.com/unstablehumans/gateproof/releases) is
-published. Until then, [build from source](#try-the-cli).
+Download [GateProof CLI v0.1.1-preview.1](https://github.com/unstablehumans/gateproof/releases/tag/v0.1.1-preview.1)
+or [build from source](#try-the-cli).
 
 On Linux or macOS (amd64 or arm64), use a POSIX shell, curl and
 `sha256sum` or `shasum`. This runs code from the release account. To

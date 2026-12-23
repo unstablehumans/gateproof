@@ -26,9 +26,9 @@ GateProof добавляет известный дефект в копию пр�
 
 ## Установите готовый CLI {#install}
 
-После публикации [предрелиза](https://github.com/unstablehumans/gateproof/releases)
-для Linux и macOS (amd64 и arm64) потребуется оболочка POSIX, curl и
-`sha256sum` или `shasum`. До публикации используйте сборку ниже.
+Установите [GateProof CLI v0.1.1-preview.1](https://github.com/unstablehumans/gateproof/releases/tag/v0.1.1-preview.1)
+на Linux или macOS (amd64 или arm64). Понадобятся оболочка POSIX, curl
+и `sha256sum` или `shasum`.
 Скрипт заменит файл `~/.local/bin/gateproof` без sudo. Если там ваша
 сборка, сначала перенесите её. Запускайте скрипт только при доверии
 к издателю. Можно скачать и изучить `install.sh`, затем выполнить
