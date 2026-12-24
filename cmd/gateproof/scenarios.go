@@ -91,5 +91,8 @@ func scenarioDetails(text *strings.Builder, scenario catalog.Scenario, registry 
 	for _, pattern := range scenario.Evidence.Messages {
 		fmt.Fprintf(text, "  %s: %q\n", message("cli.catalog.message"), pattern)
 	}
+	for _, d := range scenario.Evidence.Diagnostics {
+		fmt.Fprintf(text, "  %s: %q\n", message("cli.catalog.diagnostic"), d.Prefix())
+	}
 	fmt.Fprintf(text, "%s: %s\n", message("cli.catalog.guidance"), scenario.Recommendations[locale])
 }

@@ -15,6 +15,11 @@ import (
 // errors — yield no evidence, because their output is not reliable. Exit
 // codes alone are never evidence.
 func Evidence(spec catalog.EvidenceSpec, baseline gates.Result, result gates.Result) []gates.Finding {
+	return matchingFindings(spec, baseline, result, false)
+}
+
+// matchingFindings projects public identities only after comparing original baseline keys.
+func matchingFindings(spec catalog.EvidenceSpec, baseline, result gates.Result, public bool) []gates.Finding {
 	if !result.Completed() {
 		return nil
 	}
@@ -34,47 +39,53 @@ func Evidence(spec catalog.EvidenceSpec, baseline gates.Result, result gates.Res
 		if _, isBaseline := baselineKeys[key(finding)]; isBaseline {
 			continue
 		}
-		if matches(finding, effective) {
+		if label, ok := matchIdentity(finding, effective); ok {
+			if public {
+				finding.Rule = label
+				finding.Message = ""
+			}
 			evidence = append(evidence, finding)
 		}
 	}
 	return evidence
 }
 
-// matches reports whether the finding satisfies the evidence
-// specification. When both location and identity predicates are
-// declared, the finding must match the location AND the defect
-// identity: the dimensions combine conjunctively, while entries within
-// the identity dimension (rules, messages) are alternatives. A finding
-// matching only one dimension of a two-dimension specification is not
-// evidence: a formatting warning in the mutated file never proves the
-// defect, and the expected rule in an unrelated file never proves it
-// either.
-func matches(finding gates.Finding, spec catalog.EvidenceSpec) bool {
-	hasLocation := len(spec.Files) > 0
-	hasIdentity := len(spec.Rules) > 0 || len(spec.Messages) > 0
-
-	if hasLocation && !slices.Contains(spec.Files, finding.File) {
-		return false
+// matchIdentity requires the declared location and any one declared identity.
+func matchIdentity(f gates.Finding, spec catalog.EvidenceSpec) (string, bool) {
+	if len(spec.Files) > 0 && !slices.Contains(spec.Files, f.File) {
+		return "", false
 	}
-	if hasIdentity && !identityMatches(finding, spec) {
-		return false
-	}
-	return hasLocation || hasIdentity
-}
-
-// identityMatches reports whether the finding carries the defect
-// identity: any declared rule or any declared message.
-func identityMatches(finding gates.Finding, spec catalog.EvidenceSpec) bool {
-	if slices.Contains(spec.Rules, finding.Rule) {
-		return true
+	if slices.Contains(spec.Rules, f.Rule) {
+		return f.Rule, true
 	}
 	for _, message := range spec.Messages {
-		if strings.Contains(finding.Message, message) {
-			return true
+		if strings.Contains(f.Message, message) {
+			return message, true
 		}
 	}
-	return false
+	for _, d := range spec.Diagnostics {
+		if matchesDiagnostic(f, d) {
+			if d.Label != "" {
+				return d.Label, true
+			}
+			return d.Code + ":", true
+		}
+	}
+	locationOnly := len(spec.Files) > 0 && len(spec.Rules)+len(spec.Messages)+len(spec.Diagnostics) == 0
+	return "", locationOnly
+}
+
+func matchesDiagnostic(f gates.Finding, d catalog.Diagnostic) bool {
+	if f.Rule != "" && f.Rule != d.Code && f.Rule != d.Tool {
+		return false
+	}
+	message := strings.TrimPrefix(strings.TrimSpace(f.Message), d.Tool+": ")
+	rest, ok := strings.CutPrefix(message, d.Prefix())
+	if !ok || rest == "" {
+		return ok
+	}
+	// Allow scanner details, but never accept the start of a different identifier.
+	return strings.ContainsAny(rest[:1], " \t:.,;(")
 }
 
 // findingKey identifies a finding by its content fields for baseline

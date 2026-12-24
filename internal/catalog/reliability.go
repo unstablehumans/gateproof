@@ -137,7 +137,12 @@ func Save(write func() error) {
 `},
 			},
 		}},
-		Evidence: EvidenceSpec{Files: []string{file}, Messages: []string{"SA9003:"}},
-		Tests:    []string{"TestCatalogReferences/QLT-003"},
+		Evidence: EvidenceSpec{
+			Files: []string{file},
+			Diagnostics: []Diagnostic{
+				{Tool: "staticcheck", Code: "SA9003", Description: "empty branch"},
+			},
+		},
+		Tests: []string{"TestCatalogReferences/QLT-003"},
 	}
 }

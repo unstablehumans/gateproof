@@ -35,8 +35,13 @@ func Cipher(key []byte) (cipher.Block, error) {
 `},
 			},
 		}},
-		Evidence: EvidenceSpec{Files: []string{file}, Messages: []string{"G502:"}},
-		Tests:    []string{"TestCatalogReferences/CRYPTO-002"},
+		Evidence: EvidenceSpec{
+			Files: []string{file},
+			Diagnostics: []Diagnostic{
+				{Tool: "gosec", Code: "G502", Description: "Blocklisted import crypto/des"},
+			},
+		},
+		Tests: []string{"TestCatalogReferences/CRYPTO-002"},
 	}
 }
 
@@ -70,8 +75,13 @@ func Token() int64 {
 `},
 			},
 		}},
-		Evidence: EvidenceSpec{Files: []string{file}, Messages: []string{"G404:"}},
-		Tests:    []string{"TestCatalogReferences/CRYPTO-003"},
+		Evidence: EvidenceSpec{
+			Files: []string{file},
+			Diagnostics: []Diagnostic{
+				{Tool: "gosec", Code: "G404", Description: "Use of weak random number generator"},
+			},
+		},
+		Tests: []string{"TestCatalogReferences/CRYPTO-003"},
 	}
 }
 
@@ -105,8 +115,13 @@ func Config() *tls.Config {
 `},
 			},
 		}},
-		Evidence: EvidenceSpec{Files: []string{file}, Messages: []string{"G402: TLS MinVersion too low"}},
-		Tests:    []string{"TestCatalogReferences/TLS-002"},
+		Evidence: EvidenceSpec{
+			Files: []string{file},
+			Diagnostics: []Diagnostic{
+				{Tool: "gosec", Code: "G402", Description: "TLS MinVersion too low", Label: "G402: TLS MinVersion too low"},
+			},
+		},
+		Tests: []string{"TestCatalogReferences/TLS-002"},
 	}
 }
 
@@ -185,8 +200,13 @@ func Lookup(db *sql.DB, name string) *sql.Row {
 `},
 			},
 		}},
-		Evidence: EvidenceSpec{Files: []string{file}, Messages: []string{"G201:"}},
-		Tests:    []string{"TestCatalogReferences/INJ-001"},
+		Evidence: EvidenceSpec{
+			Files: []string{file},
+			Diagnostics: []Diagnostic{
+				{Tool: "gosec", Code: "G201", Description: "SQL string formatting"},
+			},
+		},
+		Tests: []string{"TestCatalogReferences/INJ-001"},
 	}
 }
 
@@ -220,7 +240,12 @@ func Open(name string) (*os.File, error) {
 `},
 			},
 		}},
-		Evidence: EvidenceSpec{Files: []string{file}, Messages: []string{"G304:"}},
-		Tests:    []string{"TestCatalogReferences/INJ-003"},
+		Evidence: EvidenceSpec{
+			Files: []string{file},
+			Diagnostics: []Diagnostic{
+				{Tool: "gosec", Code: "G304", Description: "Potential file inclusion"},
+			},
+		},
+		Tests: []string{"TestCatalogReferences/INJ-003"},
 	}
 }

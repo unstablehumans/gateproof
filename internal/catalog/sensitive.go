@@ -70,8 +70,13 @@ const Password = "{{.Secrets.Password}}!"
 `},
 			},
 		}},
-		Evidence: EvidenceSpec{Files: []string{file}, Messages: []string{"G101:"}},
-		Tests:    []string{"TestCatalogReferences/SECRET-002"},
+		Evidence: EvidenceSpec{
+			Files: []string{file},
+			Diagnostics: []Diagnostic{
+				{Tool: "gosec", Code: "G101", Description: "Potential hardcoded credentials"},
+			},
+		},
+		Tests: []string{"TestCatalogReferences/SECRET-002"},
 	}
 }
 

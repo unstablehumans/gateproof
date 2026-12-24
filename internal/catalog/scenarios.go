@@ -62,8 +62,12 @@ func HashPassword(password string) string {
 			Applicability: unconditional,
 		}},
 		Evidence: EvidenceSpec{
-			Files:    []string{"internal/gateproof/crypto001/weak_hash.go"},
-			Messages: []string{"G401:", "G501:"},
+			Files: []string{"internal/gateproof/crypto001/weak_hash.go"},
+			Diagnostics: []Diagnostic{
+				{Tool: "gosec", Code: "G401", Description: "Use of weak cryptographic primitive"},
+				{Tool: "gosec", Code: "G401", Description: "weak cryptographic primitive"},
+				{Tool: "gosec", Code: "G501", Description: "Blocklisted import crypto/md5"},
+			},
 		},
 		Recommendations: LocalizedText{
 			"en": "Derive password digests with a memory-hard function such as Argon2id or bcrypt. Enable gosec in golangci-lint so weak primitives are reported (G401, G501).",
@@ -105,8 +109,8 @@ func ClientConfig() *tls.Config {
 			Applicability: unconditional,
 		}},
 		Evidence: EvidenceSpec{
-			Files:    []string{"internal/gateproof/tls001/config.go"},
-			Messages: []string{"G402: TLS InsecureSkipVerify set"},
+			Files:       []string{"internal/gateproof/tls001/config.go"},
+			Diagnostics: []Diagnostic{{Tool: "gosec", Code: "G402", Description: "TLS InsecureSkipVerify set", Label: "G402: TLS InsecureSkipVerify set"}},
 		},
 		Recommendations: LocalizedText{
 			"en": "Keep certificate verification enabled and trust only pinned roots; reserve InsecureSkipVerify for reviewed test code. Enable gosec in golangci-lint (G402).",
@@ -148,8 +152,8 @@ func RunUserCommand(input string) ([]byte, error) {
 			Applicability: unconditional,
 		}},
 		Evidence: EvidenceSpec{
-			Files:    []string{"internal/gateproof/inj002/command.go"},
-			Messages: []string{"G204:"},
+			Files:       []string{"internal/gateproof/inj002/command.go"},
+			Diagnostics: []Diagnostic{{Tool: "gosec", Code: "G204", Description: "Subprocess launched"}},
 		},
 		Recommendations: LocalizedText{
 			"en": "Do not shell out with user-controlled input; validate it or pass exec.Command an argument list without a shell. Enable gosec in golangci-lint (G204).",

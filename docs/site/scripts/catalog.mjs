@@ -77,7 +77,7 @@ export function render(lang, version, rows, ids, text = JSON.parse(read('scripts
       'Check plain text label ' + key + ' in catalog-' + lang + '.json');
   }
   for (const key of ['version', 'count', 'entryVersion', 'standard', 'optional', 'defect',
-    'requires', 'evidence', 'fix', 'rule', 'contains']) {
+    'requires', 'evidence', 'fix', 'rule', 'contains', 'diagnostic']) {
     checkLabel(text[key], key);
   }
   const sorted = [...rows].sort((a, b) => Buffer.compare(Buffer.from(a.id), Buffer.from(b.id)));
@@ -99,6 +99,7 @@ export function render(lang, version, rows, ids, text = JSON.parse(read('scripts
     const evidence = [row.files.map(code).join(', ')];
     if (row.rules.length) evidence.push(text.rule + ' ' + row.rules.map(code).join(', '));
     if (row.messages.length) evidence.push(text.contains + ' ' + row.messages.map(m => code(JSON.stringify(m))).join(', '));
+    if (row.diagnostics.length) evidence.push(text.diagnostic + ' ' + row.diagnostics.map(m => code(JSON.stringify(m))).join(', '));
     lines.push('**' + text.evidence + '** ' + evidence.join(' · '));
     lines.push('**' + text.fix + '** ' + prose(row.recommendations));
   }

@@ -398,3 +398,20 @@ func TestValidateRejectsDuplicateImplementationLanguages(t *testing.T) {
 		t.Errorf("error %q does not mention the language", err.Error())
 	}
 }
+
+func TestDiagnosticEvidence(t *testing.T) {
+	s := validScenario()
+	good := catalog.Diagnostic{Tool: "scanner", Code: "A1", Description: "defect"}
+	s.Evidence = catalog.EvidenceSpec{Diagnostics: []catalog.Diagnostic{good}}
+	if err := catalog.Validate([]catalog.Scenario{s}); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []catalog.Diagnostic{
+		{Tool: "scanner", Code: "A1"}, {Tool: "scanner", Description: "defect"}, {Code: "A1", Description: "defect"},
+	} {
+		s.Evidence.PerGate = map[string]catalog.EvidenceSpec{"lint": {Diagnostics: []catalog.Diagnostic{bad}}}
+		if catalog.Validate([]catalog.Scenario{s}) == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
+}

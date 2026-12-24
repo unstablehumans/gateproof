@@ -26,6 +26,7 @@ Scope note (requirements v1.1): container-isolated execution, the entire Develop
 - [x] 05. `expand-quality-gate-adapters`
 - [x] 06. `complete-scenario-catalog`
 - [x] 07. `complete-cli-and-reporting`
+- [x] [`match-scanner-diagnostics`](../../openspec/changes/archive/2026-12-24-match-scanner-diagnostics/proposal.md) — require defect-specific scanner diagnostics for detection and blocking credit (#174).
 
 ## Phase 4 — Web Platform
 
