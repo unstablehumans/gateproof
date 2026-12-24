@@ -83,6 +83,9 @@ type FileSpec struct {
 // Diagnostic describes a scanner message that identifies a built-in defect.
 type Diagnostic struct {
 	Tool, Code, Description string
+	// ParentheticalDetail is an exact trailing explanation that a text
+	// adapter can capture as a rule when the tool omits its own marker.
+	ParentheticalDetail string
 	// Label overrides the default public code label for codes shared by defects.
 	Label string
 }

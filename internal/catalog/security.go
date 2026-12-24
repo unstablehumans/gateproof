@@ -78,7 +78,10 @@ func Token() int64 {
 		Evidence: EvidenceSpec{
 			Files: []string{file},
 			Diagnostics: []Diagnostic{
-				{Tool: "gosec", Code: "G404", Description: "Use of weak random number generator"},
+				{
+					Tool: "gosec", Code: "G404", Description: "Use of weak random number generator",
+					ParentheticalDetail: "math/rand or math/rand/v2 instead of crypto/rand",
+				},
 			},
 		},
 		Tests: []string{"TestCatalogReferences/CRYPTO-003"},

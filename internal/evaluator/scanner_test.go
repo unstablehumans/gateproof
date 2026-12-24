@@ -101,3 +101,40 @@ func TestScannerDiagnostics(t *testing.T) {
 		})
 	}
 }
+
+// Without a linter marker, TextAdapter captures gosec's parenthetical
+// explanation as the rule. Only the exact scanner wording is evidence.
+func TestScannerParentheticalDetail(t *testing.T) {
+	c, err := catalog.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := c.ByID("CRYPTO-003")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const prefix = "G404: Use of weak random number generator"
+	const detail = " (math/rand or math/rand/v2 instead of crypto/rand)"
+	for _, tc := range []struct {
+		message string
+		want    bool
+	}{
+		{prefix + detail, true},
+		{prefix + detail + " (gosec)", true},
+		{prefix + detail + " (config)", false},
+		{prefix + " (config)", false},
+		{prefix + " (math/rand or math/rand/v2 instead of crypto/randx)", false},
+		{prefix + " disabled" + detail, false},
+		{"cannot load " + prefix + detail, false},
+	} {
+		findings, err := (gates.TextAdapter{}).Parse(gates.Gate{}, s.Evidence.Files[0]+":3:28: "+tc.message, "")
+		if err != nil || len(findings) != 1 {
+			t.Fatal(findings, err)
+		}
+		run := evaluator.GateRun{Gate: gates.Gate{Blocking: gates.Criteria{ExitCodes: []int{1}}}, Result: gates.Result{ExitCode: 1, Findings: findings}}
+		run.Evaluate(s.Evidence)
+		if (run.Verdict == evaluator.VerdictBlocked) != tc.want || (len(run.Matches) == 1) != tc.want {
+			t.Errorf("%q: %v %v", tc.message, run.Verdict, run.Matches)
+		}
+	}
+}

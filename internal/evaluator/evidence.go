@@ -76,10 +76,12 @@ func matchIdentity(f gates.Finding, spec catalog.EvidenceSpec) (string, bool) {
 }
 
 func matchesDiagnostic(f gates.Finding, d catalog.Diagnostic) bool {
-	if f.Rule != "" && f.Rule != d.Code && f.Rule != d.Tool {
-		return false
-	}
 	message := strings.TrimPrefix(strings.TrimSpace(f.Message), d.Tool+": ")
+	if f.Rule != "" && f.Rule != d.Code && f.Rule != d.Tool {
+		// With the linter name hidden, a trailing explanation can occupy
+		// the rule field. Require the exact pair, including the full message.
+		return f.Rule == d.ParentheticalDetail && message == d.Prefix()
+	}
 	rest, ok := strings.CutPrefix(message, d.Prefix())
 	if !ok || rest == "" {
 		return ok

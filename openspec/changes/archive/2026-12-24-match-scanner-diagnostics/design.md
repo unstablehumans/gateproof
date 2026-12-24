@@ -45,6 +45,13 @@ a token boundary. Allow trailing details separated by whitespace or
 punctuation such as the colon after crypto/des. Reject lookalikes such
 as crypto/desx. A supplied rule must equal the code or its tool name.
 An absent marker is valid. A generic linter label alone proves nothing.
+When golangci-lint hides its name, TextAdapter can interpret a trailing
+explanation as a rule. Recognize this form only when the message equals
+the catalog prefix and the captured field equals the exact catalog
+explanation. G404 carries the explanation `math/rand or math/rand/v2
+instead of crypto/rand`. Other trailing markers still require the code
+or tool name. This preserves existing adapter parsing.
+
 Retain existing SARIF normalization of split rule IDs and messages.
 Searching for a code anywhere or only checking the leading code would
 still credit configuration errors. Whole-message equality would lose
