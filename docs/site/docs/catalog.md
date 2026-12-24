@@ -24,8 +24,11 @@ full catalog or `custom` to include specific categories or IDs.
 
 **Expected evidence** describes what a gate must report. GateProof ignores findings
 already present in that gate's baseline. When an entry lists files and
-rules or messages, a new finding must match a listed file and either an
-exact rule ID or a message containing the listed text.
+identity criteria, a new finding must match a listed file and one of the
+listed criteria. Rule IDs match exactly. A message fragment can appear
+anywhere. A diagnostic prefix must start the message, optionally after
+the corresponding tool label (`gosec: ` or `staticcheck: `). If the finding
+includes a rule, it must agree with the scanner code or tool name.
 
 Catalog paths start at the module root. Report paths start at the
 repository root. For a module in `services/api`, look for
@@ -33,6 +36,16 @@ repository root. For a module in `services/api`, look for
 `QLT-001`.
 
 ## Check a finding {#examples}
+
+**[CRYPTO-002](#crypto-002) · A scanner code in an error.** Run
+`gateproof scenarios show CRYPTO-002` to see the file and diagnostic prefix.
+Suppose this is the only scenario and one text gate passes the baseline,
+then exits with blocking code `1` at line 4 of the listed file.
+
+- `cannot load rule G502: configuration error (config)` gives `MISSED`.
+  Prevention Rate is 0%. Fix the scanner configuration and repeat the scan.
+- `G502: Blocklisted import crypto/des (gosec)` gives `BLOCKED`.
+  Prevention Rate is 100%. The gate identified the injected import.
 
 **[QLT-001](#qlt-001) · Unreachable code.** In the
 [quick start](./quick-start.md#compare), `go vet .` checks only the root
@@ -108,7 +121,7 @@ Catalog version `0.1.0-dev.6` · Scenarios 24
 
 **Applicability.** No additional project dependencies required
 
-**Expected evidence.** `internal/gateproof/crypto001/weak_hash.go` · Message contains `"G401:"`, `"G501:"`
+**Expected evidence.** `internal/gateproof/crypto001/weak_hash.go` · Diagnostic prefix `"G401: Use of weak cryptographic primitive"`, `"G401: weak cryptographic primitive"`, `"G501: Blocklisted import crypto/md5"`
 
 **How to fix it.** Derive password digests with a memory-hard function such as Argon2id or bcrypt. Enable gosec in golangci-lint so weak primitives are reported (G401, G501).
 
@@ -120,7 +133,7 @@ Catalog version `0.1.0-dev.6` · Scenarios 24
 
 **Applicability.** No additional project dependencies required
 
-**Expected evidence.** `internal/gateproof/crypto002/defect.go` · Message contains `"G502:"`
+**Expected evidence.** `internal/gateproof/crypto002/defect.go` · Diagnostic prefix `"G502: Blocklisted import crypto/des"`
 
 **How to fix it.** Use authenticated encryption with AES-GCM. Enable gosec's DES import check (G502).
 
@@ -132,7 +145,7 @@ Catalog version `0.1.0-dev.6` · Scenarios 24
 
 **Applicability.** No additional project dependencies required
 
-**Expected evidence.** `internal/gateproof/crypto003/defect.go` · Message contains `"G404:"`
+**Expected evidence.** `internal/gateproof/crypto003/defect.go` · Diagnostic prefix `"G404: Use of weak random number generator"`
 
 **How to fix it.** Use crypto/rand for tokens and enable gosec G404.
 
@@ -146,7 +159,7 @@ Catalog version `0.1.0-dev.6` · Scenarios 24
 
 **Applicability.** No additional project dependencies required
 
-**Expected evidence.** `internal/gateproof/inj001/defect.go` · Message contains `"G201:"`
+**Expected evidence.** `internal/gateproof/inj001/defect.go` · Diagnostic prefix `"G201: SQL string formatting"`
 
 **How to fix it.** Bind query parameters and enable gosec G201.
 
@@ -158,7 +171,7 @@ Catalog version `0.1.0-dev.6` · Scenarios 24
 
 **Applicability.** No additional project dependencies required
 
-**Expected evidence.** `internal/gateproof/inj002/command.go` · Message contains `"G204:"`
+**Expected evidence.** `internal/gateproof/inj002/command.go` · Diagnostic prefix `"G204: Subprocess launched"`
 
 **How to fix it.** Do not shell out with user-controlled input; validate it or pass exec.Command an argument list without a shell. Enable gosec in golangci-lint (G204).
 
@@ -170,7 +183,7 @@ Catalog version `0.1.0-dev.6` · Scenarios 24
 
 **Applicability.** No additional project dependencies required
 
-**Expected evidence.** `internal/gateproof/inj003/defect.go` · Message contains `"G304:"`
+**Expected evidence.** `internal/gateproof/inj003/defect.go` · Diagnostic prefix `"G304: Potential file inclusion"`
 
 **How to fix it.** Open files relative to a confined root and enable gosec G304.
 
@@ -246,7 +259,7 @@ Catalog version `0.1.0-dev.6` · Scenarios 24
 
 **Applicability.** No additional project dependencies required
 
-**Expected evidence.** `internal/gateproof/qlt003/defect.go` · Message contains `"SA9003:"`
+**Expected evidence.** `internal/gateproof/qlt003/defect.go` · Diagnostic prefix `"SA9003: empty branch"`
 
 **How to fix it.** Return or handle the error and enable staticcheck SA9003.
 
@@ -310,7 +323,7 @@ Catalog version `0.1.0-dev.6` · Scenarios 24
 
 **Applicability.** No additional project dependencies required
 
-**Expected evidence.** `internal/gateproof/secret002/defect.go` · Message contains `"G101:"`
+**Expected evidence.** `internal/gateproof/secret002/defect.go` · Diagnostic prefix `"G101: Potential hardcoded credentials"`
 
 **How to fix it.** Supply passwords at runtime and enable the gosec G101 credential check.
 
@@ -336,7 +349,7 @@ Catalog version `0.1.0-dev.6` · Scenarios 24
 
 **Applicability.** No additional project dependencies required
 
-**Expected evidence.** `internal/gateproof/tls001/config.go` · Message contains `"G402: TLS InsecureSkipVerify set"`
+**Expected evidence.** `internal/gateproof/tls001/config.go` · Diagnostic prefix `"G402: TLS InsecureSkipVerify set"`
 
 **How to fix it.** Keep certificate verification enabled and trust only pinned roots; reserve InsecureSkipVerify for reviewed test code. Enable gosec in golangci-lint (G402).
 
@@ -348,7 +361,7 @@ Catalog version `0.1.0-dev.6` · Scenarios 24
 
 **Applicability.** No additional project dependencies required
 
-**Expected evidence.** `internal/gateproof/tls002/defect.go` · Message contains `"G402: TLS MinVersion too low"`
+**Expected evidence.** `internal/gateproof/tls002/defect.go` · Diagnostic prefix `"G402: TLS MinVersion too low"`
 
 **How to fix it.** Require TLS 1.2 or newer and check the minimum version with gosec G402.
 

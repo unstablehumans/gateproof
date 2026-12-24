@@ -9,7 +9,7 @@ const formats = {
   en: {
     title: 'catalog version', columns: 'ID Version Category Severity Optional Description',
     yes: 'yes', no: 'no', language: 'Implementation', applicability: 'Applicability',
-    evidence: 'Expected Evidence', file: 'File', rule: 'Rule', message: 'Message contains',
+    evidence: 'Expected Evidence', file: 'File', rule: 'Rule', message: 'Message contains', diagnostic: 'Diagnostic prefix',
     recommendations: 'Recommendations',
     conditions: [
       'No additional project dependencies required',
@@ -19,7 +19,7 @@ const formats = {
   ru: {
     title: 'Версия каталога', columns: 'ID Версия Категория Серьёзность Опциональный Описание',
     yes: 'да', no: 'нет', language: 'Реализация', applicability: 'Применимость',
-    evidence: 'Подтверждение дефекта', file: 'Файл', rule: 'Правило', message: 'Фрагмент сообщения',
+    evidence: 'Подтверждение дефекта', file: 'Файл', rule: 'Правило', message: 'Фрагмент сообщения', diagnostic: 'Начало диагностики',
     recommendations: 'Рекомендации',
     conditions: [
       'Дополнительные зависимости проекта не требуются',
@@ -87,7 +87,7 @@ function parseDetails(text, locale, version, entry) {
   }
   const files = values(format.file);
   const rules = values(format.rule);
-  const messages = values(format.message).map(quoted => {
+  function parseMessage(quoted) {
     // Go's %q keeps spaces inside quotes. Only accept the supported JSON string subset.
     let message;
     try {
@@ -97,11 +97,13 @@ function parseDetails(text, locale, version, entry) {
     }
     assert(typeof message === 'string' && message.trim(), `${context}: missing message`);
     return message;
-  });
-  assert(files.length && (rules.length || messages.length), `${context}: incomplete evidence`);
+  }
+  const messages = values(format.message).map(parseMessage);
+  const diagnostics = values(format.diagnostic).map(parseMessage);
+  assert(files.length && (rules.length || messages.length || diagnostics.length), `${context}: incomplete evidence`);
   const recommendations = field(lines.shift(), format.recommendations, context);
   assert(!lines.length, `${context}: unexpected data after recommendations`);
-  return { ...entry, cwe, language, applicability, files, rules, messages, recommendations };
+  return { ...entry, cwe, language, applicability, files, rules, messages, diagnostics, recommendations };
 }
 
 function checkPair(en, ru, fields) {
@@ -137,7 +139,7 @@ export function readCatalog(binary, run = execFileSync) {
   for (const id of ids) {
     const original = parseDetails(query('en', id), 'en', en.version, en.entries.get(id));
     const translated = parseDetails(query('ru', id), 'ru', ru.version, ru.entries.get(id));
-    checkPair(original, translated, ['cwe', 'language', 'files', 'rules', 'messages']);
+    checkPair(original, translated, ['cwe', 'language', 'files', 'rules', 'messages', 'diagnostics']);
     assert(formats.en.conditions.indexOf(original.applicability) === formats.ru.conditions.indexOf(translated.applicability),
       `en/ru ${id}: inconsistent applicability`);
     catalog.en.push(original);

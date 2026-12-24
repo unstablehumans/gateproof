@@ -67,13 +67,13 @@ test('extracts ordered public facts and preserves significant message whitespace
     id: 'CONC-001', version: '1.0.0', category: 'CONC', severity: 'high', optional: true,
     description: 'A race.', cwe: 'CWE-362', language: 'go',
     applicability: 'No additional project dependencies required',
-    files: ['src/demo.go'], rules: ['go-test:data-race'], messages: [], recommendations: 'Review the code.',
+    files: ['src/demo.go'], rules: ['go-test:data-race'], messages: [], diagnostics: [], recommendations: 'Review the code.',
   });
   assert.deepEqual(catalog.ru[1], {
     id: 'QLT-002', version: '1.0.0', category: 'QLT', severity: 'low', optional: false,
     description: 'Параметр <unused>.', cwe: '', language: 'go',
     applicability: 'Дополнительные зависимости проекта не требуются', files: ['src/demo.go'],
-    rules: [], messages: ['unused-parameter: parameter '], recommendations: 'Проверьте код.',
+    rules: [], messages: ['unused-parameter: parameter '], diagnostics: [], recommendations: 'Проверьте код.',
   });
 });
 
@@ -151,4 +151,15 @@ test('a translated message cannot silently lose a significant space', () => {
 test('a failed command reports its context without echoing subprocess output', () => {
   assert.throws(() => readCatalog(binary, () => { throw new Error('synthetic_marker'); }),
     error => error.message.includes('en: scenarios list') && !error.message.includes('synthetic_marker'));
+});
+
+test('diagnostic prefixes stay distinct from substring predicates', () => {
+  const { read } = fixture((lines, lang, id) => {
+    if (id !== 'QLT-002') return;
+    const label = lang === 'en' ? 'Diagnostic prefix' : 'Начало диагностики';
+    lines.splice(-1, 0, '  ' + label + ': "G502: Blocklisted import crypto/des"');
+  });
+  const result = read();
+  assert.deepEqual(result.en[1].diagnostics, ['G502: Blocklisted import crypto/des']);
+  assert.deepEqual(result.ru[1].messages, ['unused-parameter: parameter ']);
 });

@@ -61,3 +61,9 @@ func TestScenariosShow(t *testing.T) {
 	requireText(t, runCLI(t, 2, "scenarios", "PRIVATE"), "Invalid")
 	requireText(t, runCLI(t, 0, "help", "scenarios", "show", "--locale", "ru"), "gateproof scenarios show ID", "Использование")
 }
+
+func TestDiagnosticDetails(t *testing.T) {
+	for locale, label := range map[string]string{"en": "Diagnostic prefix", "ru": "Начало диагностики"} {
+		requireText(t, runCLI(t, 0, "scenarios", "show", "CRYPTO-002", "--locale", locale), label+`: "G502: Blocklisted import crypto/des"`)
+	}
+}

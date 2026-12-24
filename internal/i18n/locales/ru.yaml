@@ -75,6 +75,7 @@ cli.catalog.evidence: Подтверждение дефекта
 cli.catalog.file: Файл
 cli.catalog.rule: Правило
 cli.catalog.message: Фрагмент сообщения
+cli.catalog.diagnostic: Начало диагностики
 cli.catalog.guidance: Рекомендации
 cli.flag.format: "Формат вывода (terminal, json)"
 cli.scan.format: "Формат вывода (terminal, json, html)"

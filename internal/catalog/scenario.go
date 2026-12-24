@@ -10,6 +10,7 @@ import (
 	"maps"
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/language"
@@ -79,6 +80,19 @@ type FileSpec struct {
 	Content string
 }
 
+// Diagnostic describes a scanner message that identifies a built-in defect.
+type Diagnostic struct {
+	Tool, Code, Description string
+	// ParentheticalDetail is an exact trailing explanation that a text
+	// adapter can capture as a rule when the tool omits its own marker.
+	ParentheticalDetail string
+	// Label overrides the default public code label for codes shared by defects.
+	Label string
+}
+
+// Prefix is the expected diagnostic text without an optional tool label.
+func (d Diagnostic) Prefix() string { return d.Code + ": " + d.Description }
+
 // EvidenceSpec specifies predicates over normalized findings that prove a
 // scenario's injected defect. Matching is conservative: a finding that
 // matches none of the declared predicates is not evidence. Exit codes are
@@ -93,6 +107,8 @@ type EvidenceSpec struct {
 	// Messages lists message patterns, where rule identifiers are
 	// unreliable.
 	Messages []string
+	// Diagnostics lists alternatives anchored at the start of scanner messages.
+	Diagnostics []Diagnostic
 	// PerGate overrides this specification per gate name.
 	PerGate map[string]EvidenceSpec
 }
@@ -196,9 +212,10 @@ func (s Scenario) AnchoredEvidence(targetPath string) EvidenceSpec {
 // unchanged.
 func anchorEvidence(spec EvidenceSpec, targetPath string) EvidenceSpec {
 	anchored := EvidenceSpec{
-		Files:    make([]string, len(spec.Files)),
-		Rules:    spec.Rules,
-		Messages: spec.Messages,
+		Files:       make([]string, len(spec.Files)),
+		Rules:       spec.Rules,
+		Messages:    spec.Messages,
+		Diagnostics: spec.Diagnostics,
 	}
 	for i, file := range spec.Files {
 		anchored.Files[i] = path.Join(targetPath, file)
@@ -213,18 +230,21 @@ func anchorEvidence(spec EvidenceSpec, targetPath string) EvidenceSpec {
 }
 
 func (e EvidenceSpec) hasPredicate() bool {
-	return len(e.Files) > 0 || len(e.Rules) > 0 || len(e.Messages) > 0 || len(e.PerGate) > 0
+	return len(e.Files) > 0 || len(e.Rules) > 0 || len(e.Messages) > 0 || len(e.Diagnostics) > 0 || len(e.PerGate) > 0
 }
 
-// validateEvidence rejects evidence file predicates that are not valid
-// target-relative paths, in the top-level specification first and then in
-// per-gate overrides in gate-name order.
+// validateEvidence checks the scenario and its overrides in gate-name order.
 func (s Scenario) validateEvidence() error {
 	specs := []EvidenceSpec{s.Evidence}
 	for _, gate := range slices.Sorted(maps.Keys(s.Evidence.PerGate)) {
 		specs = append(specs, s.Evidence.PerGate[gate])
 	}
 	for _, spec := range specs {
+		for _, d := range spec.Diagnostics {
+			if strings.TrimSpace(d.Tool) == "" || strings.TrimSpace(d.Code) == "" || strings.TrimSpace(d.Description) == "" {
+				return fmt.Errorf("catalog: scenario %q has incomplete diagnostic evidence", s.ID)
+			}
+		}
 		for _, file := range spec.Files {
 			if !fs.ValidPath(file) {
 				return fmt.Errorf(

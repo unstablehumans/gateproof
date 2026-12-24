@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 
 	"github.com/unstablehumans/gateproof/internal/catalog"
 	"github.com/unstablehumans/gateproof/internal/execution"
@@ -54,23 +53,7 @@ func DetermineVerdict(spec catalog.EvidenceSpec, runs []GateRun) Verdict {
 // Evaluate retains one gate's judgment and matching identities. It keeps
 // raw adapter output only in Result, separate from the public evidence.
 func (r *GateRun) Evaluate(spec catalog.EvidenceSpec) {
-	r.Matches = Evidence(spec, r.Baseline, r.Result)
-	if override, ok := spec.PerGate[r.Result.Gate]; ok {
-		spec = override
-	}
-	for i, f := range r.Matches {
-		if !slices.Contains(spec.Rules, f.Rule) {
-			f.Rule = ""
-			for _, predicate := range spec.Messages {
-				if strings.Contains(f.Message, predicate) {
-					f.Rule = predicate
-					break
-				}
-			}
-		}
-		f.Message = ""
-		r.Matches[i] = f
-	}
+	r.Matches = matchingFindings(spec, r.Baseline, r.Result, true)
 	switch {
 	case r.Result.TimedOut || errors.Is(r.Result.Err, context.DeadlineExceeded) || errors.Is(r.Result.Err, execution.ErrTimeout):
 		r.Verdict = VerdictTimeout

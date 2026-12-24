@@ -8,7 +8,7 @@ const row = {
   id: 'QLT-001', version: '1.0.0', category: 'QLT', severity: 'low', optional: false,
   cwe: '', language: 'go', description: '<script>alert(1)</script> {bad} [link](javascript:bad)',
   applicability: 'Example', files: ['internal/check.go'], messages: ['value: '],
-  rules: [], recommendations: 'Use `vet` & [verify].',
+  rules: [], diagnostics: [], recommendations: 'Use `vet` & [verify].',
 };
 const fixture = 'Intro\n\n{/* catalog:start */}\n\n{/* catalog:end */}\n\nAfter\n';
 

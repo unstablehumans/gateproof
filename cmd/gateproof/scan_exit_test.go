@@ -11,6 +11,7 @@ import (
 	"github.com/unstablehumans/gateproof/internal/domain"
 	"github.com/unstablehumans/gateproof/internal/engine"
 	"github.com/unstablehumans/gateproof/internal/evaluator"
+	"github.com/unstablehumans/gateproof/internal/gates"
 	"github.com/unstablehumans/gateproof/internal/language"
 	"github.com/unstablehumans/gateproof/internal/report"
 )
@@ -140,6 +141,50 @@ func TestNoEvaluationsExitPrecedence(t *testing.T) {
 		built.SetThreshold("0")
 		if got := scanExitCode(result, built); got != tc.with || built.Threshold.Reason != "no_results" {
 			t.Errorf("%v with threshold: %d %v", tc.verdict, got, built.Threshold)
+		}
+	}
+}
+
+func TestScannerThreshold(t *testing.T) {
+	c, err := catalog.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := c.ByID("CRYPTO-002")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := gates.Gate{Name: "lint", Success: gates.Criteria{ExitCodes: []int{0}}, Blocking: gates.Criteria{ExitCodes: []int{1}}}
+	for _, tc := range []struct {
+		adapter gates.Adapter
+		output  string
+		exit    int
+		want    evaluator.Verdict
+	}{
+		{gates.TextAdapter{}, s.Evidence.Files[0] + ":4:1: cannot load rule G502: configuration error (config)", 1, evaluator.VerdictMissed},
+		{gates.TextAdapter{}, s.Evidence.Files[0] + ":4:1: G502: Blocklisted import crypto/des (gosec)", 0, evaluator.VerdictDetected},
+		{gates.GolangCILintAdapter{}, fmt.Sprintf(`{"Issues":[{"FromLinter":"gosec","Text":"G502: Blocklisted import crypto/des: weak cryptographic primitive","Pos":{"Filename":%q,"Line":4,"Column":1}}]}`, s.Evidence.Files[0]), 1, evaluator.VerdictBlocked},
+	} {
+		findings, err := tc.adapter.Parse(gate, tc.output, "")
+		if err != nil || len(findings) != 1 {
+			t.Fatal(findings, err)
+		}
+		run := evaluator.GateRun{Gate: gate, Result: gates.Result{Gate: gate.Name, ExitCode: tc.exit, Findings: findings}}
+		run.Evaluate(s.Evidence)
+		if run.Verdict != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.output, run.Verdict, tc.want)
+		}
+		result := engine.Result{State: domain.StateCompleted, Scenarios: []engine.ScenarioRun{{Scenario: s, Verdict: run.Verdict}}}
+		built := report.Build(result, "id", time.Second)
+		built.SetThreshold("100")
+		blocked := tc.want == evaluator.VerdictBlocked
+		wantRate, wantExit := 0.0, 1
+		if blocked {
+			wantRate, wantExit = 1, 0
+		}
+		if built.Metrics.Prevention != (evaluator.Rate{IsAvailable: true, Value: wantRate}) ||
+			built.Threshold.Confirmed != blocked || scanExitCode(result, built) != wantExit {
+			t.Errorf("%v: %v %+v", tc.want, built.Metrics.Prevention, built.Threshold)
 		}
 	}
 }

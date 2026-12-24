@@ -75,6 +75,7 @@ cli.catalog.evidence: Expected Evidence
 cli.catalog.file: File
 cli.catalog.rule: Rule
 cli.catalog.message: Message contains
+cli.catalog.diagnostic: Diagnostic prefix
 cli.catalog.guidance: Recommendations
 cli.flag.format: "Output format (terminal, json)"
 cli.scan.format: "Output format (terminal, json, html)"

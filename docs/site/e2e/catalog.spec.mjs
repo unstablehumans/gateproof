@@ -71,6 +71,14 @@ for (const [lang, words] of Object.entries(locales)) {
           await expect(page.locator('#cat-leak')).toBeFocused();
         }
 
+        await page.goto(catalog + '#crypto-002');
+        await expect(page.locator('html')).toHaveAttribute('data-has-hydrated', 'true');
+        await expect(page.locator('article #crypto-002')).toBeInViewport();
+        const prefix = lang === 'en' ? 'Diagnostic prefix' : 'Начало диагностики';
+        await expect(page.locator('article p').filter({ hasText: 'internal/gateproof/crypto002/defect.go' }))
+          .toContainText(prefix + ' "G502: Blocklisted import crypto/des"');
+        await page.screenshot({ path: info.outputPath(`diagnostic-${lang}-${theme}-${width}.png`) });
+
         await page.goto(entry);
         await expectEntry(page, lang);
         await page.reload();
